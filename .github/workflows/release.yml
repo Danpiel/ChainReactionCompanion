@@ -39,8 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - name: Check out repository
@@ -48,7 +46,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check the tag against the TOC version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          toc_version=$(tr -d '\r' < ChronicleCompanionForever.toc | awk -F': *' '/^## Version:/ { print $2; exit }')
+          if [[ $version != "$toc_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match ## Version: $toc_version in ChronicleCompanionForever.toc"
+            exit 1
+          fi
+
+      # -u keeps the files' LF line endings in the zip.
       - name: Package and publish
         uses: BigWigsMods/packager@v2
         with:
-          args: -g forever
+          args: -u -g forever
+        env:
+          GH_API_TOKEN: ${{ github.token }}
