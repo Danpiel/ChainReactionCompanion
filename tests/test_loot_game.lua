@@ -1,0 +1,161 @@
+-- LootGame.lua against a mocked client: the loot window, the rolls in the raid chat, master loot and the log.
+local clock = 1000000
+local sent, printed, given = {}, {}, {}
+local timers = {}
+local frames = {}
+
+function time() return clock end
+function date(fmt, t) return os.date('!' .. fmt, t) end
+function CreateFrame()
+	local f = { events = {}, scripts = {} }
+	function f:RegisterEvent(e) self.events[e] = true end
+	function f:SetScript(k, v) self.scripts[k] = v end
+	frames[#frames + 1] = f
+	return f
+end
+C_Timer = { NewTicker = function(_, fn)
+	local t = { fn = fn }
+	function t:Cancel() self.cancelled = true end
+	timers[#timers + 1] = t
+	return t
+end }
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
+SendChatMessage = function(msg, channel) sent[#sent + 1] = { msg = msg, channel = channel } end
+RANDOM_ROLL_RESULT = '%s rolls %d (%d-%d)'
+SlashCmdList = {}
+local group = { player = 'Данпиэль', raid1 = 'Данпиэль', raid2 = 'Тошка', raid3 = 'Вася', raid4 = 'Коля' }
+function UnitName(unit) return group[unit] end
+function UnitGUID() return 'Player-1-ABC' end
+function IsInRaid() return true end
+function IsInGroup() return true end
+function UnitIsGroupLeader() return true end
+function IsInInstance() return true, 'raid' end
+function GetInstanceInfo() return 'Molten Core', 'raid', 9, '', 40, 0, false, 409 end
+C_PartyInfo = { GetLootMethod = function() return 2, 0, 1 end }
+local slots = {
+	{ link = '|cffa335ee|Hitem:18814::::::::60:::::|h[Choker of the Fire Lord]|h|r', quality = 4 },
+	{ link = '|cffa335ee|Hitem:16800::::::::60:::::|h[Arcanist Boots]|h|r', quality = 4 },
+	{ link = '|cff1eff00|Hitem:7078::::::::60:::::|h[Essence of Fire]|h|r', quality = 2 },
+}
+function GetNumLootItems() return #slots end
+function GetLootSlotLink(i) return slots[i] and slots[i].link end
+function GetLootSlotInfo(i) return 'icon', 'name', 1, nil, slots[i].quality end
+function GetMasterLootCandidate(_, i) return ({ 'Данпиэль', 'Тошка', 'Вася', 'Коля' })[i] end
+function GiveMasterLoot(slot, i) given[#given + 1] = { slot = slot, cand = i } end
+
+ChronicleLootSync = { version = 1, generated = clock - 60, raids = { {
+	id = 42, title = 'MC', zone = 2717, instance = 409, starts = clock - 1800, status = 'locked', sr = 1,
+	reserves = { { item = 18814, name = 'Тошка', slug = 'тошка-а' } },
+	hard = {}, items = {},
+	awards = { { uid = 'site-5', item = 1, name = 'Вася', slug = 'вася-б', kind = 'ms', at = clock - 900 } },
+} } }
+
+local addon = {}
+assert(loadfile('LootCore.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('LootGame.lua'))('ChronicleCompanionForever', addon)
+local Loot = addon.Loot
+local events = frames[#frames]
+local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
+assert(events.events.CHAT_MSG_SYSTEM and events.events.LOOT_OPENED)
+ChronicleCompanionForeverDB = { minimapHidden = true, collections = { scouting = {} } }
+fire('ADDON_LOADED', 'ChronicleCompanionForever')
+assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting)
+assert(Loot.Raid().id == 42)
+
+-- The loot window: epics and reserved items, not the green.
+fire('LOOT_OPENED')
+assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 'Arcanist Boots')
+
+-- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
+Loot.Start(Loot.items[1])
+assert(sent[1].channel == 'RAID_WARNING' and sent[1].msg:find('SR: Тошка, без ролла', 1, true))
+assert(Loot.result.winners[1] == 'Тошка' and Loot.result.kind == 'sr' and not Loot.session)
+Loot.Award(Loot.result.item, 'Тошка', 'sr', 0)
+assert(given[1].slot == 1 and given[1].cand == 2)
+local rec = ChronicleCompanionForeverDB.loot.Awards[1]
+assert(rec.Raid == 42 and rec.Zone == 2717 and rec.Item == 18814 and rec.ItemName == 'Choker of the Fire Lord' and
+	rec.Name == 'Тошка' and rec.Slug == 'тошка-а' and rec.Kind == 'sr' and rec.By == 'Данпиэль' and
+	rec.Uid == 'Player-1-ABC-1000000-1')
+assert(sent[#sent].channel == 'RAID' and sent[#sent].msg:find('→ Тошка (SR).', 1, true))
+assert(Loot.result == nil)
+
+-- Open rolls: MS /roll, OS /roll 99; Вася has +1 from the site, so Коля's lower roll wins.
+Loot.Start(Loot.items[2])
+local s = Loot.session
+assert(s and s.mode == 'open' and s.ends == clock + 12)
+assert(sent[#sent].msg:find('+1: Вася +1', 1, true))
+fire('CHAT_MSG_SYSTEM', 'Вася rolls 90 (1-100)')
+fire('CHAT_MSG_SYSTEM', 'Коля rolls 30 (1-100)')
+fire('CHAT_MSG_SYSTEM', 'Тошка rolls 99 (1-99)')
+fire('CHAT_MSG_SYSTEM', 'Коля rolls 100 (1-100)') -- a second roll does not count
+fire('CHAT_MSG_SYSTEM', 'Someone says hi')
+assert(#s.rolls == 3 and #s.ignored == 1)
+local ticker = timers[#timers]
+clock = clock + 10
+ticker.fn()
+assert(sent[#sent].msg:find('— 2…', 1, true))
+clock = clock + 2
+ticker.fn()
+assert(s.closed and ticker.cancelled)
+assert(sent[#sent].msg:find('выигрывает Коля: MS 30, +0.', 1, true))
+assert(Loot.result.winners[1] == 'Коля' and Loot.result.kind == 'ms' and Loot.result.roll == 30)
+-- A roll after the end does not count.
+fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 100 (1-100)')
+assert(#s.rolls == 3)
+Loot.Award(Loot.result.item, 'Коля', 'ms', 30)
+assert(given[2].slot == 2 and given[2].cand == 4)
+assert(sent[#sent].msg:find('→ Коля (MS, теперь +1).', 1, true))
+assert(Loot.Plus()['коля'] == 1 and Loot.Plus()['вася'] == 1)
+
+-- Ties reroll among those tied.
+Loot.Start(Loot.items[2])
+fire('CHAT_MSG_SYSTEM', 'Тошка rolls 50 (1-100)')
+fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 50 (1-100)')
+Loot.Stop()
+assert(Loot.result.tie and sent[#sent].msg:find('ничья (MS 50)', 1, true))
+Loot.Reroll()
+assert(Loot.session.mode == 'reroll' and sent[#sent].msg:find('перебрасывают Данпиэль, Тошка: /roll', 1, true))
+fire('CHAT_MSG_SYSTEM', 'Коля rolls 100 (1-100)')
+fire('CHAT_MSG_SYSTEM', 'Тошка rolls 7 (1-100)')
+fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 8 (1-100)')
+Loot.Stop()
+assert(Loot.result.winners[1] == 'Данпиэль' and not Loot.result.tie)
+Loot.Cancel()
+assert(Loot.result == nil and Loot.session == nil)
+
+-- Undo: the log's award is marked, the site's gets a tombstone; both leave the +1.
+Loot.Undo(ChronicleCompanionForeverDB.loot.Awards[2].Uid)
+Loot.Undo('site-5')
+assert(ChronicleCompanionForeverDB.loot.Awards[2].Deleted)
+local tomb = ChronicleCompanionForeverDB.loot.Awards[3]
+assert(tomb.Uid == 'site-5' and tomb.Deleted and tomb.Raid == 42)
+assert(next(Loot.Plus()) == nil)
+
+-- Without master loot the award is still logged, and the player is told to trade it.
+GiveMasterLoot = nil
+Loot.Award(Loot.items[2], 'Вася', 'os', 0)
+assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and printed[#printed]:find('вручную'))
+
+-- Long messages are cut at sentence ends within the chat's limit.
+local parts = Loot.Split(string.rep('слово ', 15) .. '. ' .. string.rep('ещё ', 60))
+assert(#parts == 3 and parts[1]:sub(-1) == '.' and #parts[2] <= 250 and #parts[3] <= 250 and not parts[2]:find('^ '))
+
+-- /crl
+SlashCmdList.CRLOOT('raid 42')
+assert(ChronicleCompanionForeverDB.loot.ActiveRaid == 42)
+SlashCmdList.CRLOOT('raid auto')
+assert(ChronicleCompanionForeverDB.loot.ActiveRaid == nil)
+SlashCmdList.CRLOOT('time 20')
+assert(Loot.Seconds() == 20)
+SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
+assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
+SlashCmdList.CRLOOT('roll ' .. slots[2].link)
+assert(Loot.session and Loot.session.ends == clock + 20)
+fire('LOOT_CLOSED')
+assert(#Loot.items == 0)
+
+-- No site data: the raid is unknown, awards are logged without one.
+ChronicleLootSync = nil
+assert(Loot.Raid() == nil)
+
+print('loot game tests passed')

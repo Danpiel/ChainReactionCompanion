@@ -8,6 +8,12 @@
 
 > Automatic combat logging for World of Warcraft: Forever.
 
+> **This is the Chain Reaction fork** of [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever).
+> It keeps the automatic combat logging and adds the guild's loot module `/crl` ([below](#chain-reaction-loot-crl)),
+> which works with the [Chain Reaction fork of Chronicle Sidekick](https://github.com/Danpiel/chronicle-sidekick).
+> Download it from the [releases](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest); it is
+> not on CurseForge.
+
 Chronicle Companion Forever starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. There are no prompts and no settings to manage.
 
 ## Features
@@ -44,17 +50,23 @@ The minimap icon uses the green/red textures from [Chronicle Companion WoTLK](ht
 - Use **`/clog minimap`** to show or hide it again (`/chronicle minimap` also works).
 - Visibility is saved across reloads and logins (account-wide).
 
+## Chain Reaction loot (`/crl`)
+
+This fork adds a RollFor-like loot module for the guild Chain Reaction: rolls by the guild's rule
+**SR > MS+1 > OS**, soft and hard reserves from [cr.danpiel.net](https://cr.danpiel.net), the raid's +1 counts, master
+loot, and an award log that Chronicle Sidekick ([its fork with loot sync](https://github.com/Danpiel/chronicle-sidekick)) uploads back to the raid's page. The reserves
+arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [docs/loot.md](docs/loot.md) (in Russian).
+
 ## Upload Logs
 
 View and upload your logs at **[forever.chronicleclassic.com](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=log_upload&utm_content=readme_upload)**.
 
-## Releasing to CurseForge
+## Releasing
 
-Version tags matching `v*`, such as `v1.0.0`, run the WoW Packager workflow and upload the packaged addon to CurseForge.
-
-The GitHub repository must define an Actions secret. The CurseForge project ID, `1782636`, is configured in the addon TOC file.
-
-The workflow can also be started manually from the GitHub Actions page.
+Every push and pull request runs the Lua tests (`tests/test_*.lua` under Lua 5.1). A version tag matching `v*`,
+such as `v1.2.0`, also packages the addon with the BigWigs packager and publishes the zip as a GitHub release; raise
+`## Version` in the TOC first. The fork has no CurseForge project, so its TOC carries no `X-Curse-Project-ID`: an
+addon manager then cannot mistake it for the upstream addon and replace it with an upstream update.
 
 ## License
 

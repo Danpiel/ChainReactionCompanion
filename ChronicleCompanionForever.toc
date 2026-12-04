@@ -1,10 +1,9 @@
 ## Interface: 16001
 ## Title: Chronicle Companion Forever
-## Notes: Automatically manages advanced combat logging for non-battleground instances.
-## Version: 1.1.0
+## Notes: Automatically manages advanced combat logging for non-battleground instances. Chain Reaction loot: soft reserves from cr.danpiel.net and rolls by SR > MS+1 > OS (/crl).
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\ChronicleCompanionForever\Media\icon
 ## SavedVariables: ChronicleCompanionForeverDB
-## X-Curse-Project-ID: 1782636
 
 ChronicleCompanionForever.lua
 MinimapButton.lua
@@ -12,3 +11,8 @@ ScoutingStorage.lua
 
 ScoutingRoster.lua
 ScoutingNearby.lua
+
+LootSync.lua
+LootCore.lua
+LootGame.lua
+LootUI.lua

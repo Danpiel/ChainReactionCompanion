@@ -1,0 +1,154 @@
+local addon = {}
+assert(loadfile('LootCore.lua'))('test', addon)
+local Core = addon.LootCore
+
+-- Names: first name only, small letters, Cyrillic too.
+assert(Core.Fold('Тошка') == 'тошка')
+assert(Core.Fold('ЁЖИК-Realm') == 'ёжик')
+assert(Core.Fold('Danpiel Evergrowing') == 'danpiel')
+assert(Core.Fold('ЀЏЯ') == 'ѐџя')
+assert(Core.Fold(nil) == '')
+
+-- Roll lines, English and Russian, and a positional format.
+local en = Core.RollParser('%s rolls %d (%d-%d)')
+local name, roll, low, high = en('Danpiel rolls 87 (1-100)')
+assert(name == 'Danpiel' and roll == 87 and low == 1 and high == 100)
+assert(en('Danpiel rolls 87 (1-100) extra') == nil)
+assert(en('Something else') == nil)
+local ru = Core.RollParser('%s выбрасывает %d (%d-%d)')
+name, roll, low, high = ru('Тошка выбрасывает 5 (1-99)')
+assert(name == 'Тошка' and roll == 5 and low == 1 and high == 99)
+local pos = Core.RollParser('(%3$d-%4$d) %2$d: %1$s')
+name, roll, low, high = pos('(1-100) 42: Вася')
+assert(name == 'Вася' and roll == 42 and low == 1 and high == 100)
+
+-- The site's data.
+local sync = Core.Sync({ version = 1, raids = {
+	{ id = 7, zone = 2717, instance = 409, starts = 1000000, title = 'MC',
+		reserves = { { item = 1, name = 'Тошка', slug = 'тошка-а' }, { item = 1, name = 'Вася', slug = 'вася-б' },
+			{ item = 2, name = 'Тошка', slug = 'тошка-а' }, { item = 3, name = 'Петя', slug = 'петя-в' } },
+		hard = { { item = 9, note = 'банк гильдии' } },
+		awards = { { uid = 'site-1', item = 4, name = 'Вася', slug = 'вася-б', kind = 'ms', at = 1000100 },
+			{ uid = 'site-2', item = 5, name = 'Петя', slug = 'петя-в', kind = 'os', at = 1000200 } },
+		items = { [4] = { name = 'Choker', quality = 4 } } },
+	{ id = 8, zone = 2159, instance = 249, starts = 1000000 + 7 * 86400 },
+} })
+assert(sync and Core.Sync({ version = 2, raids = {} }) == nil and Core.Sync(nil) == nil)
+assert(Core.PickRaid(sync, nil, 409, 1003600).id == 7)
+assert(Core.PickRaid(sync, 8, 409, 1003600).id == 8) -- chosen by hand
+assert(Core.PickRaid(sync, nil, nil, 1003600).id == 7) -- the nearest in time
+assert(Core.PickRaid(sync, nil, 249, 1003600).id == 7) -- Onyxia's raid is a week away
+assert(Core.PickRaid(sync, nil, nil, 2000000) == nil)
+local raid = sync.raids[1]
+assert(#Core.Reserves(raid, 1) == 2 and Core.Hard(raid, 9) == 'банк гильдии' and Core.Hard(raid, 1) == nil)
+assert(Core.SlugOf(raid, 'тошка') == 'тошка-а' and Core.SlugOf(raid, 'Нет') == '')
+
+-- Plans: hard reserve, one reserver, several, reservers not in the group.
+local present = { ['тошка'] = 'Тошка', ['вася'] = 'Вася', ['коля'] = 'Коля' }
+assert(Core.Plan(raid, 9, present).mode == 'hr')
+local plan = Core.Plan(raid, 2, present)
+assert(plan.mode == 'sr' and plan.winner == 'Тошка')
+plan = Core.Plan(raid, 1, present)
+assert(plan.mode == 'sr' and #plan.eligible == 2 and plan.eligible[1] == 'Вася')
+plan = Core.Plan(raid, 3, present)
+assert(plan.mode == 'open' and plan.absent[1] == 'Петя')
+assert(Core.Plan(raid, 6, present).mode == 'open')
+
+-- The award log: +1 from the site's and the log's MS awards.
+local saved = { minimapHidden = true, collections = { x = 1 } }
+local db = Core.DB(saved)
+assert(saved.loot == db and db.Version == 1 and saved.collections.x == 1)
+local awards = Core.RaidAwards(db, raid, 1003600)
+assert(#awards == 2 and awards[1].uid == 'site-1' and awards[1].itemName == 'Choker')
+local plus = Core.Plus(awards)
+assert(plus['вася'] == 1 and plus['петя'] == nil)
+local rec = Core.Record(db, { Raid = 7, Zone = 2717, Item = 1, ItemName = 'Sword', Name = 'Тошка', Kind = 'ms', Roll = 87 }, 'Player-1', 1003000)
+assert(rec.Uid == 'Player-1-1003000-1' and rec.At == 1003000 and rec.Changed == 1003000 and rec.Slug == '')
+assert(not pcall(Core.Record, db, { Item = 1, Name = 'X', Kind = 'need' }, 'P', 1))
+awards = Core.RaidAwards(db, raid, 1003600)
+assert(#awards == 3 and awards[3].uid == rec.Uid and awards[3].mine)
+assert(Core.Plus(awards)['тошка'] == 1)
+-- The site has the award now (Sidekick uploaded it): it is not counted twice.
+raid.awards[3] = { uid = rec.Uid, item = 1, name = 'Тошка', kind = 'ms', at = 1003000 }
+assert(#Core.RaidAwards(db, raid, 1003600) == 3)
+-- Undo: the log's award is marked, the site's gets a tombstone.
+assert(Core.Undo(db, rec.Uid, nil, raid, 1003700) and rec.Deleted and rec.Changed == 1003700)
+assert(not Core.Undo(db, rec.Uid, nil, raid, 1003700))
+assert(Core.Undo(db, 'site-1', raid.awards[1], raid, 1003800))
+local tomb = Core.Find(db, 'site-1')
+assert(tomb.Deleted and tomb.Raid == 7 and tomb.Kind == 'ms' and tomb.Name == 'Вася')
+awards = Core.RaidAwards(db, raid, 1003900)
+assert(#awards == 1 and awards[1].uid == 'site-2')
+-- An award logged without a raid that the site put in this raid counts as the site's.
+local loose = Core.Record(db, { Item = 11, Name = 'Коля', Kind = 'ms' }, 'Player-1', 1003950)
+assert(#Core.RaidAwards(db, nil, 1003960) == 1)
+raid.awards[4] = { uid = loose.Uid, item = 11, name = 'Коля', kind = 'ms', at = 1003950 }
+assert(Core.Plus(Core.RaidAwards(db, raid, 1003960))['коля'] == 1)
+-- Pruning drops what changed more than 60 days ago.
+Core.Prune(db, 1003000 + Core.KEEP + 750)
+assert(#db.Awards == 2 and Core.Find(db, 'site-1') and Core.Find(db, loose.Uid))
+
+-- Rolls: reservers only, one roll each, 1-100.
+local s = Core.NewSession({ item = { id = 1 }, mode = 'sr', eligible = { 'Тошка', 'Вася' } })
+assert(s:Add('Тошка', 40, 1, 100))
+assert(select(2, s:Add('Тошка', 99, 1, 100)) == 'again')
+assert(select(2, s:Add('Коля', 99, 1, 100)) == 'eligible')
+assert(select(2, s:Add('Вася', 50, 1, 99)) == 'range')
+assert(s:Add('вася', 41, 1, 100))
+local res = s:Result()
+assert(res.kind == 'sr' and res.winners[1] == 'вася' and res.roll == 41 and not res.tie)
+assert(#s.ignored == 3)
+
+-- Open rolls: MS before OS, fewer +1 first, then the higher roll.
+s = Core.NewSession({ item = { id = 6 }, mode = 'open', plus = { ['тошка'] = 1, ['коля'] = 0 } })
+assert(select(2, s:Add('Петя', 99, 1, 99)) == 'os')
+assert(select(2, s:Add('Тошка', 95, 1, 100)) == 'ms')
+assert(select(2, s:Add('Коля', 20, 1, 100)) == 'ms')
+assert(select(2, s:Add('Ваня', 10, 1, 50)) == 'range')
+res = s:Result()
+assert(res.kind == 'ms' and res.winners[1] == 'Коля' and res.plus == 0)
+local sorted = s:Sorted()
+assert(sorted[1].name == 'Коля' and sorted[2].name == 'Тошка' and sorted[3].name == 'Петя')
+-- Off spec only when nobody rolled main spec.
+s = Core.NewSession({ item = { id = 6 }, mode = 'open' })
+s:Add('Петя', 30, 1, 99)
+s:Add('Вася', 60, 1, 99)
+res = s:Result()
+assert(res.kind == 'os' and res.winners[1] == 'Вася')
+assert(#Core.NewSession({ mode = 'open' }):Result().winners == 0)
+
+-- Ties: those tied reroll in their kind.
+s = Core.NewSession({ item = { id = 6 }, mode = 'open', plus = { ['коля'] = 1 } })
+s:Add('Тошка', 70, 1, 100)
+s:Add('Вася', 70, 1, 100)
+s:Add('Коля', 90, 1, 100) -- more +1: behind them
+res = s:Result()
+assert(res.tie and #res.winners == 2 and res.kind == 'ms')
+local again = s:Reroll(10)
+assert(again.mode == 'reroll' and again.kind == 'ms' and again.ends == 10)
+assert(select(2, again:Add('Коля', 100, 1, 100)) == 'eligible')
+assert(select(2, again:Add('Тошка', 5, 1, 99)) == 'range')
+assert(again:Add('Тошка', 5, 1, 100) and again:Add('Вася', 6, 1, 100))
+assert(again:Result().winners[1] == 'Вася' and again:Result().kind == 'ms')
+s = Core.NewSession({ mode = 'open' })
+s:Add('А', 50, 1, 99)
+s:Add('Б', 50, 1, 99)
+again = s:Reroll()
+assert(again:Add('А', 3, 1, 99) and select(2, again:Add('Б', 3, 1, 100)) == 'range')
+s.closed = true
+assert(select(2, s:Add('В', 1, 1, 100)) == 'closed')
+
+-- Texts.
+assert(Core.StartText('[X]', { mode = 'hr', note = 'банк' }, 12) == '[X] — жёсткий резерв (банк), не роллится.')
+assert(Core.StartText('[X]', { mode = 'sr', winner = 'Тошка', absent = {} }, 12) == '[X] — SR: Тошка, без ролла.')
+assert(Core.StartText('[X]', { mode = 'sr', eligible = { 'А', 'Б' }, absent = {} }, 12) == '[X] — SR: А, Б. Роллят только они: /roll (12 с).')
+assert(Core.StartText('[X]', { mode = 'open', absent = { 'Петя' } }, 12, 'Тошка +1') ==
+	'[X] — ролл: MS /roll, OS /roll 99 (12 с). +1: Тошка +1. (SR, нет в рейде: Петя)')
+assert(Core.PlusLine({ ['тошка'] = 2, ['вася'] = 1, ['коля'] = 0 }, present) == 'Вася +1, Тошка +2')
+assert(Core.ResultText('[X]', { winners = {} }) == '[X] — никто не роллил.')
+assert(Core.ResultText('[X]', { kind = 'ms', winners = { 'Коля' }, roll = 20, plus = 0 }) == '[X] — выигрывает Коля: MS 20, +0.')
+assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50, tie = true }) == '[X] — ничья (OS 50): А, Б.')
+assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == '[X] → Коля (MS, теперь +1).')
+assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] → Коля (SR).')
+
+print('loot core tests passed')

@@ -1,4 +1,4 @@
-local ADDON_NAME = ...
+local ADDON_NAME, addon = ...
 local ICON_PATH = "Interface\\AddOns\\ChronicleCompanionForever\\textures\\"
 local button = CreateFrame("Button", "ChronicleForeverMinimapButton", Minimap)
 button:SetSize(33, 33)
@@ -36,6 +36,7 @@ local function showTooltip()
 	GameTooltip:AddLine("Recording is managed automatically in instances.", 1, 1, 1)
 	GameTooltip:AddLine("Ctrl-click: hide icon", 0.7, 0.7, 0.7)
 	GameTooltip:AddLine("/clog minimap: show or hide icon", 0.7, 0.7, 0.7)
+	if addon and addon.LootUI then GameTooltip:AddLine("Клик: лут Chain Reaction (/crl)", 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
 end
 
@@ -65,6 +66,8 @@ button:SetScript("OnClick", function()
 	if IsControlKeyDown() then
 		setHidden(true)
 		DEFAULT_CHAT_FRAME:AddMessage("Chronicle: minimap icon hidden. Use /clog minimap to show it again.")
+	elseif addon and addon.LootUI then
+		addon.LootUI.Toggle()
 	end
 end)
 

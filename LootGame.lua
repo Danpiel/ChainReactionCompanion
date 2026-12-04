@@ -1,0 +1,454 @@
+-- Chain Reaction loot in the game: rolls announced in the raid chat and read from /roll lines, master loot,
+-- the award log, item tooltips and /crl. The rules are LootCore.lua's; the window is LootUI.lua's.
+local ADDON_NAME, addon = ...
+local Core = addon.LootCore
+local Loot = { items = {} }
+addon.Loot = Loot
+
+local DEFAULT_SECONDS = 12
+local MAX_CHAT = 250 -- bytes; the game takes 255
+
+-- Game calls -------------------------------------------------------------------------------------------------------
+
+local function pass(ok, ...)
+	if ok then return ... end
+end
+-- safe calls a game function that may be missing or fail on this client: its results, or nil.
+local function safe(fn, ...)
+	if type(fn) == "function" then return pass(pcall(fn, ...)) end
+end
+Loot.Safe = safe
+
+local function secret(v)
+	return type(issecretvalue) == "function" and issecretvalue(v) == true
+end
+
+local function now()
+	return safe(time) or 0
+end
+
+local function say(msg)
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CR лут:|r " .. msg) end
+end
+Loot.Print = say
+
+local function refresh()
+	if addon.LootUI then addon.LootUI.Refresh() end
+end
+
+function Loot.ItemOf(link)
+	if type(link) ~= "string" or secret(link) then return nil end
+	local id = tonumber(link:match("item:(%d+)"))
+	if not id then return nil end
+	return { id = id, link = link, name = link:match("%[(.-)%]") or ("item " .. id) }
+end
+
+-- Data ---------------------------------------------------------------------------------------------------------------
+
+function Loot.DB()
+	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
+	return Core.DB(ChronicleCompanionForeverDB)
+end
+
+function Loot.Sync()
+	return Core.Sync(_G.ChronicleLootSync)
+end
+
+function Loot.Instance()
+	local inInstance = safe(IsInInstance)
+	if not inInstance then return nil end
+	local id = select(8, safe(GetInstanceInfo))
+	return type(id) == "number" and id or nil
+end
+
+-- Raid is the site's raid the loot is for now (LootCore.PickRaid); nil without one.
+function Loot.Raid()
+	return Core.PickRaid(Loot.Sync(), Loot.DB().ActiveRaid, Loot.Instance(), now())
+end
+
+function Loot.Seconds()
+	local s = Loot.DB().Settings.Seconds
+	return type(s) == "number" and s >= 5 and s <= 60 and s or DEFAULT_SECONDS
+end
+
+-- Present maps the folded names of those in the group (the player included) to their names.
+function Loot.Present()
+	local out = {}
+	local function add(unit)
+		local name = safe(UnitName, unit)
+		if type(name) == "string" and not secret(name) and name ~= "" and name ~= UNKNOWNOBJECT then
+			out[Core.Fold(name)] = name
+		end
+	end
+	add("player")
+	if safe(IsInRaid) then
+		for i = 1, 40 do add("raid" .. i) end
+	else
+		for i = 1, 4 do add("party" .. i) end
+	end
+	return out
+end
+
+function Loot.Awards()
+	return Core.RaidAwards(Loot.DB(), Loot.Raid(), now())
+end
+
+function Loot.Plus()
+	return Core.Plus(Loot.Awards())
+end
+
+-- Chat ---------------------------------------------------------------------------------------------------------------
+
+local function sendChat(msg, channel)
+	local fn = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+	if type(fn) ~= "function" or not pcall(fn, msg, channel) then say(msg) end
+end
+
+-- Announce says a message to the raid (the opening of rolls as a raid warning, for the leader and assistants), to
+-- the party, or alone to the player; a long one in parts, at sentence ends.
+function Loot.Announce(msg, warn)
+	local channel
+	if safe(IsInRaid) then
+		channel = "RAID"
+		if warn and (safe(UnitIsGroupLeader, "player") or safe(UnitIsGroupAssistant, "player")) then channel = "RAID_WARNING" end
+	elseif safe(IsInGroup) then
+		channel = "PARTY"
+	end
+	for _, part in ipairs(Loot.Split(msg)) do
+		if channel then sendChat(part, channel) else say(part) end
+		if channel == "RAID_WARNING" then channel = "RAID" end
+	end
+end
+
+-- Split cuts a message into parts the chat takes: at the last sentence end that fits, else the last space.
+function Loot.Split(msg)
+	local parts = {}
+	while #msg > MAX_CHAT do
+		local head = msg:sub(1, MAX_CHAT)
+		local cut = head:match("^.*()%. ")
+		if not cut or cut < 40 then cut = head:match("^.*() ") end
+		if not cut or cut < 40 then cut = MAX_CHAT end
+		parts[#parts + 1] = msg:sub(1, cut)
+		msg = msg:sub(cut + 1):gsub("^%s+", "")
+	end
+	if msg ~= "" then parts[#parts + 1] = msg end
+	return parts
+end
+
+-- Rolls --------------------------------------------------------------------------------------------------------------
+
+local ticker
+
+local function stopTicker()
+	if ticker then ticker:Cancel() end
+	ticker = nil
+end
+
+local function finish()
+	stopTicker()
+	local s = Loot.session
+	if not s or s.closed then return end
+	s.closed = true
+	local res = s:Result()
+	Loot.result = { item = s.item, kind = res.kind, winners = res.winners, roll = res.roll, tie = res.tie, session = s }
+	Loot.Announce(Core.ResultText(s.item.link, res))
+	refresh()
+end
+Loot.Finish = finish
+
+local function tick()
+	local s = Loot.session
+	if not s or s.closed then return stopTicker() end
+	local left = s.ends - now()
+	if left <= 0 then return finish() end
+	if left <= 3 and s.said ~= left then
+		s.said = left
+		Loot.Announce(string.format("%s — %d…", s.item.link, left))
+	end
+	refresh()
+end
+
+local function run(s)
+	Loot.session, Loot.result = s, nil
+	stopTicker()
+	if C_Timer and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, tick) end
+	refresh()
+end
+
+-- Start opens the rolls for an item ({id, link, name}): a hard reserve is only announced, a lone reserver wins at
+-- once, several roll among themselves, else main spec and off spec roll.
+function Loot.Start(item)
+	if not item then return end
+	if Loot.session and not Loot.session.closed then
+		say("Сначала закончите ролл за " .. Loot.session.item.link .. " (Стоп или Отмена).")
+		return
+	end
+	local raid, seconds = Loot.Raid(), Loot.Seconds()
+	local present, plus = Loot.Present(), Loot.Plus()
+	local plan = Core.Plan(raid, item.id, present)
+	Loot.Announce(Core.StartText(item.link, plan, seconds, Core.PlusLine(plus, present)), true)
+	if plan.mode == "hr" then
+		Loot.session, Loot.result = nil, nil
+	elseif plan.winner then
+		Loot.session = nil
+		Loot.result = { item = item, kind = "sr", winners = { plan.winner }, roll = 0 }
+	else
+		run(Core.NewSession({ item = item, mode = plan.mode, eligible = plan.eligible, plus = plus, ends = now() + seconds }))
+		return
+	end
+	refresh()
+end
+
+-- Reroll has those tied roll again.
+function Loot.Reroll()
+	local r = Loot.result
+	if not r or not r.tie or not r.session then return end
+	local seconds = Loot.Seconds()
+	local s = r.session:Reroll(now() + seconds)
+	Loot.Announce(Core.StartText(r.item.link, { mode = "reroll", kind = s.kind, eligible = r.winners }, seconds), true)
+	run(s)
+end
+
+function Loot.Stop()
+	if Loot.session and not Loot.session.closed then finish() end
+end
+
+function Loot.Cancel()
+	stopTicker()
+	local item = Loot.session and not Loot.session.closed and Loot.session.item
+	Loot.session, Loot.result = nil, nil
+	if item then Loot.Announce(item.link .. " — ролл отменён.") end
+	refresh()
+end
+
+function Loot.OnRoll(line)
+	local s = Loot.session
+	if not s or s.closed or not Loot.parse or secret(line) then return end
+	local name, roll, low, high = Loot.parse(line)
+	if not name then return end
+	s:Add(name, roll, low, high)
+	refresh()
+end
+
+-- Awards -------------------------------------------------------------------------------------------------------------
+
+-- giveMasterLoot hands the item from the open loot window to the character: true, or false and why.
+local function giveMasterLoot(item, name)
+	if type(GiveMasterLoot) ~= "function" or type(GetMasterLootCandidate) ~= "function" then
+		return false, "в этом клиенте нет мастер-лута"
+	end
+	local key = Core.Fold(name)
+	for slot = 1, safe(GetNumLootItems) or 0 do
+		local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
+		if it and it.id == item.id then
+			for i = 1, 40 do
+				local cand = safe(GetMasterLootCandidate, slot, i)
+				if type(cand) == "string" and Core.Fold(cand) == key then
+					if pcall(GiveMasterLoot, slot, i) then return true end
+					return false, "игра не дала выдать"
+				end
+			end
+			return false, name .. " нет среди получателей мастер-лута"
+		end
+	end
+	return false, "предмета нет в открытом окне добычи"
+end
+
+-- Award gives an item to a character by a rule (sr, ms, os) and logs it; Sidekick uploads the log to the site.
+function Loot.Award(item, name, kind, roll)
+	if not item or not name or not Core.KINDS[kind] then return end
+	local raid, db, t = Loot.Raid(), Loot.DB(), now()
+	local me = safe(UnitName, "player")
+	Core.Record(db, {
+		Raid = raid and raid.id or 0, Zone = raid and raid.zone or 0, Item = item.id,
+		ItemName = item.name or Core.ItemName(raid, item.id) or "", Name = name, Slug = Core.SlugOf(raid, name),
+		Kind = kind, Roll = roll or 0, At = t, By = type(me) == "string" and not secret(me) and me or "",
+	}, safe(UnitGUID, "player") or me or "?", t)
+	local given, why = giveMasterLoot(item, name)
+	local plus = Core.Plus(Core.RaidAwards(db, raid, t))[Core.Fold(name)] or 0
+	Loot.Announce(Core.AwardText(item.link, name, kind, plus))
+	if not given then say("записано; передайте " .. item.link .. " вручную: " .. why .. ".") end
+	if not raid then say("выдача записана без рейда сайта: сайт отнесёт её к рейду по зоне и времени.") end
+	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
+	refresh()
+end
+
+-- Undo takes an award back in the log (and, after the upload, on the site).
+function Loot.Undo(uid)
+	local raid = Loot.Raid()
+	local site
+	for _, a in ipairs(Loot.Awards()) do
+		if a.uid == uid then site = a.site end
+	end
+	if Core.Undo(Loot.DB(), uid, site, raid, now()) then say("выдача отменена.") end
+	refresh()
+end
+
+-- The loot window ------------------------------------------------------------------------------------------------------
+
+-- IsMasterLooter says the player gives the group's loot out.
+function Loot.IsMasterLooter()
+	local method, party, raid
+	if C_PartyInfo and C_PartyInfo.GetLootMethod then
+		method, party, raid = safe(C_PartyInfo.GetLootMethod)
+	else
+		method, party, raid = safe(GetLootMethod)
+	end
+	if method ~= 2 and method ~= "master" then return false end
+	return party == 0 or (type(raid) == "number" and safe(UnitIsUnit, "raid" .. raid, "player") == true)
+end
+
+-- ScanLoot reads the open loot window: items of rare quality and above, and any reserved.
+function Loot.ScanLoot()
+	local raid, out = Loot.Raid(), {}
+	for slot = 1, safe(GetNumLootItems) or 0 do
+		local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
+		if it then
+			local quality = select(5, safe(GetLootSlotInfo, slot))
+			it.quality = type(quality) == "number" and quality or 0
+			if it.quality >= 3 or #Core.Reserves(raid, it.id) > 0 or Core.Hard(raid, it.id) then
+				out[#out + 1] = it
+			end
+		end
+	end
+	Loot.items = out
+	return out
+end
+
+local function lootOpened()
+	local items = Loot.ScanLoot()
+	local leads = Loot.IsMasterLooter() or safe(UnitIsGroupLeader, "player")
+	if #items > 0 and leads and Loot.DB().Settings.AutoOpen ~= false and addon.LootUI then addon.LootUI.Show() end
+	refresh()
+end
+
+-- Tooltips -----------------------------------------------------------------------------------------------------------
+
+local function tooltipLines(tt, id)
+	local raid = Loot.Raid()
+	if not raid or not id then return end
+	local note = Core.Hard(raid, id)
+	if note then tt:AddLine("CR: жёсткий резерв" .. (note ~= "" and " — " .. note or ""), 1, 0.5, 0.25) end
+	local names = {}
+	for _, r in ipairs(Core.Reserves(raid, id)) do names[#names + 1] = r.name end
+	if #names > 0 then tt:AddLine("CR SR: " .. Core.List(names, 12), 0.31, 0.76, 1, true) end
+	tt:Show()
+end
+
+local function hookTooltips()
+	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
+			if (tt == GameTooltip or tt == ItemRefTooltip) and data and type(data.id) == "number" and not secret(data.id) then
+				tooltipLines(tt, data.id)
+			end
+		end)
+		return
+	end
+	for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
+		if tt and tt.HookScript and tt:HasScript("OnTooltipSetItem") then
+			tt:HookScript("OnTooltipSetItem", function(self)
+				local it = Loot.ItemOf(select(2, self:GetItem()))
+				if it then tooltipLines(self, it.id) end
+			end)
+		end
+	end
+end
+
+-- /crl -----------------------------------------------------------------------------------------------------------------
+
+local function dateOf(t)
+	return safe(date, "%d.%m %H:%M", t) or tostring(t)
+end
+Loot.Date = dateOf
+
+local HELP = {
+	"/crl — окно лута",
+	"/crl roll [предмет] — ролл за предмет (ссылка shift-кликом)",
+	"/crl award Имя sr|ms|os [предмет] — выдать без ролла",
+	"/crl raid — рейды сайта; /crl raid <номер> — выбрать; /crl raid auto — по подземелью и времени",
+	"/crl log — выдача в рейде; /crl time <сек> — длительность ролла; /crl auto — открывать окно с добычей",
+}
+
+local function slash(msg)
+	msg = msg or ""
+	local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
+	cmd = (cmd or ""):lower()
+	if cmd == "" then
+		if addon.LootUI then addon.LootUI.Toggle() end
+	elseif cmd == "roll" then
+		local it = Loot.ItemOf(rest)
+		if it then Loot.Start(it) else say("укажите предмет: /crl roll и shift-клик по предмету.") end
+	elseif cmd == "award" then
+		local name, kind, link = rest:match("^(%S+)%s+(%a%a)%s*(.-)$")
+		kind = kind and kind:lower()
+		local it = Loot.ItemOf(link) or (Loot.result and Loot.result.item) or (Loot.session and Loot.session.item)
+		if not name or not Core.KINDS[kind] or not it then
+			say("/crl award Имя sr|ms|os [предмет]")
+		else
+			Loot.Award(it, name, kind, 0)
+		end
+	elseif cmd == "raid" then
+		local sync, db = Loot.Sync(), Loot.DB()
+		if rest == "auto" then
+			db.ActiveRaid = nil
+		elseif tonumber(rest) then
+			if Core.RaidByID(sync, tonumber(rest)) then db.ActiveRaid = tonumber(rest) else say("нет такого рейда в данных сайта.") end
+		elseif not sync then
+			say("нет данных сайта: Chronicle Sidekick их пишет, /reload их загружает.")
+		else
+			for _, r in ipairs(sync.raids) do
+				say(string.format("%d — %s, %s (%s), SR %d, резервов %d", r.id, r.title or "?", dateOf(r.starts), r.status or "?", r.sr or 0, #(r.reserves or {})))
+			end
+		end
+		local raid = Loot.Raid()
+		say(raid and ("рейд: " .. (raid.title or "?") .. ", " .. dateOf(raid.starts) .. (db.ActiveRaid and " (выбран)" or " (сам)")) or "рейд сайта не выбран.")
+		refresh()
+	elseif cmd == "log" then
+		local awards = Loot.Awards()
+		if #awards == 0 then say("в рейде ещё ничего не выдано.") end
+		local plus = {}
+		for _, a in ipairs(awards) do
+			local key = Core.Fold(a.name)
+			if a.kind == "ms" then plus[key] = (plus[key] or 0) + 1 end
+			say(string.format("%s %s → %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or ("item " .. a.item), a.name,
+				Core.KIND_NAMES[a.kind] or a.kind, a.kind == "ms" and " +" .. plus[key] or ""))
+		end
+	elseif cmd == "time" then
+		local s = tonumber(rest)
+		if s and s >= 5 and s <= 60 then Loot.DB().Settings.Seconds = s end
+		say("ролл длится " .. Loot.Seconds() .. " с.")
+	elseif cmd == "auto" then
+		local st = Loot.DB().Settings
+		st.AutoOpen = st.AutoOpen == false
+		say(st.AutoOpen and "окно открывается само с добычей." or "окно само не открывается.")
+	else
+		for _, line in ipairs(HELP) do say(line) end
+	end
+end
+
+SLASH_CRLOOT1, SLASH_CRLOOT2 = "/crl", "/crloot"
+SlashCmdList.CRLOOT = slash
+
+-- Events ---------------------------------------------------------------------------------------------------------------
+
+local frame = CreateFrame("Frame")
+local handlers = {
+	ADDON_LOADED = function(name)
+		if name ~= ADDON_NAME then return end
+		local db = Loot.DB()
+		Core.Prune(db, now())
+		Loot.parse = Core.RollParser(type(RANDOM_ROLL_RESULT) == "string" and RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)")
+		hookTooltips()
+		refresh()
+	end,
+	CHAT_MSG_SYSTEM = Loot.OnRoll,
+	LOOT_OPENED = lootOpened,
+	LOOT_READY = lootOpened,
+	LOOT_SLOT_CLEARED = function() Loot.ScanLoot() refresh() end,
+	LOOT_CLOSED = function() Loot.items = {} refresh() end,
+	GROUP_ROSTER_UPDATE = refresh,
+	PLAYER_ENTERING_WORLD = refresh,
+	ZONE_CHANGED_NEW_AREA = refresh,
+}
+for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
+frame:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)

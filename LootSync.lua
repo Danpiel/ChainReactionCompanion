@@ -1,0 +1,2 @@
+-- Chronicle Sidekick writes the raids of https://cr.danpiel.net here (ChronicleLootSync): their soft reserves, hard
+-- reserves and the loot given out, for /crl. This copy is empty; /reload after Sidekick's sync loads the data.

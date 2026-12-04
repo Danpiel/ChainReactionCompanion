@@ -1,0 +1,405 @@
+-- Chain Reaction loot: the guild's rules and the award log, without the game. The guild gives raid loot by
+-- SR > MS+1 > OS: soft reserves first (several reservers roll among themselves), then main-spec rolls where every
+-- main-spec win of the raid adds +1 and the fewest +1 win (equal +1: the higher roll), then off-spec rolls.
+-- LootGame.lua drives it from the game's events and LootUI.lua shows it. The reserves come from cr.danpiel.net
+-- through Chronicle Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md).
+local _, addon = ...
+local Core = {}
+addon.LootCore = Core
+
+Core.VERSION = 1
+Core.KEEP = 60 * 86400 -- awards older than this are dropped from the log
+Core.MS_RANGE, Core.OS_RANGE = 100, 99 -- /roll is main spec, /roll 99 off spec
+
+-- Names --------------------------------------------------------------------------------------------------------
+
+-- UTF-8 Cyrillic capitals to small letters: string.lower only knows ASCII.
+local function lowerCyrillic(s)
+	return (s:gsub("\208([\128-\175])", function(c)
+		local b = c:byte()
+		if b < 0x90 then return "\209" .. string.char(b + 0x10) end -- Ѐ-Џ
+		if b < 0xA0 then return "\208" .. string.char(b + 0x20) end -- А-П
+		return "\209" .. string.char(b - 0x20) -- Р-Я
+	end))
+end
+
+-- Fold is a character's name for comparing: the first name only (no "-Realm", no surname), in small letters.
+function Core.Fold(name)
+	if type(name) ~= "string" then return "" end
+	name = name:match("^%s*([^%s%-]+)") or ""
+	return lowerCyrillic(name:lower())
+end
+
+-- The site's data (ChronicleLootSync, LootSync.lua) -----------------------------------------------------------------
+
+-- Sync is the site's data when it is usable; nil otherwise.
+function Core.Sync(data)
+	if type(data) ~= "table" or data.version ~= 1 or type(data.raids) ~= "table" then return nil end
+	return data
+end
+
+function Core.RaidByID(sync, id)
+	if not sync or not id then return nil end
+	for _, r in ipairs(sync.raids) do
+		if r.id == id then return r end
+	end
+end
+
+-- PickRaid is the raid the loot is for: the one chosen by hand, else the one of the instance the player is in
+-- nearest in time (within a day), else the nearest starting within 12 hours of now.
+function Core.PickRaid(sync, chosen, instance, now)
+	if not sync then return nil end
+	local r = Core.RaidByID(sync, chosen)
+	if r then return r end
+	local best, bestD
+	for pass = 1, 2 do
+		for _, raid in ipairs(sync.raids) do
+			local d = math.abs((raid.starts or 0) - now)
+			local fits = pass == 1 and instance and instance ~= 0 and raid.instance == instance and d <= 24 * 3600
+				or pass == 2 and d <= 12 * 3600
+			if fits and (not best or d < bestD) then best, bestD = raid, d end
+		end
+		if best then return best end
+	end
+end
+
+-- Reserves are the characters that soft-reserved an item in a raid: { {name =, slug =}, ... }, one per name.
+function Core.Reserves(raid, item)
+	local out, seen = {}, {}
+	if not raid or type(raid.reserves) ~= "table" then return out end
+	for _, r in ipairs(raid.reserves) do
+		local key = Core.Fold(r.name)
+		if r.item == item and key ~= "" and not seen[key] then
+			seen[key] = true
+			out[#out + 1] = { name = r.name, slug = r.slug or "" }
+		end
+	end
+	return out
+end
+
+-- Hard is the note of an item officers took out of the rolls ("" without one); nil if it is not hard-reserved.
+function Core.Hard(raid, item)
+	if not raid or type(raid.hard) ~= "table" then return nil end
+	for _, h in ipairs(raid.hard) do
+		if h.item == item then return h.note or "" end
+	end
+end
+
+function Core.ItemName(raid, item)
+	local it = raid and type(raid.items) == "table" and raid.items[item]
+	return type(it) == "table" and it.name or nil
+end
+
+-- SlugOf is a character's slug on the site, as the raid's data knows it; "" if it does not.
+function Core.SlugOf(raid, name)
+	local key = Core.Fold(name)
+	for _, list in ipairs({ raid and raid.reserves or {}, raid and raid.awards or {} }) do
+		for _, r in ipairs(list) do
+			if Core.Fold(r.name) == key and r.slug and r.slug ~= "" then return r.slug end
+		end
+	end
+	return ""
+end
+
+-- The award log (ChronicleCompanionForeverDB.loot) --------------------------------------------------------------
+
+-- DB is the addon's loot data in the account's SavedVariables, made if missing. It lives outside `collections`:
+-- Sidekick drains that to Chronicle, while the awards go to cr.danpiel.net.
+function Core.DB(saved)
+	if type(saved.loot) ~= "table" then saved.loot = {} end
+	local db = saved.loot
+	db.Version = Core.VERSION
+	if type(db.Awards) ~= "table" then db.Awards = {} end
+	if type(db.Settings) ~= "table" then db.Settings = {} end
+	if type(db.Counter) ~= "number" then db.Counter = 0 end
+	return db
+end
+
+local KINDS = { sr = true, ms = true, os = true }
+Core.KINDS = KINDS
+
+-- Record adds an award to the log: a = {Raid, Zone, Item, ItemName, Name, Slug, Kind, Roll, At, By}; prefix makes
+-- the uid unique to the player (their GUID). Returns the record.
+function Core.Record(db, a, prefix, now)
+	assert(KINDS[a.Kind], "award kind")
+	db.Counter = db.Counter + 1
+	local rec = {
+		Uid = string.format("%s-%d-%d", prefix or "?", now, db.Counter),
+		Raid = a.Raid or 0, Zone = a.Zone or 0, Item = a.Item, ItemName = a.ItemName or "",
+		Name = a.Name, Slug = a.Slug or "", Kind = a.Kind, Roll = a.Roll or 0,
+		At = a.At or now, By = a.By or "", Changed = now,
+	}
+	db.Awards[#db.Awards + 1] = rec
+	return rec
+end
+
+local function find(db, uid)
+	for _, a in ipairs(db.Awards) do
+		if a.Uid == uid then return a end
+	end
+end
+Core.Find = find
+
+-- Undo takes an award back: a recorded one is marked Deleted (Sidekick then removes it from the site too); one
+-- from the site (site, its entry in the sync) gets a tombstone of its own. False if there is nothing to undo.
+function Core.Undo(db, uid, site, raid, now)
+	local a = find(db, uid)
+	if a then
+		if a.Deleted then return false end
+		a.Deleted, a.Changed = true, now
+		return true
+	end
+	if not site then return false end
+	db.Awards[#db.Awards + 1] = {
+		Uid = uid, Raid = raid and raid.id or 0, Zone = raid and raid.zone or 0, Item = site.item, ItemName = "",
+		Name = site.name, Slug = site.slug or "", Kind = site.kind, Roll = 0, At = site.at or now, By = "",
+		Changed = now, Deleted = true,
+	}
+	return true
+end
+
+-- Prune drops awards (and tombstones) last changed more than KEEP ago.
+function Core.Prune(db, now)
+	local kept = {}
+	for _, a in ipairs(db.Awards) do
+		if type(a) == "table" and (a.Changed or a.At or 0) >= now - Core.KEEP then kept[#kept + 1] = a end
+	end
+	db.Awards = kept
+end
+
+-- RaidAwards is the loot given out in a raid, oldest first: the log's (not undone) and the site's that the log
+-- does not have. Without a raid: the log's awards of no raid from the last 12 hours. An award logged without a
+-- raid that the site put in this one comes as the site has it.
+function Core.RaidAwards(db, raid, now)
+	local out, local_ = {}, {}
+	for _, a in ipairs(db.Awards) do
+		if a.Deleted or a.Raid ~= 0 then local_[a.Uid] = true end
+		local mine = raid and a.Raid == raid.id or not raid and a.Raid == 0 and (a.At or 0) >= now - 12 * 3600
+		if mine and not a.Deleted then
+			out[#out + 1] = { uid = a.Uid, item = a.Item, itemName = a.ItemName, name = a.Name, slug = a.Slug,
+				kind = a.Kind, roll = a.Roll, at = a.At, mine = true }
+		end
+	end
+	if raid and type(raid.awards) == "table" then
+		for _, s in ipairs(raid.awards) do
+			if not local_[s.uid] then
+				out[#out + 1] = { uid = s.uid, item = s.item, itemName = Core.ItemName(raid, s.item), name = s.name,
+					slug = s.slug, kind = s.kind, roll = 0, at = s.at, site = s }
+			end
+		end
+	end
+	table.sort(out, function(x, y)
+		if (x.at or 0) ~= (y.at or 0) then return (x.at or 0) < (y.at or 0) end
+		return tostring(x.uid) < tostring(y.uid)
+	end)
+	return out
+end
+
+-- Plus counts each character's main-spec wins in the awards: folded name → count.
+function Core.Plus(awards)
+	local plus = {}
+	for _, a in ipairs(awards) do
+		if a.kind == "ms" then
+			local key = Core.Fold(a.name)
+			plus[key] = (plus[key] or 0) + 1
+		end
+	end
+	return plus
+end
+
+-- Rolls ------------------------------------------------------------------------------------------------------------
+
+-- RollParser reads the game's roll lines by its RANDOM_ROLL_RESULT ("%s rolls %d (%d-%d)", positional "%1$s"
+-- forms too): parse(line) → name, roll, low, high, or nil.
+function Core.RollParser(format)
+	local pattern, args, n, i = { "^" }, {}, 0, 1
+	while i <= #format do
+		local c = format:sub(i, i)
+		if c == "%" then
+			local pos, conv, stop = format:match("^%%(%d*)%$?([sd])()", i)
+			if conv then
+				n = n + 1
+				args[n] = tonumber(pos) or n
+				pattern[#pattern + 1] = conv == "s" and "(.+)" or "(%-?%d+)"
+				i = stop
+			else
+				pattern[#pattern + 1] = "%%"
+				i = i + (format:sub(i + 1, i + 1) == "%" and 2 or 1)
+			end
+		else
+			pattern[#pattern + 1] = c:find("[%^%$%(%)%.%[%]%*%+%-%?]") and "%" .. c or c
+			i = i + 1
+		end
+	end
+	pattern[#pattern + 1] = "$"
+	pattern = table.concat(pattern)
+	return function(line)
+		if type(line) ~= "string" then return nil end
+		local caps = { line:match(pattern) }
+		if #caps ~= n or n < 4 then return nil end
+		local v = {}
+		for k = 1, n do v[args[k]] = caps[k] end
+		return v[1], tonumber(v[2]), tonumber(v[3]), tonumber(v[4])
+	end
+end
+
+-- Plan is what to do with an item: present maps the folded names of those in the group to their names.
+--   {mode = "hr", note}                  officers took it out of the rolls
+--   {mode = "sr", winner}                one reserver in the group: theirs without a roll
+--   {mode = "sr", eligible, absent}      several reservers roll among themselves
+--   {mode = "open", absent}              main spec and off spec roll; absent: reservers not in the group
+function Core.Plan(raid, item, present)
+	local note = Core.Hard(raid, item)
+	if note then return { mode = "hr", note = note } end
+	local here, absent = {}, {}
+	for _, r in ipairs(Core.Reserves(raid, item)) do
+		local name = present[Core.Fold(r.name)]
+		if name then here[#here + 1] = name else absent[#absent + 1] = r.name end
+	end
+	table.sort(here)
+	if #here == 1 then return { mode = "sr", winner = here[1], absent = absent } end
+	if #here > 1 then return { mode = "sr", eligible = here, absent = absent } end
+	return { mode = "open", absent = absent }
+end
+
+local Session = {}
+Session.__index = Session
+
+-- NewSession starts the rolls for an item. o: item ({id, link, name}), mode ("sr", "open" or "reroll"), kind (for a
+-- reroll: the tied rolls' kind), eligible (names who may roll; nil: anyone), plus (folded name → MS wins), ends
+-- (time the rolls stop).
+function Core.NewSession(o)
+	local s = setmetatable({ item = o.item, mode = o.mode, kind = o.kind, plus = o.plus or {}, ends = o.ends,
+		rolls = {}, by = {}, ignored = {} }, Session)
+	if o.eligible then
+		s.eligible = {}
+		for _, name in ipairs(o.eligible) do s.eligible[Core.Fold(name)] = name end
+	end
+	return s
+end
+
+-- Add takes a roll line's numbers: true and its kind, or false and why ("closed", "eligible", "again", "range").
+function Session:Add(name, roll, low, high)
+	if self.closed then return false, "closed" end
+	local key = Core.Fold(name)
+	if key == "" then return false, "eligible" end
+	if self.eligible and not self.eligible[key] then
+		self.ignored[#self.ignored + 1] = { name = name, roll = roll, why = "eligible" }
+		return false, "eligible"
+	end
+	if self.by[key] then
+		self.ignored[#self.ignored + 1] = { name = name, roll = roll, why = "again" }
+		return false, "again"
+	end
+	local kind
+	if low == 1 and high == Core.MS_RANGE then
+		kind = self.mode == "sr" and "sr" or self.mode == "open" and "ms" or (self.kind ~= "os" and self.kind) or nil
+	elseif low == 1 and high == Core.OS_RANGE then
+		kind = (self.mode == "open" or self.mode == "reroll" and self.kind == "os") and "os" or nil
+	end
+	if not kind then
+		self.ignored[#self.ignored + 1] = { name = name, roll = roll, why = "range" }
+		return false, "range"
+	end
+	local r = { name = name, key = key, roll = roll, kind = kind, plus = self.plus[key] or 0 }
+	self.by[key] = r
+	self.rolls[#self.rolls + 1] = r
+	return true, kind
+end
+
+-- Sorted is the rolls best first: main spec before off spec, fewer +1 before more (main spec), higher rolls first.
+function Session:Sorted()
+	local rank = { sr = 1, ms = 2, os = 3 }
+	local list = {}
+	for i, r in ipairs(self.rolls) do list[i] = r end
+	table.sort(list, function(a, b)
+		if rank[a.kind] ~= rank[b.kind] then return rank[a.kind] < rank[b.kind] end
+		if a.kind == "ms" and a.plus ~= b.plus then return a.plus < b.plus end
+		if a.roll ~= b.roll then return a.roll > b.roll end
+		return a.name < b.name
+	end)
+	return list
+end
+
+-- Result is who wins: {kind, winners = {names}, roll, plus, tie}; winners is empty when nobody rolled.
+function Session:Result()
+	local list = self:Sorted()
+	local top = list[1]
+	if not top then return { winners = {}, tie = false } end
+	local winners = {}
+	for _, r in ipairs(list) do
+		if r.kind == top.kind and r.roll == top.roll and (r.kind ~= "ms" or r.plus == top.plus) then
+			winners[#winners + 1] = r.name
+		end
+	end
+	return { kind = top.kind, winners = winners, roll = top.roll, plus = top.plus, tie = #winners > 1 }
+end
+
+-- Reroll is the rolls again among those tied, of the tied kind.
+function Session:Reroll(ends)
+	local res = self:Result()
+	return Core.NewSession({ item = self.item, mode = "reroll", kind = res.kind, eligible = res.winners,
+		plus = self.plus, ends = ends })
+end
+
+-- Texts for the raid chat ------------------------------------------------------------------------------------------
+
+local KIND_NAMES = { sr = "SR", ms = "MS", os = "OS" }
+Core.KIND_NAMES = KIND_NAMES
+
+local function list(names, max)
+	max = max or 8
+	local shown = {}
+	for i = 1, math.min(#names, max) do shown[i] = names[i] end
+	local s = table.concat(shown, ", ")
+	if #names > max then s = s .. string.format(" и ещё %d", #names - max) end
+	return s
+end
+Core.List = list
+
+-- PlusLine lists the +1 of those in the group who have any: "Тошка +1, Вася +2".
+function Core.PlusLine(plus, present)
+	local out = {}
+	for key, name in pairs(present) do
+		if (plus[key] or 0) > 0 then out[#out + 1] = { name = name, n = plus[key] } end
+	end
+	table.sort(out, function(a, b) if a.n ~= b.n then return a.n < b.n end return a.name < b.name end)
+	for i, p in ipairs(out) do out[i] = p.name .. " +" .. p.n end
+	return list(out, 10)
+end
+
+-- StartText announces an item's plan; seconds is how long the rolls last.
+function Core.StartText(link, plan, seconds, plusLine)
+	local absent = #(plan.absent or {}) > 0 and string.format(" (SR, нет в рейде: %s)", list(plan.absent)) or ""
+	if plan.mode == "hr" then
+		return string.format("%s — жёсткий резерв%s, не роллится.", link, plan.note ~= "" and " (" .. plan.note .. ")" or "")
+	elseif plan.mode == "sr" and plan.winner then
+		return string.format("%s — SR: %s, без ролла.", link, plan.winner)
+	elseif plan.mode == "sr" then
+		return string.format("%s — SR: %s. Роллят только они: /roll (%d с).", link, list(plan.eligible), seconds)
+	elseif plan.mode == "reroll" then
+		return string.format("%s — ничья, перебрасывают %s: %s (%d с).", link, list(plan.eligible),
+			plan.kind == "os" and "/roll 99" or "/roll", seconds)
+	end
+	local s = string.format("%s — ролл: MS /roll, OS /roll 99 (%d с).", link, seconds)
+	if plusLine and plusLine ~= "" then s = s .. " +1: " .. plusLine .. "." end
+	return s .. absent
+end
+
+-- ResultText announces how the rolls ended.
+function Core.ResultText(link, res)
+	if #res.winners == 0 then return string.format("%s — никто не роллил.", link) end
+	if res.tie then
+		return string.format("%s — ничья (%s %d): %s.", link, KIND_NAMES[res.kind], res.roll, list(res.winners))
+	end
+	local plus = res.kind == "ms" and string.format(", +%d", res.plus) or ""
+	return string.format("%s — выигрывает %s: %s %d%s.", link, res.winners[1], KIND_NAMES[res.kind], res.roll, plus)
+end
+
+-- AwardText announces an award: the MS one with the winner's +1 after it.
+function Core.AwardText(link, name, kind, plusAfter)
+	if kind == "ms" then
+		return string.format("%s → %s (MS, теперь +%d).", link, name, plusAfter)
+	end
+	return string.format("%s → %s (%s).", link, name, KIND_NAMES[kind] or kind)
+end
