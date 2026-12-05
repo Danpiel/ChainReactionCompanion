@@ -1,93 +1,93 @@
-local ADDON_NAME, addon = ...
-local L = addon.L
-local ICON_PATH = "Interface\\AddOns\\ChronicleCompanionForever\\textures\\"
-local button = CreateFrame("Button", "ChronicleForeverMinimapButton", Minimap)
-button:SetSize(33, 33)
-button:SetFrameStrata("MEDIUM")
-button:SetFrameLevel(8)
-button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-button:RegisterForClicks("LeftButtonUp")
-button:Hide()
+-- The minimap icon: a LibDataBroker launcher shown by LibDBIcon, so it sits on the minimap rim where the player
+-- drags it and button collectors (EllesmereUI's minimap button box and the like) can take it into their box; the
+-- addon never moves it back. The guild's icon, with a green dot while combat logging runs. Click: the /crl window;
+-- right-click: its Settings tab. /clog minimap or the Settings tab show and hide it.
+local _, addon = ...
+local L, Style = addon.L, addon.Style
+local NAME = "Chain Reaction" -- the broker's name; LibDBIcon calls the button "LibDBIcon10_Chain Reaction"
 
-local icon = button:CreateTexture(nil, "ARTWORK")
-icon:SetSize(20, 20)
-icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+local M = {}
+addon.Minimap = M
 
-local border = button:CreateTexture(nil, "OVERLAY")
-border:SetSize(54, 54)
-border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-border:SetPoint("CENTER", button, "CENTER", 11, -12)
+local function lib(name)
+	return LibStub and LibStub(name, true)
+end
+local LDB, DBIcon = lib("LibDataBroker-1.1"), lib("LibDBIcon-1.0")
 
-local function refreshIcon()
-	-- Derive the lower-left rim position from the minimap's current size.
-	-- Keep the button center outside the rim rather than inside larger minimaps.
-	local diagonal = math.sqrt(0.5)
-	button:ClearAllPoints()
-	button:SetPoint("CENTER", Minimap, "CENTER",
-		-(Minimap:GetWidth() / 2 + 16) * diagonal,
-		-(Minimap:GetHeight() / 2 + 16) * diagonal)
-	-- Query the actual state, not the desired state: zone changes may need retries.
-	icon:SetTexture(ICON_PATH .. (LoggingCombat() and "On" or "Off"))
+local function logging()
+	local ok, on = pcall(LoggingCombat)
+	return ok and on == true
 end
 
-local function showTooltip()
-	GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-	GameTooltip:AddLine("Chronicle Companion Forever", 0.31, 0.76, 1)
-	GameTooltip:AddLine(LoggingCombat() and L.MM_RECORDING or L.MM_NOT_RECORDING)
-	GameTooltip:AddLine(L.MM_AUTO, 1, 1, 1)
-	GameTooltip:AddLine(L.MM_CTRL, 0.7, 0.7, 0.7)
-	GameTooltip:AddLine(L.MM_SLASH, 0.7, 0.7, 0.7)
-	if addon and addon.LootUI then GameTooltip:AddLine(L.MM_LOOT, 0.7, 0.7, 0.7) end
-	GameTooltip:Show()
+local function settings()
+	return addon.Options.Get()
 end
 
-local elapsed = 0
-button:SetScript("OnUpdate", function(self, dt)
-	elapsed = elapsed + dt
-	if elapsed < 0.5 then return end
-	elapsed = 0
-	refreshIcon()
-	if GameTooltip:IsOwned(self) then showTooltip() end
-end)
-button:SetScript("OnEnter", showTooltip)
-button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-local function setHidden(hidden)
-	ChronicleCompanionForeverDB.minimapHidden = hidden
-	if hidden then
-		button:Hide()
-		if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-	else
-		refreshIcon()
-		button:Show()
+function M.Tooltip(tt)
+	tt:AddLine(NAME, Style.C.gold[1], Style.C.gold[2], Style.C.gold[3])
+	tt:AddLine("Chronicle Companion Forever", Style.C.muted[1], Style.C.muted[2], Style.C.muted[3])
+	tt:AddLine(logging() and L.MM_RECORDING or L.MM_NOT_RECORDING)
+	local kinds = {}
+	for _, k in ipairs(addon.Options.LogKinds(settings())) do kinds[#kinds + 1] = L.LOG_KINDS[k] end
+	tt:AddLine(#kinds > 0 and string.format(L.MM_AUTO_KINDS, table.concat(kinds, ", ")) or L.MM_AUTO_OFF, 1, 1, 1, true)
+	if addon.SyncStatus then
+		tt:AddLine(addon.SyncStatus.Summary(L, addon.SyncStatus.Now()), 1, 1, 1, true)
 	end
+	tt:AddLine(L.MM_LEFT, 0.7, 0.7, 0.7)
+	tt:AddLine(L.MM_RIGHT, 0.7, 0.7, 0.7)
+	tt:AddLine(L.MM_DRAG, 0.7, 0.7, 0.7)
 end
 
-button:SetScript("OnClick", function()
-	if IsControlKeyDown() then
-		setHidden(true)
-		DEFAULT_CHAT_FRAME:AddMessage(L.MM_HIDDEN)
-	elseif addon and addon.LootUI then
-		addon.LootUI.Toggle()
-	end
-end)
+function M.Click(button)
+	local ui = addon.LootUI
+	if not ui then return end
+	if button == "RightButton" then ui.Show("options") else ui.Toggle() end
+end
 
--- Saved variables are available at ADDON_LOADED; never overwrite a saved preference.
-button:RegisterEvent("ADDON_LOADED")
-button:SetScript("OnEvent", function(self, event, name)
-	if name ~= ADDON_NAME then return end
-	if type(ChronicleCompanionForeverDB) ~= "table" then
-		ChronicleCompanionForeverDB = {}
-	end
-	setHidden(ChronicleCompanionForeverDB.minimapHidden == true)
-	self:UnregisterEvent("ADDON_LOADED")
+local broker = LDB and LDB:NewDataObject(NAME, {
+	type = "launcher",
+	label = NAME,
+	icon = Style.ICON,
+	OnClick = function(_, button) M.Click(button) end,
+	OnTooltipShow = M.Tooltip,
+})
+M.broker = broker
+
+-- Refresh puts the recording dot on or off.
+function M.Refresh()
+	if not broker then return end
+	local icon = logging() and Style.ICON_REC or Style.ICON
+	if broker.icon ~= icon then broker.icon = icon end
+end
+
+function M.IsShown()
+	return not settings().minimap.hide
+end
+
+-- SetShown shows or hides the icon and remembers it.
+function M.SetShown(shown)
+	settings().minimap.hide = not shown
+	if not DBIcon then return end
+	if shown then DBIcon:Show(NAME) else DBIcon:Hide(NAME) end
+end
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:SetScript("OnEvent", function()
+	-- Saved variables are in by now; LibDBIcon keeps the position (minimapPos) and hide in settings.minimap.
+	if broker and DBIcon and not DBIcon:IsRegistered(NAME) then DBIcon:Register(NAME, broker, settings().minimap) end
+	M.Refresh()
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, M.Refresh) end
 end)
 
 SLASH_CHRONICLEFOREVER1 = "/clog"
 SLASH_CHRONICLEFOREVER2 = "/chronicle"
 SlashCmdList.CHRONICLEFOREVER = function(message)
-	if message:lower():match("^%s*minimap%s*$") then
-		setHidden(not ChronicleCompanionForeverDB.minimapHidden)
+	if (message or ""):lower():match("^%s*minimap%s*$") then
+		local shown = not M.IsShown()
+		M.SetShown(shown)
+		DEFAULT_CHAT_FRAME:AddMessage(shown and L.MM_SHOWN or L.MM_HIDDEN)
+		if addon.LootUI then addon.LootUI.Refresh() end
 	else
 		DEFAULT_CHAT_FRAME:AddMessage(L.MM_USAGE)
 	end

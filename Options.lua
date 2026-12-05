@@ -1,0 +1,64 @@
+-- The player's settings of the addon (ChronicleCompanionForeverDB.settings), set in the Settings tab of the /crl
+-- window: when combat logging switches itself on, the minimap icon, and group invites. The rules here run without
+-- the game, so tests load this file alone.
+local _, addon = ...
+local Options = {}
+addon.Options = Options
+
+Options.DEFAULT_KEYWORDS = "inv, инв, +"
+
+Options.DEFAULTS = {
+	AutoLog = true, -- switch combat logging on in instances of the kinds below
+	LogRaid = true,
+	LogDungeon = true,
+	LogOther = true, -- arenas, scenarios and other instanced content; never battlegrounds
+	AcceptGuild = true, -- accept group invites from guild members
+	AutoInvite = true, -- invite who sends one of the keywords
+	InviteWhisper = true,
+	InviteGuild = false, -- in guild chat every addon user would invite: off unless wanted
+	InviteGuildOnly = false, -- only guild members
+	Keywords = Options.DEFAULT_KEYWORDS,
+	InviteMaybe = false, -- inviting the sign-ups takes in "maybe" too
+}
+
+-- DB is the settings table in saved (ChronicleCompanionForeverDB), with every missing or broken value at its
+-- default. minimap is LibDBIcon's own table; the old icon switch (minimapHidden, 1.2) moves into it.
+function Options.DB(saved)
+	if type(saved.settings) ~= "table" then saved.settings = {} end
+	local s = saved.settings
+	for k, v in pairs(Options.DEFAULTS) do
+		if type(s[k]) ~= type(v) then s[k] = v end
+	end
+	if type(s.minimap) ~= "table" then s.minimap = {} end
+	if saved.minimapHidden ~= nil then
+		s.minimap.hide = saved.minimapHidden == true
+		saved.minimapHidden = nil
+	end
+	return s
+end
+
+-- Get is the live settings. Only after ADDON_LOADED: before it the saved table is not there yet.
+function Options.Get()
+	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
+	return Options.DB(ChronicleCompanionForeverDB)
+end
+
+-- ShouldLog says whether combat logging belongs on in an instance of instanceType (IsInInstance's second value):
+-- raids, dungeons ("party") and the rest as set, battlegrounds ("pvp") and the open world never.
+function Options.ShouldLog(s, inInstance, instanceType)
+	if not s.AutoLog or not inInstance then return false end
+	if instanceType == "raid" then return s.LogRaid == true end
+	if instanceType == "party" then return s.LogDungeon == true end
+	if instanceType == "pvp" or instanceType == "none" or instanceType == nil then return false end
+	return s.LogOther == true
+end
+
+-- LogKinds lists the kinds of instance logged, for the minimap tooltip: keys of names.
+function Options.LogKinds(s)
+	local out = {}
+	if not s.AutoLog then return out end
+	if s.LogRaid then out[#out + 1] = "raid" end
+	if s.LogDungeon then out[#out + 1] = "dungeon" end
+	if s.LogOther then out[#out + 1] = "other" end
+	return out
+end

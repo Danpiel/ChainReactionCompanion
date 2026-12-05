@@ -25,6 +25,11 @@ local function lowerCyrillic(s)
 	end))
 end
 
+-- Lower is s in small letters, Cyrillic too.
+function Core.Lower(s)
+	return lowerCyrillic(s:lower())
+end
+
 -- Fold is a character's name for comparing: the first name only (no "-Realm", no surname), in small letters.
 function Core.Fold(name)
 	if type(name) ~= "string" then return "" end

@@ -419,6 +419,10 @@ local function slash(msg)
 		say(st.AutoOpen and L.AUTO_ON or L.AUTO_OFF)
 	elseif cmd == "guild" then
 		if addon.LootUI then addon.LootUI.Show("guild") end
+	elseif cmd == "invite" then
+		if addon.Invite then addon.Invite.InviteSignups() end
+	elseif cmd == "config" or cmd == "options" or cmd == "settings" then
+		if addon.LootUI then addon.LootUI.Show("options") end
 	else
 		for _, line in ipairs(L.HELP) do say(line) end
 	end

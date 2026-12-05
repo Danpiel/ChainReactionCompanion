@@ -368,8 +368,8 @@ assert(calls[n + 3][1] == tr('Chain Reaction. Sign-ups and reserves: https://cr.
 assert(calls[n + 4][1] == 12 and calls[n + 4][2] == 8 and calls[n + 4][3] == 2026)
 assert(calls[n + 5][1] == 20 and calls[n + 5][2] == 0 and calls[n + 6][1] == 0)
 assert(db.Added['raid-13'] == at(8, 20, 0) and printed[#printed] == tr(
-	'|cff4fc3f7CR guild:|r "Логово Крыла Тьмы" added to the guild calendar: Dec 08 20:00.',
-	'|cff4fc3f7CR гильдия:|r «Логово Крыла Тьмы» добавлено в календарь гильдии: 08.12 20:00.'))
+	'|cfff2c351CR guild:|r "Логово Крыла Тьмы" added to the guild calendar: Dec 08 20:00.',
+	'|cfff2c351CR гильдия:|r «Логово Крыла Тьмы» добавлено в календарь гильдии: 08.12 20:00.'))
 up = Guild.Upcoming()
 assert(up[2].added and not up[2].missing)
 -- No right to create guild events, a busy calendar, another guild, a past event: nothing is made.

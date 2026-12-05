@@ -1,0 +1,411 @@
+-- The whole addon in the TOC's order against a loose mock of the client: it loads, logs in, opens every tab of the
+-- window, clicks every button and checkbox there, and handles the invite events. Widgets take any method (the
+-- client's widget API is large); the game's globals are mocked one by one, so a call to a missing one still fails.
+-- Runs in English, then again as a Russian client.
+local LOCALE = ... or "enUS"
+function GetLocale() return LOCALE end
+local clock = 1000000
+function time() return clock end
+function date(fmt, t) return os.date("!" .. (fmt or "%c"), t or clock) end
+function GetTime() return clock end
+-- The client's string and table shorthands, for the libraries.
+strmatch, strfind, strsub, strlower, strupper, strlen, format, gsub =
+	string.match, string.find, string.sub, string.lower, string.upper, string.len, string.format, string.gsub
+tinsert, tremove = table.insert, table.remove
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function geterrorhandler() return function(e) error(e, 0) end end
+function securecallfunction(fn, ...) return fn(...) end
+function securecall(fn, ...) return fn(...) end
+
+-- Widgets --------------------------------------------------------------------------------------------------------------
+
+local widgets, methods = {}, {}
+local function widget(kind, name, parent)
+	local w = { kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, text = "" }
+	setmetatable(w, { __index = function(_, k) return methods[k] or function() end end })
+	widgets[#widgets + 1] = w
+	if name then _G[name] = w end
+	return w
+end
+function methods:CreateTexture() return widget("Texture", nil, self) end
+function methods:CreateFontString() return widget("FontString", nil, self) end
+function methods:SetScript(k, fn) self.scripts[k] = fn end
+function methods:GetScript(k) return self.scripts[k] end
+function methods:HasScript() return true end
+function methods:HookScript(k, fn)
+	local old = self.scripts[k]
+	self.scripts[k] = function(...) if old then old(...) end fn(...) end
+end
+function methods:RegisterEvent(e) self.events[e] = true end
+function methods:UnregisterEvent(e) self.events[e] = nil end
+function methods:IsEventRegistered(e) return self.events[e] == true end
+function methods:Show()
+	local was = self.shown
+	self.shown = true
+	if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function methods:Hide()
+	local was = self.shown
+	self.shown = false
+	if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function methods:SetShown(v) if v then self:Show() else self:Hide() end end
+function methods:IsShown() return self.shown end
+function methods:IsVisible()
+	local w = self
+	while w do
+		if not w.shown then return false end
+		w = rawget(w, "parent")
+	end
+	return true
+end
+function methods:SetText(t) self.text = t end
+function methods:GetText() return self.text end
+function methods:SetFormattedText(fmt, ...) self.text = string.format(fmt, ...) end
+function methods:GetName() return self.name end
+function methods:GetParent() return self.parent end
+function methods:SetParent(p) self.parent = p end
+function methods:GetWidth() return 100 end
+function methods:GetHeight() return 20 end
+function methods:GetSize() return 100, 20 end
+function methods:GetStringWidth() return 50 end
+function methods:GetStringHeight() return 12 end
+function methods:GetNumPoints() return 1 end
+function methods:GetLeft() return 0 end
+function methods:GetTop() return 0 end
+function methods:GetCenter() return 50, 10 end
+function methods:GetEffectiveScale() return 1 end
+function methods:GetScale() return 1 end
+function methods:GetFrameLevel() return 1 end
+function methods:GetFrameStrata() return "MEDIUM" end
+function methods:HasFocus() return false end
+function methods:IsEnabled() return self.enabled ~= false end
+function methods:SetEnabled(v) self.enabled = v and true or false end
+function methods:Enable() self.enabled = true end
+function methods:Disable() self.enabled = false end
+function methods:GetChecked() return self.checked end
+function methods:SetChecked(v) self.checked = v end
+function methods:IsMouseOver() return false end
+function methods:GetFontString() return self.fontString end
+function methods:SetFontString(fs) self.fontString = fs end
+function methods:GetFont() return "Fonts\\FRIZQT__.TTF", 12, "" end
+function methods:GetTextColor() return 1, 1, 1, 1 end
+function methods:GetNumber() return tonumber(self.text) or 0 end
+function methods:GetObjectType() return self.kind end
+function methods:IsObjectType(t) return self.kind == t end
+function methods:GetRegions() end
+function methods:GetChildren() end
+
+function CreateFrame(kind, name, parent) return widget(kind or "Frame", name, parent) end
+UIParent = widget("Frame", "UIParent")
+Minimap = widget("Frame", "Minimap")
+GameTooltip = widget("GameTooltip", "GameTooltip")
+function GameTooltip:IsOwned(o) return self.owner == o end
+function GameTooltip:SetOwner(o) self.owner = o end
+UISpecialFrames = {}
+GameFontNormal, GameFontHighlight, GameFontHighlightSmall, GameFontNormalLarge, GameFontNormalSmall =
+	{}, {}, {}, {}, {}
+
+local function fire(event, ...)
+	for _, w in ipairs(widgets) do
+		if w.events[event] and w.scripts.OnEvent then w.scripts.OnEvent(w, event, ...) end
+	end
+end
+
+-- The client's globals ---------------------------------------------------------------------------------------------------
+
+local timers = {}
+C_Timer = {
+	After = function(_, fn) timers[#timers + 1] = fn end,
+	NewTicker = function(_, fn)
+		local t = { fn = fn }
+		function t:Cancel() self.cancelled = true end
+		timers[#timers + 1] = fn
+		return t
+	end,
+	NewTimer = function(_, fn)
+		local t = { fn = fn }
+		function t:Cancel() self.cancelled = true end
+		timers[#timers + 1] = fn
+		return t
+	end,
+}
+local function runTimers()
+	local due = timers
+	timers = {}
+	for _, fn in ipairs(due) do fn() end
+end
+
+local printed, sent = {}, {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
+SendChatMessage = function(msg, channel) sent[#sent + 1] = { msg = msg, channel = channel } end
+SlashCmdList = {}
+RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
+
+local logging, cvars = false, {}
+function LoggingCombat(...)
+	if select("#", ...) > 0 then logging = (...) == true end
+	return logging
+end
+function GetCVar(k) return cvars[k] end
+function SetCVar(k, v) cvars[k] = tostring(v) end
+local where = { true, "raid" }
+function IsInInstance() return where[1], where[2] end
+function GetInstanceInfo() return "Molten Core", where[2], 9, "", 40, 0, false, 409 end
+function issecretvalue() return false end
+
+-- The group: the player leads a party of two until it becomes a raid.
+local group = { inGroup = false, raid = false, members = { "Данпиэль" } }
+function IsInGroup() return group.inGroup end
+function IsInRaid() return group.raid end
+function GetNumGroupMembers() return group.inGroup and #group.members or 0 end
+function UnitIsGroupLeader() return true end
+function UnitIsGroupAssistant() return false end
+function UnitName(unit)
+	if unit == "player" then return "Данпиэль" end
+	local i = tonumber((unit or ""):match("%d+$"))
+	return i and group.members[i]
+end
+function UnitGUID() return "Player-1-ABC" end
+function UnitClass() return "Mage", "MAGE", 8 end
+function UnitLevel() return 60 end
+function UnitExists(unit) return UnitName(unit) ~= nil end
+function UnitIsConnected() return true end
+function GetRaidRosterInfo(i) return group.members[i] end
+local invited, converted, accepted = {}, 0, 0
+C_PartyInfo = {
+	InviteUnit = function(name) invited[#invited + 1] = name end,
+	ConvertToRaid = function() converted = converted + 1; group.raid = true end,
+	GetLootMethod = function() return 2, 0, 1 end,
+}
+function AcceptGroup() accepted = accepted + 1 end
+function StaticPopup_Hide() end
+
+-- The guild.
+local roster = {
+	{ "Данпиэль-Forever", true }, { "Тошка-Forever", true }, { "Вася-Forever", false }, { "Коля-Forever", true },
+}
+function IsInGuild() return true end
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+function GetNumGuildMembers() return #roster, #roster end
+function GetGuildRosterInfo(i)
+	local r = roster[i]
+	if not r then return end
+	return r[1], "Member", 2, 60, "Mage", "", "", "", r[2], 0, "MAGE", 0, 0, false, false, 0, "Player-1-" .. i
+end
+C_GuildInfo = { GuildRoster = function() end, MemberExistsByName = function(name)
+	for _, r in ipairs(roster) do if r[1]:match("^[^-]+") == name:match("^[^-]+") then return true end end
+	return false
+end }
+function IsGuildMember(guid) return type(guid) == "string" and guid:find("^Player%-1%-") ~= nil end
+function CanEditGuildEvent() return true end
+function GetGuildBankMoney() return 0 end
+function GetNumGuildBankTabs() return 0 end
+C_Calendar = setmetatable({}, { __index = function() return function() end end })
+function GetServerTime() return clock end
+C_DateAndTime = { GetCurrentCalendarTime = function()
+	local d = os.date("!*t", clock)
+	return { year = d.year, month = d.month, monthDay = d.day, hour = d.hour, minute = d.min, weekday = d.wday }
+end }
+
+-- Loot.
+function GetNumLootItems() return 0 end
+function IsShiftKeyDown() return false end
+function IsModifiedClick() return false end
+function GetItemInfo() end
+function GetItemIcon() end
+C_Item = { GetItemIconByID = function() end, GetItemInfo = function() end, GetItemNameByID = function() end }
+
+-- Settings → AddOns.
+local categories = {}
+Settings = {
+	RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+	RegisterAddOnCategory = function(c) categories[#categories + 1] = c end,
+}
+
+-- The addon ------------------------------------------------------------------------------------------------------------
+
+local addon = {}
+local fh = assert(io.open("ChronicleCompanionForever.toc", "rb"))
+for line in fh:lines() do
+	line = line:gsub("\r$", "")
+	if line ~= "" and not line:find("^#") then
+		local file = line:gsub("\\", "/")
+		if file == "Libs/LibDBIcon-1.0/LibDBIcon-1.0.lua" then
+			-- LibDBIcon wants the real minimap; a stand-in records what the addon asks of it.
+			local icon = LibStub:NewLibrary("LibDBIcon-1.0", 1)
+			icon.objects = {}
+			function icon:Register(name, obj, db) self.objects[name] = { obj = obj, db = db } end
+			function icon:IsRegistered(name) return self.objects[name] ~= nil end
+			function icon:Show(name) self.objects[name].db.hide = false end
+			function icon:Hide(name) self.objects[name].db.hide = true end
+		else
+			assert(loadfile(file))("ChronicleCompanionForever", addon)
+		end
+	end
+end
+assert(addon.Locale == LOCALE)
+local L = addon.L
+
+-- SavedVariables and Sidekick's data come in before ADDON_LOADED.
+ChronicleCompanionForeverDB = { minimapHidden = false }
+ChronicleLootSync = {
+	version = 1, generated = clock - 600, site = "https://cr.danpiel.net", guild = "Chain Reaction",
+	features = { loot = true, roster = true, bank = true, calendar = true },
+	uploaded = { awards = clock - 3600, roster = 0, bank = 0, calendar = 0 },
+	raids = { {
+		id = 42, title = "MC", zone = 2717, instance = 409, starts = clock + 1800, status = "open", sr = 1,
+		reserves = { { item = 18814, name = "Тошка", slug = "тошка-а" } }, hard = {}, items = {}, awards = {},
+		signups = {
+			{ name = "Тошка", slug = "тошка-а", status = "yes", role = "tank", group = 1 },
+			{ name = "Вася", slug = "вася-б", status = "yes", role = "healer", group = 0 },
+			{ name = "Коля", slug = "коля-в", status = "maybe", role = "dps", group = 0 },
+			{ name = "Петя", slug = "петя-г", status = "yes", role = "dps", group = 0 },
+		},
+	} },
+	events = { {
+		id = 7, title = "MC", starts = clock + 86400, ends = clock + 86400 + 10800, kind = "raid",
+		description = "SR on the site", url = "https://cr.danpiel.net/raids/7",
+	} },
+}
+fire("ADDON_LOADED", "ChronicleCompanionForever")
+fire("PLAYER_LOGIN")
+fire("PLAYER_ENTERING_WORLD", true, false)
+runTimers()
+assert(logging, "a raid logs by default")
+assert(#categories == 1 and categories[1].name == "Chain Reaction", "a page in Options → AddOns")
+local icon = LibStub("LibDBIcon-1.0").objects["Chain Reaction"]
+assert(icon and icon.db == ChronicleCompanionForeverDB.settings.minimap and not icon.db.hide)
+fire("GUILD_ROSTER_UPDATE")
+
+-- Every tab, then every button and checkbox in it.
+local UI = addon.LootUI
+local function visible(kind)
+	local out = {}
+	for i = 1, #widgets do
+		local w = widgets[i]
+		if w.kind == kind and w:IsVisible() then out[#out + 1] = w end
+	end
+	return out
+end
+-- clickAll clicks each button of view that the client would let be clicked (shown and enabled), with the view
+-- back in front before each click: a tab or the close button takes it away.
+local function clickAll(view)
+	UI.Show(view)
+	local n = 0
+	for _, w in ipairs(visible("Button")) do
+		UI.Show(view)
+		if w.scripts.OnClick and w:IsVisible() and w:IsEnabled() then
+			w.scripts.OnClick(w, "LeftButton")
+			n = n + 1
+		end
+	end
+	return n
+end
+for _, view in ipairs({ "loot", "raid", "guild", "options" }) do
+	UI.Show(view)
+	UI.Refresh()
+	assert(UI.Frame():IsShown(), view)
+	runTimers()
+end
+
+-- The Raid tab invites the sign-ups: online and not in the roster, never offline ones.
+UI.Show("raid")
+addon.Invite.InviteSignups()
+assert(table.concat(invited, ",") == "Тошка,Петя", table.concat(invited, ","))
+assert(printed[#printed - 1]:find("Вася", 1, true), "offline sign-ups are named")
+
+-- A party that cannot take everyone becomes a raid first.
+invited = {}
+group.inGroup, group.members = true, { "Данпиэль", "A", "B", "C" }
+addon.Options.Get().InviteMaybe = true
+addon.Invite.InviteSignups()
+assert(converted == 1 and #invited == 0, "converted before inviting")
+fire("GROUP_ROSTER_UPDATE")
+assert(table.concat(invited, ",") == "Тошка,Коля,Петя", table.concat(invited, ","))
+
+-- Keywords in whispers: the whole message, once per 10 seconds; guild chat only when switched on.
+invited = {}
+fire("CHAT_MSG_WHISPER", "инв", "Гость-Realm", "", "", "", "", 0, 0, "", 0, 1, "Player-2-X")
+assert(invited[1] == "Гость-Realm")
+fire("CHAT_MSG_WHISPER", "инв", "Гость-Realm", "", "", "", "", 0, 0, "", 0, 2, "Player-2-X")
+fire("CHAT_MSG_WHISPER", "inv please", "Другой-Realm", "", "", "", "", 0, 0, "", 0, 3, "Player-2-Y")
+fire("CHAT_MSG_GUILD", "+", "Коля-Forever", "", "", "", "", 0, 0, "", 0, 4, "Player-1-4")
+assert(#invited == 1)
+addon.Options.Get().InviteGuild = true
+fire("CHAT_MSG_GUILD", "+", "Коля-Forever", "", "", "", "", 0, 0, "", 0, 5, "Player-1-4")
+assert(invited[2] == "Коля-Forever")
+addon.Options.Get().InviteGuildOnly = true
+clock = clock + 30
+fire("CHAT_MSG_WHISPER", "inv", "Чужой-Realm", "", "", "", "", 0, 0, "", 0, 6, "Player-2-Z")
+assert(#invited == 2, "guild members only")
+
+-- Invites from guild members are accepted when alone.
+group.inGroup, group.raid, group.members = false, false, { "Данпиэль" }
+fire("PARTY_INVITE_REQUEST", "Чужой", false, false, false, true, false, "Player-2-Z")
+assert(accepted == 0)
+fire("PARTY_INVITE_REQUEST", "Тошка", false, false, false, true, false, "Player-1-2")
+runTimers()
+assert(accepted == 1)
+addon.Options.Get().AcceptGuild = false
+fire("PARTY_INVITE_REQUEST", "Тошка", false, false, false, true, false, "Player-1-2")
+assert(accepted == 1)
+
+-- Click everything in every tab (the Settings tab twice, so its switches come back).
+local least = { loot = 5, raid = 4, guild = 3, options = 12 }
+for _, view in ipairs({ "loot", "raid", "guild", "options", "options" }) do
+	local n = clickAll(view)
+	assert(n >= least[view], view .. ": " .. n .. " clicks")
+	runTimers()
+	UI.Show(view)
+	UI.Refresh()
+end
+local s = addon.Options.Get()
+for k, v in pairs(addon.Options.DEFAULTS) do assert(type(s[k]) == type(v), k) end
+-- With automatic logging off, the kinds of instance are greyed out (a disabled button takes no clicks).
+s.AutoLog = false
+UI.Show("options")
+UI.Refresh()
+local greyed = 0
+for _, w in ipairs(visible("Button")) do
+	if not w:IsEnabled() then greyed = greyed + 1 end
+end
+assert(greyed == 3, greyed)
+s.AutoLog = true
+
+-- The Settings tab's fields: the keywords are tidied, the roll length kept in 5…60 s.
+UI.Show("options")
+local edits = visible("EditBox")
+assert(#edits == 2)
+edits[1]:SetText(" ИНВ ; inv ;; ")
+edits[1].scripts.OnEnterPressed(edits[1])
+edits[1].scripts.OnEditFocusLost(edits[1])
+assert(s.Keywords == "инв, inv", s.Keywords)
+edits[2]:SetText("25")
+edits[2].scripts.OnEditFocusLost(edits[2])
+assert(addon.Loot.Seconds() == 25)
+edits[2]:SetText("500")
+edits[2].scripts.OnEditFocusLost(edits[2])
+assert(addon.Loot.Seconds() == 25)
+
+-- /crl and /clog.
+for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "log", "auto" }) do
+	SlashCmdList.CRLOOT(cmd)
+end
+SlashCmdList.CHRONICLEFOREVER("minimap")
+SlashCmdList.CHRONICLEFOREVER("minimap")
+UI.Toggle()
+UI.Toggle()
+
+-- Leaving the raid stops the addon's logging; the minimap icon follows.
+where = { false, "none" }
+fire("PLAYER_ENTERING_WORLD", false, false)
+runTimers()
+assert(not logging)
+
+print("smoke tests passed (" .. LOCALE .. ")")
+if LOCALE == "enUS" then
+	widgets, timers = {}, {}
+	LibStub = nil
+	assert(loadfile(arg[0]))("ruRU")
+end

@@ -14,16 +14,18 @@
 > Download it from the [releases](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest); it is
 > not on CurseForge.
 
-Chronicle Companion Forever starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. There are no prompts and no settings to manage.
+Chronicle Companion Forever starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. Out of the box there is nothing to set up; the fork's settings are in `/crl config`.
 
 ## Features
 
 - Enables combat logging and Advanced Combat Logging when you enter an instance.
-- Automatically stops combat logging when you leave the instance.
-- Logs dungeons, raids, arenas, scenarios, and other non-battleground instances.
+- Automatically stops combat logging when you leave the instance, if the addon switched it on: logging you started
+  yourself (`/combatlog`) is left alone.
+- Logs dungeons, raids, arenas, scenarios, and other non-battleground instances; each of the three kinds, or
+  automatic logging as a whole, can be switched off in the Settings tab (`/crl config`).
 - Does not record battlegrounds.
 - Retries after loading screens when WoW Forever temporarily ignores a logging request.
-- Shows a green minimap icon while recording and a red icon when not recording.
+- Shows the guild's icon at the minimap, with a green dot while recording.
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
 
@@ -44,11 +46,17 @@ No configuration is required.
 
 ### Minimap icon
 
-The minimap icon uses the green/red textures from [Chronicle Companion WoTLK](https://github.com/Emyrk/ChronicleCompanionWoTLK). It reflects the actual combat-logging state and updates automatically.
+The icon is Chain Reaction's (`Media/Guild.tga`, made from the site's `icon-512.png`); a green dot
+(`Media/GuildRec.tga`) shows that combat logging actually runs. It is a [LibDataBroker](https://github.com/tekkub/libdatabroker-1-1)
+launcher shown by LibDBIcon (both in `Libs/`), so it stays where you drag it on the minimap's rim, and minimap button
+collectors (EllesmereUI's minimap button box and the like) can take it into their box as `LibDBIcon10_Chain Reaction`:
+the addon never moves it back.
 
-- **Ctrl-click** the icon to hide it without stopping recording.
-- Use **`/clog minimap`** to show or hide it again (`/chronicle minimap` also works).
-- Visibility is saved across reloads and logins (account-wide).
+- **Click**: the Chain Reaction window (`/crl`); **right-click**: its Settings tab.
+- The tooltip says whether logging runs, in which instances it switches on by itself, and how the data stands with
+  the site.
+- Hide or show it in the Settings tab or with **`/clog minimap`** (`/chronicle minimap` also works). Its position and
+  visibility are saved account-wide.
 
 ## Chain Reaction loot (`/crl`)
 
@@ -63,6 +71,20 @@ open the bank, and the guild calendar's events after login. They are kept in `Ch
 Sidekick uploads them. `/crl guild` shows the site's upcoming events and, for officers who may create guild events,
 adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
 the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
+
+1.3.0 also makes the module the guild's tool in one window, flat and in the site's colours, with four tabs:
+
+- **Loot** — the rolls and awards as before.
+- **Raid** — the site raid's sign-ups and **Invite sign-ups** (`/crl invite`): who is online gets an invite, a
+  party that cannot take everyone becomes a raid first, "maybe" answers only when ticked. Needs the site and Sidekick
+  that pass the sign-ups on (the raid's `signups` in `LootSync.lua`).
+- **Guild** — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
+  calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
+- **Settings** (`/crl config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
+  icon, invites (accept group invites from guild members; invite whoever whispers one of the keywords, `inv, инв, +` by
+  default, or writes one in guild chat when that is on; guild members only if wanted), the loot window.
+
+See [docs/raid.md](docs/raid.md) (in Russian).
 
 The loot and guild windows, tooltips, `/crl` output and the chat announcements follow the client's language: Russian
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that

@@ -1,112 +1,148 @@
--- MinimapButton.lua against a mocked client. Runs in English, then again with a Russian client's GetLocale.
+-- MinimapButton.lua against a mocked client: a LibDataBroker launcher shown by LibDBIcon, so the icon stays where the
+-- player or a button collector puts it. Runs in English, then again with a Russian client's GetLocale.
 local LOCALE = ... or "enUS"
 function GetLocale() return LOCALE end
-local function tr(en, ru) return LOCALE == "ruRU" and ru or en end
-local logging, control = false, false
-local button, icon
+local logging = false
 local messages = {}
-Minimap = { width = 200, height = 200 }
-function Minimap:GetWidth() return self.width end
-function Minimap:GetHeight() return self.height end
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) table.insert(messages, message) end }
-GameTooltip = { lines = {} }
-function GameTooltip:SetOwner(owner) self.owner = owner; self.lines = {} end
-function GameTooltip:AddLine(text) table.insert(self.lines, text) end
-function GameTooltip:Show() self.shown = true end
-function GameTooltip:Hide() self.shown = false; self.owner = nil end
-function GameTooltip:IsOwned(owner) return self.owner == owner end
 function LoggingCombat(...)
 	assert(select("#", ...) == 0, "the minimap must never change recording state")
 	return logging
 end
-function IsControlKeyDown() return control end
+function time() return 1000000 end
+
+local frames, tickers = {}, {}
 function CreateFrame()
-	local frame = { events = {}, scripts = {}, shown = true }
-	function frame:SetSize() end
-	function frame:SetFrameStrata() end
-	function frame:SetFrameLevel() end
-	function frame:ClearAllPoints() self.point = nil end
-	function frame:SetPoint(...) self.point = {...} end
-	function frame:SetHighlightTexture() end
-	function frame:RegisterForClicks(...) self.clicks = {...} end
-	function frame:Show() self.shown = true end
-	function frame:Hide() self.shown = false end
+	local frame = { events = {} }
 	function frame:RegisterEvent(event) self.events[event] = true end
-	function frame:UnregisterEvent(event) self.events[event] = nil end
-	function frame:SetScript(name, fn) self.scripts[name] = fn end
-	function frame:CreateTexture()
-		local texture = {}
-		function texture:SetSize() end
-		function texture:SetPoint() end
-		function texture:SetTexture(path) self.path = path end
-		if not icon then icon = texture end
-		return texture
-	end
-	button = frame
+	function frame:SetScript(name, fn) self[name] = fn end
+	frames[#frames + 1] = frame
 	return frame
 end
+C_Timer = { NewTicker = function(seconds, fn) tickers[#tickers + 1] = { seconds = seconds, fn = fn } end }
 
+-- LibDataBroker and LibDBIcon as far as the addon uses them.
+local objects, registered, shown
+local LDB, DBIcon = {}, {}
+function LDB:NewDataObject(name, object)
+	assert(not objects[name], "one broker per name")
+	objects[name] = object
+	return object
+end
+function DBIcon:Register(name, object, db)
+	assert(not registered[name], "registered once")
+	registered[name] = { object = object, db = db }
+	shown[name] = not db.hide
+end
+function DBIcon:IsRegistered(name) return registered[name] ~= nil end
+function DBIcon:Show(name) shown[name] = true end
+function DBIcon:Hide(name) shown[name] = false end
+local libs = { ["LibDataBroker-1.1"] = LDB, ["LibDBIcon-1.0"] = DBIcon }
+local function stub()
+	LibStub = setmetatable({}, { __call = function(_, name, silent)
+		assert(silent, "optional libraries are asked for silently")
+		return libs[name]
+	end })
+end
+
+local ui = { toggled = 0 }
 local function loadAddon(saved)
 	ChronicleCompanionForeverDB = saved
-	icon = nil
+	objects, registered, shown, frames, tickers = {}, {}, {}, {}, {}
 	local addon = {}
-	assert(loadfile("Locale.lua"))("ChronicleCompanionForever", addon)
+	for _, file in ipairs({ "Locale.lua", "Style.lua", "Options.lua", "SyncStatus.lua", "MinimapButton.lua" }) do
+		assert(loadfile(file))("ChronicleCompanionForever", addon)
+	end
 	assert(addon.Locale == LOCALE)
-	assert(loadfile("MinimapButton.lua"))("ChronicleCompanionForever", addon)
-	assert(not button.shown, "wait for saved variables before displaying")
-	button.scripts.OnEvent(button, "ADDON_LOADED", "OtherAddon")
-	assert(not button.shown)
-	button.scripts.OnEvent(button, "ADDON_LOADED", "ChronicleCompanionForever")
-	assert(not button.events.ADDON_LOADED)
+	addon.LootUI = {
+		Toggle = function() ui.toggled = ui.toggled + 1 end,
+		Show = function(view) ui.view = view end,
+		Refresh = function() ui.refreshed = true end,
+	}
+	local frame = frames[#frames]
+	assert(frame.events.PLAYER_LOGIN)
+	return addon, frame
 end
+local function login(frame) frame.OnEvent(frame, "PLAYER_LOGIN") end
+local NAME = "Chain Reaction"
 
-loadAddon(nil)
-assert(button.shown)
-local function assertOutsideRim()
-	local x, y = button.point[4], button.point[5]
-	assert(x < 0 and y < 0, "icon should sit at the lower-left rim")
-	assert((x / (Minimap.width / 2))^2 + (y / (Minimap.height / 2))^2 > 1,
-		"icon center must be outside the minimap")
-end
-assertOutsideRim()
-Minimap.width, Minimap.height = 300, 240
-button.scripts.OnUpdate(button, 0.5)
-assertOutsideRim()
-assert(math.abs(button.point[4] + 166 * math.sqrt(0.5)) < 0.001)
-assert(math.abs(button.point[5] + 136 * math.sqrt(0.5)) < 0.001)
-assert(ChronicleCompanionForeverDB.minimapHidden == false)
-assert(icon.path == "Interface\\AddOns\\ChronicleCompanionForever\\textures\\Off")
+stub()
+-- 1.2 kept the icon switch in minimapHidden: it moves into LibDBIcon's table.
+local addon, frame = loadAddon({ minimapHidden = true })
+local L, Style = addon.L, addon.Style
+local broker = objects[NAME]
+assert(broker and broker.type == "launcher" and broker.icon == Style.ICON and addon.Minimap.broker == broker)
+assert(not registered[NAME], "wait for the saved variables before the icon is placed")
+login(frame)
+local reg = registered[NAME]
+assert(reg and reg.object == broker)
+assert(reg.db == ChronicleCompanionForeverDB.settings.minimap, "LibDBIcon keeps its position in the settings")
+assert(reg.db.hide == true and ChronicleCompanionForeverDB.minimapHidden == nil and shown[NAME] == false)
+assert(#tickers == 1 and tickers[1].seconds == 1)
+
+-- The recording dot.
 logging = true
-button.scripts.OnUpdate(button, 0.5)
-assert(icon.path:match("On$"), "actual recording should turn the icon green")
-button.scripts.OnEnter(button)
-assert(GameTooltip.lines[2]:find(tr("Recording", "Идёт запись"), 1, true))
+tickers[1].fn()
+assert(broker.icon == Style.ICON_REC, "actual recording puts the dot on")
 logging = false
-button.scripts.OnUpdate(button, 0.5)
-assert(icon.path:match("Off$"))
-assert(GameTooltip.lines[2]:find(tr("Not recording", "Запись не идёт"), 1, true), "hovered tooltip should refresh")
-button.scripts.OnClick(button)
-assert(button.shown, "plain clicks should not hide or toggle recording")
-control = true
-button.scripts.OnClick(button)
-assert(not button.shown and ChronicleCompanionForeverDB.minimapHidden)
-assert(not GameTooltip.shown)
-assert(messages[#messages]:find("/clog minimap"))
-logging = true
+tickers[1].fn()
+assert(broker.icon == Style.ICON)
+
+-- The tooltip: name, recording, what logs by itself, the site data, the clicks.
+local tt = { lines = {} }
+function tt:AddLine(text) self.lines[#self.lines + 1] = text end
+broker.OnTooltipShow(tt)
+assert(tt.lines[1] == NAME and tt.lines[3] == L.MM_NOT_RECORDING)
+assert(tt.lines[4] == string.format(L.MM_AUTO_KINDS, table.concat({ L.LOG_KINDS.raid, L.LOG_KINDS.dungeon,
+	L.LOG_KINDS.other }, ", ")), tt.lines[4])
+assert(tt.lines[5] == L.MM_SYNC_NONE)
+assert(tt.lines[#tt.lines] == L.MM_DRAG)
+addon.Options.Get().AutoLog = false
+tt.lines = {}
+broker.OnTooltipShow(tt)
+assert(tt.lines[4] == L.MM_AUTO_OFF)
+addon.Options.Get().AutoLog = true
+
+-- Click: the window; right-click: its settings.
+broker.OnClick(nil, "LeftButton")
+assert(ui.toggled == 1)
+broker.OnClick(nil, "RightButton")
+assert(ui.view == "options" and ui.toggled == 1)
+
+-- /clog minimap shows and hides it, and remembers.
 SlashCmdList.CHRONICLEFOREVER(" MINIMAP ")
-assert(button.shown and not ChronicleCompanionForeverDB.minimapHidden)
-assert(icon.path:match("On$"), "restoring should refresh immediately")
+assert(shown[NAME] == true and reg.db.hide == false and addon.Minimap.IsShown())
+assert(messages[#messages] == L.MM_SHOWN and ui.refreshed)
 SlashCmdList.CHRONICLEFOREVER("minimap")
-assert(not button.shown and ChronicleCompanionForeverDB.minimapHidden)
-local saved = ChronicleCompanionForeverDB
-loadAddon(saved)
-assert(not button.shown, "hidden preference should survive reload")
-assert(ChronicleCompanionForeverDB == saved)
+assert(shown[NAME] == false and reg.db.hide == true and messages[#messages] == L.MM_HIDDEN)
 SlashCmdList.CHRONICLEFOREVER("help")
-assert(not button.shown, "help should not toggle visibility")
-loadAddon("invalid saved data")
-assert(button.shown)
+assert(shown[NAME] == false and messages[#messages] == L.MM_USAGE, "help should not toggle visibility")
+addon.Minimap.SetShown(true)
+assert(shown[NAME] == true and reg.db.hide == false)
+addon.Minimap.SetShown(false)
+
+-- After a reload the icon stays hidden; a dragged position (minimapPos, LibDBIcon's own) is kept as it was.
+local saved = ChronicleCompanionForeverDB
+saved.settings.minimap.minimapPos = 200
+addon, frame = loadAddon(saved)
+login(frame)
+assert(registered[NAME].db.hide == true and shown[NAME] == false and registered[NAME].db.minimapPos == 200)
+
+-- Broken saved data: defaults, the icon shown.
+addon, frame = loadAddon("invalid saved data")
+login(frame)
+assert(shown[NAME] == true and type(ChronicleCompanionForeverDB) == "table")
+
+-- Without the libraries nothing breaks, and the switch is still remembered.
+LibStub = nil
+addon, frame = loadAddon({})
+login(frame)
+assert(next(objects) == nil and addon.Minimap.broker == nil)
+SlashCmdList.CHRONICLEFOREVER("minimap")
+assert(ChronicleCompanionForeverDB.settings.minimap.hide == true)
+stub()
+
 assert(SLASH_CHRONICLEFOREVER1 == "/clog")
 assert(SLASH_CHRONICLEFOREVER2 == "/chronicle")
 print("minimap behavior tests passed (" .. LOCALE .. ")")

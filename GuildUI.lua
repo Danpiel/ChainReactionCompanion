@@ -1,27 +1,21 @@
--- The guild view of the /crl window (/crl guild, or the Guild button in its header): the site's upcoming events with
--- an "Add to calendar" button for those missing from the in-game calendar, the last bank and calendar reads, and the
--- latest roster changes. LootUI.lua owns the window and switches between its views; the texts are Locale.lua's.
+-- The Guild tab of the /crl window (/crl guild): how the addon's data stands with the site (SyncStatus.lua), the
+-- site's upcoming events with an "Add to calendar" button for those missing from the in-game calendar, and the latest
+-- roster changes. LootUI.lua owns the window and its tabs; the texts are Locale.lua's.
 local _, addon = ...
-local Core, Guild, L = addon.GuildCore, addon.Guild, addon.L
+local Core, Guild, L, Style, Sync = addon.GuildCore, addon.Guild, addon.L, addon.Style, addon.SyncStatus
 local UI = {}
 addon.GuildUI = UI
 
-local W, EVENT_ROWS, ROSTER_ROWS, ADD_W = 470, 6, 8, 116
-local FEATURES = { "roster", "bank", "calendar", "events" }
+local W, EVENT_ROWS, ROSTER_ROWS, ADD_W = 470, 6, 6, 116
+local FEATURES = { "loot", "roster", "bank", "calendar", "events" }
 local v -- the view, made when first shown
 
-local function text(parent, font, width)
-	local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	if width then fs:SetWidth(width) end
-	return fs
+local function text(parent, font, width, color)
+	return Style.Text(parent, font, width, color)
 end
 
 local function header(parent, label, anchor, y)
-	local h = text(parent, "GameFontNormal")
-	h:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -10)
-	h:SetText(label)
-	return h
+	return Style.Header(parent, label, anchor, y, W - 28)
 end
 
 local function at(t)
@@ -46,99 +40,118 @@ local function rosterLine(r)
 	return s
 end
 
-local function addTooltip(self)
+local function addTooltip(self, tt)
 	local e = self:GetParent().event
 	if not e then return end
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(L.ADD_TT)
-	GameTooltip:AddLine(string.format(L.ADD_TT_EVENT, Core.EventTitle(e), when(e.starts)), 1, 1, 1, true)
-	GameTooltip:AddLine(L.ADD_TT_NOTE, 0.7, 0.7, 0.7, true)
-	GameTooltip:Show()
+	tt:AddLine(L.ADD_TT)
+	tt:AddLine(string.format(L.ADD_TT_EVENT, Core.EventTitle(e), when(e.starts)), 1, 1, 1, true)
+	tt:AddLine(L.ADD_TT_NOTE, 0.7, 0.7, 0.7, true)
 end
 
 local function build(f)
 	v = CreateFrame("Frame", nil, f)
 	v:SetAllPoints(f)
 	v:Hide()
+
+	-- The sync with the site.
+	v.syncHeader = header(v, L.SYNC_HEADER, f.top, 1)
 	v.status = text(v, "GameFontHighlightSmall", W - 28)
-	v.status:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
+	v.status:SetPoint("TOPLEFT", v.syncHeader, "BOTTOMLEFT", 0, -8)
+	v.status:SetSpacing(3)
 
 	-- The site's events.
-	v.eventsHeader = header(v, L.EVENTS_HEADER, v.status, -12)
-	v.eventsEmpty = text(v, "GameFontDisableSmall", W - 28)
-	v.eventsEmpty:SetPoint("TOPLEFT", v.eventsHeader, "BOTTOMLEFT", 0, -6)
+	v.eventsHeader = header(v, L.EVENTS_HEADER, v.status, -14)
+	v.eventsEmpty = text(v, "GameFontHighlightSmall", W - 28, "dim")
+	v.eventsEmpty:SetPoint("TOPLEFT", v.eventsHeader, "BOTTOMLEFT", 0, -8)
 	v.events = {}
 	local prev = v.eventsHeader
 	for i = 1, EVENT_ROWS do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(W - 28, 22)
-		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -4 or 0)
+		row:SetSize(W - 28, 24)
+		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
 		row.text = text(row, "GameFontHighlightSmall", W - 36 - ADD_W)
 		row.text:SetPoint("LEFT")
 		row.text:SetWordWrap(false)
 		row.state = text(row, "GameFontHighlightSmall", ADD_W)
 		row.state:SetPoint("RIGHT")
 		row.state:SetJustifyH("RIGHT")
-		row.add = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-		row.add:SetSize(ADD_W, 20)
-		row.add:SetText(L.ADD_BUTTON)
-		row.add:SetPoint("RIGHT")
 		-- A click is the hardware event the game needs for a calendar change.
-		row.add:SetScript("OnClick", function(self) Guild.AddToCalendar(self:GetParent().event) end)
-		row.add:SetScript("OnEnter", addTooltip)
-		row.add:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		row.add = Style.Button(row, L.ADD_BUTTON, ADD_W, function(self) Guild.AddToCalendar(self:GetParent().event) end, "primary", 20)
+		row.add:SetPoint("RIGHT")
+		Style.Tooltip(row.add, addTooltip)
 		v.events[i] = row
 		prev = row
 	end
 
-	-- The last looks at the bank and the calendar.
-	v.dataHeader = header(v, L.DATA_HEADER, prev, -12)
-	v.bank = text(v, "GameFontHighlightSmall", W - 28)
-	v.bank:SetPoint("TOPLEFT", v.dataHeader, "BOTTOMLEFT", 0, -6)
-	v.calendar = text(v, "GameFontHighlightSmall", W - 28)
-	v.calendar:SetPoint("TOPLEFT", v.bank, "BOTTOMLEFT", 0, -4)
-
 	-- The roster changes, newest first.
-	v.rosterHeader = header(v, L.ROSTER_HEADER, v.calendar, -12)
+	v.rosterHeader = header(v, L.ROSTER_HEADER, prev, -14)
 	v.roster = {}
 	prev = v.rosterHeader
 	for i = 1, ROSTER_ROWS do
 		local fs = text(v, "GameFontHighlightSmall", W - 28)
-		fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or -2)
+		fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -8 or -3)
 		fs:SetWordWrap(false)
 		v.roster[i] = fs
 		prev = fs
 	end
-	v.hint = text(v, "GameFontDisableSmall", W - 28)
+	v.hint = text(v, "GameFontHighlightSmall", W - 28, "dim")
 	v.hint:SetPoint("BOTTOMLEFT", 14, 12)
 	v.hint:SetText(L.GUILD_HINT)
 end
 
--- Attach shows or hides the view in the loot window f, making it the first time.
+-- Attach shows or hides the view in the window f, making it the first time.
 function UI.Attach(f, shown)
 	if shown and not v then build(f) end
 	if v then v:SetShown(shown) end
 end
 
-local function statusText(data, site, guild)
+local function statusText(data, site, guild, db)
+	local t = Guild.Safe(time) or 0
+	local st = Sync.Compute(data, ChronicleCompanionForeverDB, t)
 	local lines = {}
+	local first
 	if not guild then
-		lines[1] = L.NOT_IN_GUILD
+		first = L.NOT_IN_GUILD
 	elseif site and type(site.guild) == "string" and site.guild ~= "" and site.guild ~= guild then
-		lines[1] = string.format(L.OTHER_GUILD, guild, site.guild)
+		first = string.format(L.OTHER_GUILD, guild, site.guild)
 	else
-		lines[1] = string.format(L.GUILD_NAME, guild)
+		first = string.format(L.GUILD_NAME, guild)
 	end
-	if site then
-		lines[1] = lines[1] .. (site.generated and string.format(L.SITE_DATA_FROM, at(site.generated)) or "")
-	else
-		lines[#lines + 1] = L.NO_SITE_DATA_GUILD
+	if site and site.generated then
+		first = first .. string.format(L.SITE_DATA_FROM, at(site.generated), Sync.Ago(L, t - site.generated))
 	end
+	lines[1] = first
+	if not site then lines[#lines + 1] = L.NO_SITE_DATA_GUILD end
 	local off = {}
 	for _, name in ipairs(FEATURES) do
 		if not Core.Feature(data, name) then off[#off + 1] = L.FEATURES[name] end
 	end
 	if #off > 0 then lines[#lines + 1] = string.format(L.SWITCHED_OFF, table.concat(off, ", ")) end
+
+	local function offText(p) return p.off and L.OFF_IN_SIDEKICK or "" end
+	local p = st.parts.awards
+	lines[#lines + 1] = string.format(L.SYNC_AWARDS, offText(p), p.count, Sync.State(L, p))
+	p = st.parts.roster
+	lines[#lines + 1] = string.format(L.SYNC_ROSTER, offText(p), p.count, Sync.State(L, p))
+	local b = db.Bank
+	p = st.parts.bank
+	if type(b) == "table" and b.At then
+		lines[#lines + 1] = string.format(L.BANK_LINE, offText(p), at(b.At), #(b.Tabs or {}), money(b.Money), #db.BankLog, Sync.State(L, p))
+	else
+		lines[#lines + 1] = string.format(L.BANK_NONE, offText(p))
+	end
+	local c = db.Calendar
+	p = st.parts.calendar
+	if type(c) == "table" and c.At then
+		lines[#lines + 1] = string.format(L.CALENDAR_LINE, offText(p), at(c.At), #(c.Events or {}), Sync.State(L, p))
+	else
+		lines[#lines + 1] = string.format(L.CALENDAR_NONE, offText(p))
+	end
+	if site and not st.known then
+		lines[#lines + 1] = L.SYNC_OLD
+	elseif st.pending > 0 then
+		lines[#lines + 1] = L.SYNC_RELOAD
+	end
 	return table.concat(lines, "\n")
 end
 
@@ -146,7 +159,7 @@ function UI.Refresh()
 	if not v or not v:IsShown() then return end
 	local data, guild, db = Guild.Data(), Guild.Name(), Guild.DB()
 	local site, t = Core.Site(data), Guild.Safe(time) or 0
-	v.status:SetText(statusText(data, site, guild))
+	v.status:SetText(statusText(data, site, guild, db))
 
 	local events, can = Guild.Upcoming(), Guild.CanAdd()
 	v.eventsHeader:SetText(#events > 0 and string.format(L.EVENTS_COUNT, #events) or L.EVENTS_HEADER)
@@ -181,20 +194,6 @@ function UI.Refresh()
 		else
 			row:Hide()
 		end
-	end
-
-	local b, off = db.Bank, not Core.Feature(data, "bank") and L.OFF_IN_SIDEKICK or ""
-	if type(b) == "table" and b.At then
-		v.bank:SetText(string.format(L.BANK_LINE, off, at(b.At), #(b.Tabs or {}), money(b.Money), #db.BankLog))
-	else
-		v.bank:SetText(string.format(L.BANK_NONE, off))
-	end
-	local c = db.Calendar
-	off = not Core.Feature(data, "calendar") and L.OFF_IN_SIDEKICK or ""
-	if type(c) == "table" and c.At then
-		v.calendar:SetText(string.format(L.CALENDAR_LINE, off, at(c.At), #(c.Events or {})))
-	else
-		v.calendar:SetText(string.format(L.CALENDAR_NONE, off))
 	end
 
 	local roster = db.Roster
