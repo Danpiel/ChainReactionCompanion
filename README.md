@@ -24,7 +24,14 @@ Chronicle Companion Forever starts and stops combat logging automatically so you
 - Logs dungeons, raids, arenas, scenarios, and other non-battleground instances; each of the three kinds, or
   automatic logging as a whole, can be switched off in the Settings tab (`/crl config`).
 - Does not record battlegrounds.
-- Retries after loading screens when WoW Forever temporarily ignores a logging request.
+- Retries after loading screens when WoW Forever temporarily ignores a logging request, and keeps trying (every few
+  seconds, on entering combat and on a boss pull) for as long as logging is off where it belongs on. If it is still
+  off ten seconds after entering, a small window offers a **Start combat log** button; one chat line says when the
+  addon started logging in an instance.
+- Logging stopped by hand inside an instance (`/combatlog`, `/clog stop`, the window's button) stays off there until
+  you leave the instance.
+- The Chain Reaction window (`/crl`) has a **Start/Stop combat log** button in its title bar; `/clog start`,
+  `/clog stop` and shift-click on the minimap icon do the same, `/clog` alone tells whether logging runs.
 - Shows the guild's icon at the minimap, with a green dot while recording.
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
@@ -52,7 +59,8 @@ launcher shown by LibDBIcon (both in `Libs/`), so it stays where you drag it on 
 collectors (EllesmereUI's minimap button box and the like) can take it into their box as `LibDBIcon10_Chain Reaction`:
 the addon never moves it back.
 
-- **Click**: the Chain Reaction window (`/crl`); **right-click**: its Settings tab.
+- **Click**: the Chain Reaction window (`/crl`); **right-click**: its Settings tab; **shift-click**: start or stop
+  combat logging.
 - The tooltip says whether logging runs, in which instances it switches on by itself, and how the data stands with
   the site.
 - Hide or show it in the Settings tab or with **`/clog minimap`** (`/chronicle minimap` also works). Its position and

@@ -1,14 +1,20 @@
 -- ChronicleCompanionForever.lua against a mocked client: combat logging switches on in the instance kinds the
--- settings name (Options.lua) and off on leaving, but only where the addon switched it on itself.
+-- settings name (Options.lua) and off on leaving, but only where the addon switched it on itself. Where the switch
+-- does not take, the watcher keeps trying and the prompt comes due; a stop by hand holds until the player leaves.
 local state = {
 	inInstance = false,
 	instanceType = "none",
+	instanceName = "Upper Blackrock Spire",
+	instanceID = 229,
 	logging = false,
 	stuck = false, -- the client ignores logging changes (as after a loading screen)
 	advanced = "0",
+	clock = 0,
 	loggingCalls = {},
 	cvarCalls = {},
 	timers = {},
+	tickers = {},
+	messages = {},
 }
 
 local frames = {}
@@ -42,14 +48,44 @@ function LoggingCombat(...)
 	return state.logging
 end
 
+local rawLoggingCombat = LoggingCombat
+
+-- The client runs a hook after the function, with the same arguments.
+function hooksecurefunc(name, hook)
+	local original = _G[name]
+	_G[name] = function(...)
+		local result = original(...)
+		hook(...)
+		return result
+	end
+end
+
+function GetInstanceInfo()
+	return state.instanceName, state.instanceType, 0, "", 10, 0, false, state.instanceID
+end
+
+function GetTime()
+	return state.clock
+end
+
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) table.insert(state.messages, message) end }
+
 C_Timer = {}
 function C_Timer.After(delay, callback)
 	table.insert(state.timers, { delay = delay, callback = callback })
 end
+function C_Timer.NewTicker(seconds, callback)
+	local ticker = { seconds = seconds, callback = callback }
+	function ticker:Cancel() self.cancelled = true end
+	table.insert(state.tickers, ticker)
+	return ticker
+end
 
 local function load(withOptions)
 	frames = {}
+	LoggingCombat = rawLoggingCombat -- one addon's hook at a time
 	local addon = {}
+	assert(loadfile("Locale.lua"))("ChronicleCompanionForever", addon)
 	if withOptions then assert(loadfile("Options.lua"))("ChronicleCompanionForever", addon) end
 	assert(loadfile("ChronicleCompanionForever.lua"))("ChronicleCompanionForever", addon)
 	return addon, frames[#frames]
@@ -149,6 +185,151 @@ staleRetry()
 assert(#state.loggingCalls == callsAfterLeaving, "retries from an old zone must be ignored")
 state.timers[1].callback()
 assert(state.logging == false, "current retries should preserve the stopped state")
+
+local L, Log = addon.L, addon.Logging
+local function fire(event) frame.OnEvent(frame, event) end
+-- watcher is the ticker that keeps trying, if one runs.
+local function watcher()
+	local live
+	for _, t in ipairs(state.tickers) do
+		if not t.cancelled then
+			assert(live == nil, "one watcher at a time")
+			live = t
+		end
+	end
+	return live
+end
+local LIGHT = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_REGEN_DISABLED", "ENCOUNTER_START" }
+for _, event in ipairs(LIGHT) do assert(frame.events[event], event) end
+assert(watcher() == nil)
+
+-- Upper Blackrock Spire: the client ignores the switch-on for longer than the retries last. The watcher keeps trying
+-- every five seconds while logging belongs on and is off; after ten seconds the prompt is due.
+state.stuck = true
+state.clock = 100
+state.messages = {}
+enter(true, "raid")
+assert(state.logging == false and #state.loggingCalls == 1)
+local w = watcher()
+assert(w and w.seconds == 5, "a switch-on that did not take starts the watcher")
+for _, t in ipairs(state.timers) do t.callback() end
+assert(state.logging == false and #state.loggingCalls == 7 and watcher() == w, "the watcher outlives the retries")
+assert(Log.Stuck() == nil, "no prompt at once")
+state.clock = 109
+assert(Log.Stuck() == nil)
+state.clock = 110
+assert(Log.Stuck() == "Upper Blackrock Spire", "the prompt is due after ten seconds of tries")
+-- Entering combat, a boss pull or another subzone try again at once.
+for i, event in ipairs(LIGHT) do
+	fire(event)
+	assert(#state.loggingCalls == 7 + i and state.loggingCalls[7 + i] == true, event)
+end
+w.callback()
+assert(#state.loggingCalls == 12 and state.logging == false and watcher() == w)
+-- The client takes it: the next tick switches logging on, the watcher stops, one chat line names the instance.
+state.stuck = false
+w.callback()
+assert(state.logging == true and w.cancelled and watcher() == nil)
+assert(ChronicleCompanionForeverDB.LoggingByAddon == true and Log.Stuck() == nil)
+assert(#state.messages == 1 and state.messages[1] == string.format(L.LOG_AUTO_STARTED, "Upper Blackrock Spire"))
+-- Running logging is left alone by the lighter events and the watcher stays off.
+local calls = #state.loggingCalls
+for _, event in ipairs(LIGHT) do fire(event) end
+Log.Refresh()
+assert(#state.loggingCalls == calls and watcher() == nil)
+-- A drop the addon did not make is caught by the next look; still one line in this visit.
+state.logging = false
+Log.Refresh()
+w = watcher()
+assert(w)
+w.callback()
+assert(state.logging == true and w.cancelled and #state.messages == 1, "one chat line per visit")
+
+-- /combatlog inside the instance: the hook sees the game's LoggingCombat(false), and the addon leaves logging off
+-- here (the events, the retries, the watcher, the prompt) until the player leaves the instance.
+LoggingCombat()
+assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == true, "asking switches nothing")
+LoggingCombat(false)
+assert(state.logging == false and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(ChronicleCompanionForeverDB.LoggingStoppedIn == "#229" and Log.StoppedHere() == "Upper Blackrock Spire")
+calls = #state.loggingCalls
+for _, event in ipairs(LIGHT) do fire(event) end
+fire("PLAYER_ENTERING_WORLD")
+fire("ZONE_CHANGED_NEW_AREA")
+for _, t in ipairs(state.timers) do t.callback() end
+state.clock = 500
+Log.Refresh()
+assert(#state.loggingCalls == calls and state.logging == false, "a stop by hand holds in the instance")
+assert(watcher() == nil and Log.Stuck() == nil)
+-- A /reload there keeps it.
+addon, frame = load(true)
+Log = addon.Logging
+enter(true, "raid")
+assert(state.logging == false and #state.loggingCalls == 0 and Log.StoppedHere() == "Upper Blackrock Spire")
+-- /combatlog again: on by hand is the player's, so leaving the instance does not stop it.
+LoggingCombat(true)
+assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(ChronicleCompanionForeverDB.LoggingStoppedIn == nil and Log.StoppedHere() == nil)
+enter(false, "none")
+assert(state.logging == true and #state.loggingCalls == 0, "logging started by hand stays on")
+state.logging = false
+-- Leaving ends the visit: back in, logging starts again.
+enter(true, "raid")
+LoggingCombat(false)
+enter(false, "none")
+assert(ChronicleCompanionForeverDB.LoggingStoppedIn == nil)
+enter(true, "raid")
+assert(state.logging == true and Log.StoppedHere() == nil, "a new visit logs again")
+-- A stop in one instance does not carry into the next one.
+LoggingCombat(false)
+state.instanceName, state.instanceID = "Stratholme", 329
+enter(true, "party")
+assert(state.logging == true and Log.StoppedHere() == nil and ChronicleCompanionForeverDB.LoggingStoppedIn == nil)
+
+-- The window's button, the prompt and /clog (Log.Set, in the player's click): a stop holds like one by hand; a start
+-- where logging belongs on is the addon's, so leaving stops it, and in the open world the player's.
+state.messages = {}
+Log.Set(false)
+assert(state.logging == false and Log.StoppedHere() == "Stratholme")
+assert(state.messages[1] == string.format(L.LOG_HELD, "Stratholme"))
+fire("PLAYER_REGEN_DISABLED")
+assert(state.logging == false and watcher() == nil)
+Log.Toggle()
+assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == true and Log.StoppedHere() == nil)
+assert(state.messages[2] == L.LOG_STARTED and #state.messages == 2)
+enter(false, "none")
+assert(state.logging == false, "a start by the button in an instance ends with it")
+Log.Set(true)
+assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+enter(false, "none")
+assert(state.logging == true, "a start in the open world is the player's")
+Log.Set(false)
+assert(state.logging == false and state.messages[#state.messages] == L.LOG_STOPPED)
+-- The game refuses: the player is told.
+state.stuck = true
+Log.Set(true)
+assert(state.logging == false and state.messages[#state.messages] == L.LOG_REFUSED)
+
+-- The prompt, once closed, stays away for the rest of the visit; the next visit brings it back. Leaving stops the
+-- watcher.
+state.clock = 1000
+enter(true, "party")
+state.clock = 1010
+assert(Log.Stuck() == "Stratholme")
+Log.Dismiss()
+assert(Log.Stuck() == nil and watcher() ~= nil, "closing the prompt does not stop the tries")
+enter(false, "none")
+assert(watcher() == nil and Log.Stuck() == nil)
+state.clock = 2000
+enter(true, "party")
+state.clock = 2010
+assert(Log.Stuck() == "Stratholme")
+-- A stop by hand takes it away too, even one the client ignores.
+LoggingCombat(false)
+assert(Log.Stuck() == nil and watcher() == nil)
+state.stuck = false
+enter(false, "none")
+assert(state.logging == false)
 
 -- Without Options.lua: upstream's rule, every instance but battlegrounds.
 ChronicleCompanionForeverDB = {}

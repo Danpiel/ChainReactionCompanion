@@ -142,10 +142,19 @@ SendChatMessage = function(msg, channel) sent[#sent + 1] = { msg = msg, channel 
 SlashCmdList = {}
 RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
 
-local logging, cvars = false, {}
+local logging, refuse, cvars = false, false, {}
+-- refuse: the game ignores the switch, as it did once in Upper Blackrock Spire.
 function LoggingCombat(...)
-	if select("#", ...) > 0 then logging = (...) == true end
+	if select("#", ...) > 0 and not refuse then logging = (...) == true end
 	return logging
+end
+function hooksecurefunc(name, hook)
+	local original = _G[name]
+	_G[name] = function(...)
+		local result = original(...)
+		hook(...)
+		return result
+	end
 end
 function GetCVar(k) return cvars[k] end
 function SetCVar(k, v) cvars[k] = tostring(v) end
@@ -273,6 +282,11 @@ fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 runTimers()
 assert(logging, "a raid logs by default")
+local announced = 0
+for _, m in ipairs(printed) do
+	if m == string.format(L.LOG_AUTO_STARTED, "Molten Core") then announced = announced + 1 end
+end
+assert(announced == 1, "one chat line for the instance, not one per retry")
 assert(#categories == 1 and categories[1].name == "Chain Reaction", "a page in Options → AddOns")
 local icon = LibStub("LibDBIcon-1.0").objects["Chain Reaction"]
 assert(icon and icon.db == ChronicleCompanionForeverDB.settings.minimap and not icon.db.hide)
@@ -289,13 +303,14 @@ local function visible(kind)
 	return out
 end
 -- clickAll clicks each button of view that the client would let be clicked (shown and enabled), with the view
--- back in front before each click: a tab or the close button takes it away.
+-- back in front before each click: a tab or the close button takes it away. The title bar's logging button has a
+-- test of its own.
 local function clickAll(view)
 	UI.Show(view)
 	local n = 0
 	for _, w in ipairs(visible("Button")) do
 		UI.Show(view)
-		if w.scripts.OnClick and w:IsVisible() and w:IsEnabled() then
+		if w ~= UI.Frame().logButton and w.scripts.OnClick and w:IsVisible() and w:IsEnabled() then
 			w.scripts.OnClick(w, "LeftButton")
 			n = n + 1
 		end
@@ -308,6 +323,21 @@ for _, view in ipairs({ "loot", "raid", "guild", "options" }) do
 	assert(UI.Frame():IsShown(), view)
 	runTimers()
 end
+
+-- The title bar's button switches combat logging in the click, named after what the next click does; a stop there
+-- holds in the instance.
+local logButton = UI.Frame().logButton
+UI.Show("loot")
+assert(logging and logButton:IsVisible() and logButton:GetText() == L.LOG_STOP)
+logButton.scripts.OnClick(logButton, "LeftButton")
+assert(not logging and logButton:GetText() == L.LOG_START)
+assert(printed[#printed] == string.format(L.LOG_HELD, "Molten Core"))
+fire("PLAYER_REGEN_DISABLED")
+fire("ZONE_CHANGED_NEW_AREA")
+runTimers()
+assert(not logging, "a stop by the button holds in the instance")
+logButton.scripts.OnClick(logButton, "LeftButton")
+assert(logging and logButton:GetText() == L.LOG_STOP and printed[#printed] == L.LOG_STARTED)
 
 -- The Raid tab invites the sign-ups: online and not in the roster, never offline ones.
 UI.Show("raid")
@@ -402,6 +432,38 @@ where = { false, "none" }
 fire("PLAYER_ENTERING_WORLD", false, false)
 runTimers()
 assert(not logging)
+
+-- A raid where the game ignores the addon's switch-on: ten seconds on, the prompt offers the button, whose click
+-- starts logging and takes the prompt away. Its close button hides it for the rest of the visit.
+s.AutoLog, s.LogRaid = true, true
+refuse = true
+where = { true, "raid" }
+fire("PLAYER_ENTERING_WORLD", false, false)
+runTimers()
+assert(not logging and addon.LogPrompt.Frame() == nil, "no prompt before ten seconds")
+clock = clock + 10
+addon.Logging.Refresh()
+local prompt = addon.LogPrompt.Frame()
+assert(prompt and prompt:IsShown() and prompt.text:GetText() == string.format(L.LOG_PROMPT, "Molten Core"))
+refuse = false
+prompt.start.scripts.OnClick(prompt.start, "LeftButton")
+assert(logging and not prompt:IsShown() and printed[#printed] == L.LOG_STARTED)
+where = { false, "none" }
+fire("PLAYER_ENTERING_WORLD", false, false)
+assert(not logging, "the prompt's start ends with the instance")
+refuse = true
+where = { true, "raid" }
+fire("PLAYER_ENTERING_WORLD", false, false)
+clock = clock + 10
+addon.Logging.Refresh()
+assert(prompt:IsShown())
+prompt.close.scripts.OnClick(prompt.close, "LeftButton")
+clock = clock + 60
+addon.Logging.Refresh()
+assert(not prompt:IsShown() and not logging, "closed for the rest of the visit")
+refuse = false
+runTimers()
+assert(logging, "the tries go on behind a closed prompt")
 
 print("smoke tests passed (" .. LOCALE .. ")")
 if LOCALE == "enUS" then

@@ -1,10 +1,26 @@
 local _, addon = ...
+local L = addon.L
 
 local ADVANCED_COMBAT_LOGGING_CVAR = "advancedCombatLogging"
 local RETRY_DELAYS = { 3, 6, 10, 15, 20, 30 }
+-- While logging belongs on and is still off, the watcher tries again this often (seconds), for as long as it takes.
+local WATCH_SECONDS = 5
+-- After this many seconds of failed tries in an instance, the prompt (CombatLogPrompt.lua) offers the button.
+local PROMPT_AFTER = 10
+-- Lighter looks: logging still off where it belongs on is tried again at once, without retries.
+local LIGHT_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_REGEN_DISABLED", "ENCOUNTER_START" }
 
 local frame = CreateFrame("Frame")
 local transitionToken = 0
+local selfCall = false -- true around the addon's own LoggingCombat calls, so the hook tells them from the player's
+local visit -- the instance the player is in (currentVisit)
+local watcher -- the ticker that keeps trying while logging belongs on and is off
+local listeners = {}
+local apply -- defined below; the watcher calls it
+
+-- Logging is the combat log switch for the rest of the addon: the window's button, the prompt, /clog, the minimap.
+local Log = {}
+addon.Logging = Log
 
 local function settings()
 	if addon.Options and type(ChronicleCompanionForeverDB) == "table" then
@@ -30,7 +46,9 @@ local function enableAdvancedCombatLogging()
 end
 
 local function setCombatLogging(enabled)
+	selfCall = true
 	pcall(LoggingCombat, enabled)
+	selfCall = false
 end
 
 local function isLogging()
@@ -46,21 +64,120 @@ local function byAddon(value)
 	return ChronicleCompanionForeverDB.LoggingByAddon
 end
 
-local function applyCurrentState(token)
-	if token ~= transitionToken then
-		return
-	end
+-- stoppedIn is the saved key of the instance where the player stopped logging by hand (LoggingStoppedIn), so that a
+-- /reload there keeps it off; a key sets it, false clears it.
+local function stoppedIn(value)
+	if type(ChronicleCompanionForeverDB) ~= "table" then return nil end
+	if value ~= nil then ChronicleCompanionForeverDB.LoggingStoppedIn = value or nil end
+	return ChronicleCompanionForeverDB.LoggingStoppedIn
+end
 
+local function now()
+	return GetTime and GetTime() or 0
+end
+
+local function say(text)
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(text) end
+end
+
+-- instanceInfo is the key (the instance id, else the name) and the name of the instance the player is in.
+local function instanceInfo()
+	if not GetInstanceInfo then return "?", nil end
+	local ok, name, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+	if not ok then return "?", nil end
+	if type(name) ~= "string" or name == "" then name = nil end
+	local key = type(id) == "number" and id > 0 and ("#" .. id) or name or "?"
+	return key, name
+end
+
+-- currentVisit follows the player in and out of instances. A visit lasts from entering an instance to leaving it and
+-- holds what goes by visit: a stop by hand (stopped), the addon's tries (tried, failingSince), the one chat line
+-- (announced) and the closed prompt (dismissed). Outside instances there is none.
+local function currentVisit()
+	if not IsInInstance() then
+		visit = nil
+		if stoppedIn() then stoppedIn(false) end
+		return nil
+	end
+	local key, name = instanceInfo()
+	if not visit or visit.key ~= key then
+		local saved = stoppedIn()
+		visit = { key = key, stopped = saved == key }
+		if saved and saved ~= key then stoppedIn(false) end
+	end
+	visit.name = name or visit.name
+	return visit
+end
+
+-- behind says logging belongs on here, is off, and the player did not stop it by hand in this instance.
+local function behind()
+	if not shouldLogCombat() or isLogging() then return false end
+	return not (visit and visit.stopped)
+end
+
+-- watch keeps a ticker trying every WATCH_SECONDS while logging is behind and stops it once it is not: logging runs,
+-- the player left, or stopped it by hand. The retries of a transition end after 30 s; the watcher does not.
+local function watch()
+	if behind() then
+		if not watcher and C_Timer and C_Timer.NewTicker then
+			watcher = C_Timer.NewTicker(WATCH_SECONDS, function() apply(false) end)
+		end
+	elseif watcher then
+		watcher:Cancel()
+		watcher = nil
+	end
+end
+
+local function changed()
+	for _, fn in ipairs(listeners) do fn() end
+end
+
+-- settle follows up every look and switch: the chat line, once a visit, when the addon's switch-on took; the
+-- watcher; whatever follows the state (the minimap icon, the window's button, the prompt).
+local function settle(v)
+	if v and isLogging() then
+		v.failingSince = nil
+		if v.tried and not v.announced then
+			v.announced = true
+			say(string.format(L.LOG_AUTO_STARTED, v.name or "?"))
+		end
+	end
+	watch()
+	changed()
+end
+
+-- apply puts combat logging where it belongs now. again (a transition and its retries) sends the switch-on even
+-- while logging runs, as the addon always did; the watcher and the lighter events act only on a difference.
+function apply(again)
+	local v = currentVisit()
 	if shouldLogCombat() then
-		enableAdvancedCombatLogging()
-		if not isLogging() then byAddon(true) end
-		setCombatLogging(true)
+		-- A stop by hand holds until the player leaves the instance.
+		if not (v and v.stopped) then
+			enableAdvancedCombatLogging()
+			local on = isLogging()
+			if not on then
+				byAddon(true)
+				if v then
+					v.tried = true
+					v.failingSince = v.failingSince or now()
+				end
+			end
+			if again or not on then setCombatLogging(true) end
+		end
 	elseif byAddon() then
-		setCombatLogging(false)
+		if again or isLogging() then setCombatLogging(false) end
 		-- WoW Forever can ignore the change after a loading screen: the flag stays until logging is off, so the
 		-- retries switch it off again.
 		if not isLogging() then byAddon(false) end
 	end
+	settle(v)
+end
+
+local function applyCurrentState(token)
+	if token ~= transitionToken then
+		return
+	end
+	apply(true)
 end
 
 local function reconcileCombatLogging()
@@ -71,6 +188,7 @@ local function reconcileCombatLogging()
 
 	-- WoW Forever can ignore logging changes briefly after a loading screen.
 	-- Repeating the explicit desired state is safe and never toggles it backward.
+	-- If logging is still off after the last one, the watcher goes on trying.
 	for _, delay in ipairs(RETRY_DELAYS) do
 		C_Timer.After(delay, function()
 			applyCurrentState(token)
@@ -78,9 +196,111 @@ local function reconcileCombatLogging()
 	end
 end
 
+-- The player's own switch: /combatlog (or a macro, or another addon) calls the game's LoggingCombat, and the hook
+-- sees each call after it ran; the addon's own calls are told apart by selfCall, and LoggingCombat() without an
+-- argument only asks. A stop inside an instance holds until the player leaves it. A start is the player's, so
+-- leaving does not stop it.
+local function onLoggingCombat(enabled)
+	if selfCall or enabled == nil then return end
+	local v = currentVisit()
+	byAddon(false)
+	if v then
+		v.stopped = not enabled
+		if enabled then v.announced = true end
+	end
+	stoppedIn(v and not enabled and v.key or false)
+	settle(v)
+end
+if type(hooksecurefunc) == "function" and type(LoggingCombat) == "function" then
+	hooksecurefunc("LoggingCombat", onLoggingCombat)
+end
+
+Log.IsLogging = isLogging
+
+-- Set switches logging on or off for the player: the window's button, the prompt, /clog start and stop, shift-click
+-- on the minimap icon. It runs inside their click or command, so the game takes it even where it refused the
+-- addon's own call. A start where logging belongs on counts as the addon's (leaving the instance stops it), anywhere
+-- else as the player's; a stop holds in this instance, as one by hand does.
+function Log.Set(on)
+	local v = currentVisit()
+	local was = isLogging()
+	if on then
+		enableAdvancedCombatLogging()
+		setCombatLogging(true)
+		local done = isLogging()
+		if done and not was then byAddon(shouldLogCombat() == true) end
+		if v then v.stopped, v.announced = false, true end
+		stoppedIn(false)
+		say(done and L.LOG_STARTED or L.LOG_REFUSED)
+	else
+		setCombatLogging(false)
+		local done = not isLogging()
+		if done then byAddon(false) end
+		if v then v.stopped = true end
+		stoppedIn(v and v.key or false)
+		if not done then
+			say(L.LOG_REFUSED)
+		elseif v and shouldLogCombat() then
+			say(string.format(L.LOG_HELD, v.name or "?"))
+		else
+			say(L.LOG_STOPPED)
+		end
+	end
+	settle(v)
+end
+
+function Log.Toggle()
+	Log.Set(not isLogging())
+end
+
+-- Stuck names the instance when the prompt is due: logging belongs on here, the addon has tried for PROMPT_AFTER
+-- seconds and it is still off, and the player neither stopped it by hand nor closed the prompt in this visit.
+function Log.Stuck()
+	local v = currentVisit()
+	if not v or v.dismissed or not v.failingSince or not behind() then return nil end
+	if now() - v.failingSince < PROMPT_AFTER then return nil end
+	return v.name or "?"
+end
+
+-- Dismiss closes the prompt for the rest of the visit.
+function Log.Dismiss()
+	if visit then visit.dismissed = true end
+	changed()
+end
+
+-- StoppedHere names the instance when logging belongs on there but the player stopped it by hand: the addon leaves
+-- it off until they leave.
+function Log.StoppedHere()
+	local v = currentVisit()
+	if v and v.stopped and shouldLogCombat() then return v.name or "?" end
+	return nil
+end
+
+-- OnChange calls fn after every look and switch.
+function Log.OnChange(fn)
+	listeners[#listeners + 1] = fn
+end
+
+-- Refresh looks again (the prompt's ticker, every second): the watcher starts if logging dropped by itself, and
+-- whatever follows the state catches up with changes the addon did not make.
+function Log.Refresh()
+	currentVisit()
+	watch()
+	changed()
+end
+
+-- A loading screen or a new zone reconciles, with retries; moving between subzones, entering combat and a boss pull
+-- look again cheaply, in case logging is still off where it belongs on.
+local light = {}
+for _, event in ipairs(LIGHT_EVENTS) do
+	light[event] = true
+	pcall(frame.RegisterEvent, frame, event)
+end
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:SetScript("OnEvent", reconcileCombatLogging)
+frame:SetScript("OnEvent", function(_, event)
+	if light[event] then apply(false) else reconcileCombatLogging() end
+end)
 
 addon.ShouldLogCombat = shouldLogCombat
 -- ReconcileLogging applies changed settings at once (the Settings tab calls it).

@@ -7,9 +7,11 @@ local messages = {}
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) table.insert(messages, message) end }
 function LoggingCombat(...)
-	assert(select("#", ...) == 0, "the minimap must never change recording state")
+	assert(select("#", ...) == 0, "the minimap switches recording only through addon.Logging")
 	return logging
 end
+local shift = false
+function IsShiftKeyDown() return shift end
 function time() return 1000000 end
 
 local frames, tickers = {}, {}
@@ -97,7 +99,7 @@ assert(tt.lines[1] == NAME and tt.lines[3] == L.MM_NOT_RECORDING)
 assert(tt.lines[4] == string.format(L.MM_AUTO_KINDS, table.concat({ L.LOG_KINDS.raid, L.LOG_KINDS.dungeon,
 	L.LOG_KINDS.other }, ", ")), tt.lines[4])
 assert(tt.lines[5] == L.MM_SYNC_NONE)
-assert(tt.lines[#tt.lines] == L.MM_DRAG)
+assert(tt.lines[#tt.lines] == L.MM_DRAG and tt.lines[#tt.lines - 1] == L.MM_SHIFT)
 addon.Options.Get().AutoLog = false
 tt.lines = {}
 broker.OnTooltipShow(tt)
@@ -109,6 +111,41 @@ broker.OnClick(nil, "LeftButton")
 assert(ui.toggled == 1)
 broker.OnClick(nil, "RightButton")
 assert(ui.view == "options" and ui.toggled == 1)
+
+-- Shift-click switches combat logging through addon.Logging (ChronicleCompanionForever.lua, not loaded here), in the
+-- click itself; shift-right-click is still the settings. /clog start and stop go there too; /clog alone tells the
+-- state, and why it stays off where the player stopped it.
+local switched, held = {}, nil
+addon.Logging = {
+	Toggle = function() switched[#switched + 1] = "toggle" end,
+	Set = function(on) switched[#switched + 1] = on end,
+	StoppedHere = function() return held end,
+}
+shift = true
+broker.OnClick(nil, "LeftButton")
+assert(switched[1] == "toggle" and ui.toggled == 1)
+ui.view = nil
+broker.OnClick(nil, "RightButton")
+assert(#switched == 1 and ui.view == "options")
+shift = false
+SlashCmdList.CHRONICLEFOREVER("start")
+SlashCmdList.CHRONICLEFOREVER(" STOP ")
+assert(switched[2] == true and switched[3] == false and #switched == 3)
+messages = {}
+SlashCmdList.CHRONICLEFOREVER("")
+assert(#messages == 2 and messages[1] == L.LOG_STATUS_OFF and messages[2] == L.MM_USAGE)
+held = "Upper Blackrock Spire"
+messages = {}
+SlashCmdList.CHRONICLEFOREVER(nil)
+assert(#messages == 3 and messages[2] == string.format(L.LOG_HELD, held) and messages[3] == L.MM_USAGE)
+logging = true
+messages = {}
+SlashCmdList.CHRONICLEFOREVER("  ")
+assert(#messages == 2 and messages[1] == L.LOG_STATUS_ON, "running logging is not held")
+logging, held = false, nil
+SlashCmdList.CHRONICLEFOREVER("begin")
+assert(messages[#messages] == L.MM_USAGE and #switched == 3, "unknown words get the usage")
+addon.Logging = nil
 
 -- /clog minimap shows and hides it, and remembers.
 SlashCmdList.CHRONICLEFOREVER(" MINIMAP ")

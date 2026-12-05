@@ -1,7 +1,7 @@
 -- The Chain Reaction window (/crl): a flat window (Style.lua) with four tabs. Loot, here: the site's raid, the loot
 -- in the open loot window with its reserves, the rolls under way and the loot given out in the raid. Raid (RaidUI.lua):
 -- the raid's sign-ups and invites. Guild (GuildUI.lua): the sync with the site, its events for the calendar, the
--- roster. Settings (OptionsUI.lua).
+-- roster. Settings (OptionsUI.lua). The title bar holds the button that starts and stops combat logging.
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local UI = {}
@@ -64,6 +64,15 @@ local function create()
 	Style.Window(f, L.TITLE_LOOT)
 	f:Hide()
 	f:SetScript("OnShow", UI.Refresh)
+
+	-- Combat logging at hand in every tab, left of the close button: the click itself switches it (addon.Logging), so
+	-- it works where the game refused the addon's own call. A long title gives way to it.
+	f.logButton = Style.Button(f.bar, L.LOG_START, 150, function()
+		if addon.Logging then addon.Logging.Toggle() end
+	end, nil, 22)
+	f.logButton:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+	f.title:SetPoint("RIGHT", f.logButton, "LEFT", -8, 0)
+	f.title:SetWordWrap(false)
 
 	-- The tabs, under the title bar.
 	f.tabs = {}
@@ -297,8 +306,17 @@ local function refreshLoot()
 	end
 end
 
+-- RefreshLog names the window's logging button after what a click on it does.
+function UI.RefreshLog()
+	if not f then return end
+	local on = addon.Logging and addon.Logging.IsLogging()
+	f.logButton:SetText(on and L.LOG_STOP or L.LOG_START)
+end
+if addon.Logging then addon.Logging.OnChange(UI.RefreshLog) end
+
 function UI.Refresh()
 	if not f or not f:IsShown() then return end
+	UI.RefreshLog()
 	if f.view == "loot" then
 		refreshLoot()
 	else
