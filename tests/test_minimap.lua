@@ -1,3 +1,7 @@
+-- MinimapButton.lua against a mocked client. Runs in English, then again with a Russian client's GetLocale.
+local LOCALE = ... or "enUS"
+function GetLocale() return LOCALE end
+local function tr(en, ru) return LOCALE == "ruRU" and ru or en end
 local logging, control = false, false
 local button, icon
 local messages = {}
@@ -46,7 +50,10 @@ end
 local function loadAddon(saved)
 	ChronicleCompanionForeverDB = saved
 	icon = nil
-	assert(loadfile("MinimapButton.lua"))("ChronicleCompanionForever", {})
+	local addon = {}
+	assert(loadfile("Locale.lua"))("ChronicleCompanionForever", addon)
+	assert(addon.Locale == LOCALE)
+	assert(loadfile("MinimapButton.lua"))("ChronicleCompanionForever", addon)
 	assert(not button.shown, "wait for saved variables before displaying")
 	button.scripts.OnEvent(button, "ADDON_LOADED", "OtherAddon")
 	assert(not button.shown)
@@ -74,11 +81,11 @@ logging = true
 button.scripts.OnUpdate(button, 0.5)
 assert(icon.path:match("On$"), "actual recording should turn the icon green")
 button.scripts.OnEnter(button)
-assert(GameTooltip.lines[2]:find("Recording"))
+assert(GameTooltip.lines[2]:find(tr("Recording", "Идёт запись"), 1, true))
 logging = false
 button.scripts.OnUpdate(button, 0.5)
 assert(icon.path:match("Off$"))
-assert(GameTooltip.lines[2]:find("Not recording"), "hovered tooltip should refresh")
+assert(GameTooltip.lines[2]:find(tr("Not recording", "Запись не идёт"), 1, true), "hovered tooltip should refresh")
 button.scripts.OnClick(button)
 assert(button.shown, "plain clicks should not hide or toggle recording")
 control = true
@@ -102,4 +109,6 @@ loadAddon("invalid saved data")
 assert(button.shown)
 assert(SLASH_CHRONICLEFOREVER1 == "/clog")
 assert(SLASH_CHRONICLEFOREVER2 == "/chronicle")
-print("minimap behavior tests passed")
+print("minimap behavior tests passed (" .. LOCALE .. ")")
+-- The same tests on a Russian client.
+if LOCALE == "enUS" then assert(loadfile(arg[0]))("ruRU") end

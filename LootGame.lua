@@ -1,7 +1,8 @@
 -- Chain Reaction loot in the game: rolls announced in the raid chat and read from /roll lines, master loot,
--- the award log, item tooltips and /crl. The rules are LootCore.lua's; the window is LootUI.lua's.
+-- the award log, item tooltips and /crl. The rules are LootCore.lua's; the window is LootUI.lua's; the texts are
+-- Locale.lua's.
 local ADDON_NAME, addon = ...
-local Core = addon.LootCore
+local Core, L = addon.LootCore, addon.L
 local Loot = { items = {} }
 addon.Loot = Loot
 
@@ -28,7 +29,7 @@ local function now()
 end
 
 local function say(msg)
-	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CR лут:|r " .. msg) end
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(L.LOOT_PREFIX .. msg) end
 end
 Loot.Print = say
 
@@ -180,7 +181,7 @@ end
 function Loot.Start(item)
 	if not item then return end
 	if Loot.session and not Loot.session.closed then
-		say("Сначала закончите ролл за " .. Loot.session.item.link .. " (Стоп или Отмена).")
+		say(string.format(L.FINISH_FIRST, Loot.session.item.link))
 		return
 	end
 	local raid, seconds = Loot.Raid(), Loot.Seconds()
@@ -217,7 +218,7 @@ function Loot.Cancel()
 	stopTicker()
 	local item = Loot.session and not Loot.session.closed and Loot.session.item
 	Loot.session, Loot.result = nil, nil
-	if item then Loot.Announce(item.link .. " — ролл отменён.") end
+	if item then Loot.Announce(string.format(L.ROLL_CANCELLED, item.link)) end
 	refresh()
 end
 
@@ -235,7 +236,7 @@ end
 -- giveMasterLoot hands the item from the open loot window to the character: true, or false and why.
 local function giveMasterLoot(item, name)
 	if type(GiveMasterLoot) ~= "function" or type(GetMasterLootCandidate) ~= "function" then
-		return false, "в этом клиенте нет мастер-лута"
+		return false, L.ML_NONE
 	end
 	local key = Core.Fold(name)
 	for slot = 1, safe(GetNumLootItems) or 0 do
@@ -245,13 +246,13 @@ local function giveMasterLoot(item, name)
 				local cand = safe(GetMasterLootCandidate, slot, i)
 				if type(cand) == "string" and Core.Fold(cand) == key then
 					if pcall(GiveMasterLoot, slot, i) then return true end
-					return false, "игра не дала выдать"
+					return false, L.ML_REFUSED
 				end
 			end
-			return false, name .. " нет среди получателей мастер-лута"
+			return false, string.format(L.ML_NOT_CANDIDATE, name)
 		end
 	end
-	return false, "предмета нет в открытом окне добычи"
+	return false, L.ML_NOT_IN_WINDOW
 end
 
 -- Award gives an item to a character by a rule (sr, ms, os) and logs it; Sidekick uploads the log to the site.
@@ -267,8 +268,8 @@ function Loot.Award(item, name, kind, roll)
 	local given, why = giveMasterLoot(item, name)
 	local plus = Core.Plus(Core.RaidAwards(db, raid, t))[Core.Fold(name)] or 0
 	Loot.Announce(Core.AwardText(item.link, name, kind, plus))
-	if not given then say("записано; передайте " .. item.link .. " вручную: " .. why .. ".") end
-	if not raid then say("выдача записана без рейда сайта: сайт отнесёт её к рейду по зоне и времени.") end
+	if not given then say(string.format(L.TRADE_MANUALLY, item.link, why)) end
+	if not raid then say(L.AWARD_NO_RAID) end
 	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
 	refresh()
 end
@@ -280,7 +281,7 @@ function Loot.Undo(uid)
 	for _, a in ipairs(Loot.Awards()) do
 		if a.uid == uid then site = a.site end
 	end
-	if Core.Undo(Loot.DB(), uid, site, raid, now()) then say("выдача отменена.") end
+	if Core.Undo(Loot.DB(), uid, site, raid, now()) then say(L.AWARD_UNDONE) end
 	refresh()
 end
 
@@ -328,7 +329,7 @@ local function tooltipLines(tt, id)
 	local raid = Loot.Raid()
 	if not raid or not id then return end
 	local note = Core.Hard(raid, id)
-	if note then tt:AddLine("CR: жёсткий резерв" .. (note ~= "" and " — " .. note or ""), 1, 0.5, 0.25) end
+	if note then tt:AddLine(L.TT_HARD .. (note ~= "" and " — " .. note or ""), 1, 0.5, 0.25) end
 	local names = {}
 	for _, r in ipairs(Core.Reserves(raid, id)) do names[#names + 1] = r.name end
 	if #names > 0 then tt:AddLine("CR SR: " .. Core.List(names, 12), 0.31, 0.76, 1, true) end
@@ -356,18 +357,11 @@ end
 
 -- /crl -----------------------------------------------------------------------------------------------------------------
 
+-- dateOf is a time as the window and the chat show it (the locale's format, which ends in "HH:MM").
 local function dateOf(t)
-	return safe(date, "%d.%m %H:%M", t) or tostring(t)
+	return safe(date, L.DATE, t) or tostring(t)
 end
 Loot.Date = dateOf
-
-local HELP = {
-	"/crl — окно лута",
-	"/crl roll [предмет] — ролл за предмет (ссылка shift-кликом)",
-	"/crl award Имя sr|ms|os [предмет] — выдать без ролла",
-	"/crl raid — рейды сайта; /crl raid <номер> — выбрать; /crl raid auto — по подземелью и времени",
-	"/crl log — выдача в рейде; /crl time <сек> — длительность ролла; /crl auto — открывать окно с добычей",
-}
 
 local function slash(msg)
 	msg = msg or ""
@@ -377,13 +371,13 @@ local function slash(msg)
 		if addon.LootUI then addon.LootUI.Toggle() end
 	elseif cmd == "roll" then
 		local it = Loot.ItemOf(rest)
-		if it then Loot.Start(it) else say("укажите предмет: /crl roll и shift-клик по предмету.") end
+		if it then Loot.Start(it) else say(L.NEED_ITEM) end
 	elseif cmd == "award" then
 		local name, kind, link = rest:match("^(%S+)%s+(%a%a)%s*(.-)$")
 		kind = kind and kind:lower()
 		local it = Loot.ItemOf(link) or (Loot.result and Loot.result.item) or (Loot.session and Loot.session.item)
 		if not name or not Core.KINDS[kind] or not it then
-			say("/crl award Имя sr|ms|os [предмет]")
+			say(L.AWARD_USAGE)
 		else
 			Loot.Award(it, name, kind, 0)
 		end
@@ -392,37 +386,41 @@ local function slash(msg)
 		if rest == "auto" then
 			db.ActiveRaid = nil
 		elseif tonumber(rest) then
-			if Core.RaidByID(sync, tonumber(rest)) then db.ActiveRaid = tonumber(rest) else say("нет такого рейда в данных сайта.") end
+			if Core.RaidByID(sync, tonumber(rest)) then db.ActiveRaid = tonumber(rest) else say(L.NO_SUCH_RAID) end
 		elseif not sync then
-			say("нет данных сайта: Chronicle Sidekick их пишет, /reload их загружает.")
+			say(L.NO_SITE_DATA)
 		else
 			for _, r in ipairs(sync.raids) do
-				say(string.format("%d — %s, %s (%s), SR %d, резервов %d", r.id, r.title or "?", dateOf(r.starts), r.status or "?", r.sr or 0, #(r.reserves or {})))
+				say(string.format(L.RAID_LINE, r.id, r.title or "?", dateOf(r.starts), L.RAID_STATUS[r.status] or r.status or "?", r.sr or 0,
+					#(r.reserves or {})))
 			end
 		end
 		local raid = Loot.Raid()
-		say(raid and ("рейд: " .. (raid.title or "?") .. ", " .. dateOf(raid.starts) .. (db.ActiveRaid and " (выбран)" or " (сам)")) or "рейд сайта не выбран.")
+		say(raid and string.format(L.RAID_CURRENT, raid.title or "?", dateOf(raid.starts), db.ActiveRaid and L.CHOSEN or L.AUTO)
+			or L.RAID_NONE)
 		refresh()
 	elseif cmd == "log" then
 		local awards = Loot.Awards()
-		if #awards == 0 then say("в рейде ещё ничего не выдано.") end
+		if #awards == 0 then say(L.LOG_EMPTY) end
 		local plus = {}
 		for _, a in ipairs(awards) do
 			local key = Core.Fold(a.name)
 			if a.kind == "ms" then plus[key] = (plus[key] or 0) + 1 end
-			say(string.format("%s %s → %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or ("item " .. a.item), a.name,
+			say(string.format("%s %s → %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or string.format(L.ITEM, a.item), a.name,
 				Core.KIND_NAMES[a.kind] or a.kind, a.kind == "ms" and " +" .. plus[key] or ""))
 		end
 	elseif cmd == "time" then
 		local s = tonumber(rest)
 		if s and s >= 5 and s <= 60 then Loot.DB().Settings.Seconds = s end
-		say("ролл длится " .. Loot.Seconds() .. " с.")
+		say(string.format(L.ROLL_LASTS, Loot.Seconds()))
 	elseif cmd == "auto" then
 		local st = Loot.DB().Settings
 		st.AutoOpen = st.AutoOpen == false
-		say(st.AutoOpen and "окно открывается само с добычей." or "окно само не открывается.")
+		say(st.AutoOpen and L.AUTO_ON or L.AUTO_OFF)
+	elseif cmd == "guild" then
+		if addon.LootUI then addon.LootUI.Show("guild") end
 	else
-		for _, line in ipairs(HELP) do say(line) end
+		for _, line in ipairs(L.HELP) do say(line) end
 	end
 end
 

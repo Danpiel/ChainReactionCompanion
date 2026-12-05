@@ -1,6 +1,7 @@
 local addon = {}
 local clock = 100
 function time() return clock end
+assert(loadfile('Locale.lua'))('test', addon)
 assert(loadfile('ScoutingStorage.lua'))('test', addon)
 local Storage = addon.ScoutingStorage
 local db = {sidekick_enabled=true}

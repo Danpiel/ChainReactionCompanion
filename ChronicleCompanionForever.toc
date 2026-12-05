@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: Chronicle Companion Forever
-## Notes: Automatically manages advanced combat logging for non-battleground instances. Chain Reaction loot: soft reserves from cr.danpiel.net and rolls by SR > MS+1 > OS (/crl).
-## Version: 1.2.0
+## Notes: Automatically manages advanced combat logging for non-battleground instances. Chain Reaction loot: soft reserves from cr.danpiel.net and rolls by SR > MS+1 > OS (/crl). Guild roster, bank and calendar for the site (/crl guild).
+## Version: 1.3.0
 ## IconTexture: Interface\AddOns\ChronicleCompanionForever\Media\icon
 ## SavedVariables: ChronicleCompanionForeverDB
 
+Locale.lua
 ChronicleCompanionForever.lua
 MinimapButton.lua
 ScoutingStorage.lua
@@ -16,3 +17,6 @@ LootSync.lua
 LootCore.lua
 LootGame.lua
 LootUI.lua
+GuildCore.lua
+GuildGame.lua
+GuildUI.lua

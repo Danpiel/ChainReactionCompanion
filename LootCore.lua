@@ -2,10 +2,12 @@
 -- SR > MS+1 > OS: soft reserves first (several reservers roll among themselves), then main-spec rolls where every
 -- main-spec win of the raid adds +1 and the fewest +1 win (equal +1: the higher roll), then off-spec rolls.
 -- LootGame.lua drives it from the game's events and LootUI.lua shows it. The reserves come from cr.danpiel.net
--- through Chronicle Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md).
+-- through Chronicle Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md). Texts come from
+-- Locale.lua in the client's language.
 local _, addon = ...
 local Core = {}
 addon.LootCore = Core
+local L = addon.L
 
 Core.VERSION = 1
 Core.KEEP = 60 * 86400 -- awards older than this are dropped from the log
@@ -352,7 +354,7 @@ local function list(names, max)
 	local shown = {}
 	for i = 1, math.min(#names, max) do shown[i] = names[i] end
 	local s = table.concat(shown, ", ")
-	if #names > max then s = s .. string.format(" и ещё %d", #names - max) end
+	if #names > max then s = s .. string.format(L.AND_MORE, #names - max) end
 	return s
 end
 Core.List = list
@@ -370,36 +372,35 @@ end
 
 -- StartText announces an item's plan; seconds is how long the rolls last.
 function Core.StartText(link, plan, seconds, plusLine)
-	local absent = #(plan.absent or {}) > 0 and string.format(" (SR, нет в рейде: %s)", list(plan.absent)) or ""
+	local absent = #(plan.absent or {}) > 0 and string.format(L.SR_ABSENT, list(plan.absent)) or ""
 	if plan.mode == "hr" then
-		return string.format("%s — жёсткий резерв%s, не роллится.", link, plan.note ~= "" and " (" .. plan.note .. ")" or "")
+		return string.format(L.START_HR, link, plan.note ~= "" and " (" .. plan.note .. ")" or "")
 	elseif plan.mode == "sr" and plan.winner then
-		return string.format("%s — SR: %s, без ролла.", link, plan.winner)
+		return string.format(L.START_SR_WINNER, link, plan.winner)
 	elseif plan.mode == "sr" then
-		return string.format("%s — SR: %s. Роллят только они: /roll (%d с).", link, list(plan.eligible), seconds)
+		return string.format(L.START_SR_ROLL, link, list(plan.eligible), seconds)
 	elseif plan.mode == "reroll" then
-		return string.format("%s — ничья, перебрасывают %s: %s (%d с).", link, list(plan.eligible),
-			plan.kind == "os" and "/roll 99" or "/roll", seconds)
+		return string.format(L.START_REROLL, link, list(plan.eligible), plan.kind == "os" and "/roll 99" or "/roll", seconds)
 	end
-	local s = string.format("%s — ролл: MS /roll, OS /roll 99 (%d с).", link, seconds)
+	local s = string.format(L.START_OPEN, link, seconds)
 	if plusLine and plusLine ~= "" then s = s .. " +1: " .. plusLine .. "." end
 	return s .. absent
 end
 
 -- ResultText announces how the rolls ended.
 function Core.ResultText(link, res)
-	if #res.winners == 0 then return string.format("%s — никто не роллил.", link) end
+	if #res.winners == 0 then return string.format(L.RESULT_NONE, link) end
 	if res.tie then
-		return string.format("%s — ничья (%s %d): %s.", link, KIND_NAMES[res.kind], res.roll, list(res.winners))
+		return string.format(L.RESULT_TIE, link, KIND_NAMES[res.kind], res.roll, list(res.winners))
 	end
 	local plus = res.kind == "ms" and string.format(", +%d", res.plus) or ""
-	return string.format("%s — выигрывает %s: %s %d%s.", link, res.winners[1], KIND_NAMES[res.kind], res.roll, plus)
+	return string.format(L.RESULT_WIN, link, res.winners[1], KIND_NAMES[res.kind], res.roll, plus)
 end
 
 -- AwardText announces an award: the MS one with the winner's +1 after it.
 function Core.AwardText(link, name, kind, plusAfter)
 	if kind == "ms" then
-		return string.format("%s → %s (MS, теперь +%d).", link, name, plusAfter)
+		return string.format(L.AWARD_MS, link, name, plusAfter)
 	end
 	return string.format("%s → %s (%s).", link, name, KIND_NAMES[kind] or kind)
 end

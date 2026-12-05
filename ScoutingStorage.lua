@@ -1,4 +1,5 @@
 local _, addon = ...
+local L = addon.L
 local Storage = {}
 addon.ScoutingStorage = Storage
 local CAPACITY, AGE = 1000, 86400
@@ -86,7 +87,7 @@ function Storage.New(db, report)
 	local self = setmetatable({ db = db, slots = {}, lookup = {}, insert = 1, gc = 1, current = {}, latest = {} }, { __index = methods })
 	local function reject()
 		self.blocked = true
-		if report then report("Scouting data unsupported or malformed; preserved without changes.") end
+		if report then report(L.SCOUT_MALFORMED) end
 		return self
 	end
 	if type(db) ~= "table" then return reject() end

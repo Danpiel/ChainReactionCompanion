@@ -1,4 +1,5 @@
 local addon = {}
+assert(loadfile('Locale.lua'))('test', addon)
 assert(loadfile('ScoutingStorage.lua'))('test', addon)
 local New = addon.ScoutingStorage.New
 local db = { sidekick_enabled = true, minimapHidden = true, other = 42 }

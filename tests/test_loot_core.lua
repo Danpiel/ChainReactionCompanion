@@ -1,4 +1,10 @@
+-- LootCore.lua without the game. Runs in English, then again with a Russian client's GetLocale.
+local LOCALE = ... or 'enUS'
+function GetLocale() return LOCALE end
+local function tr(en, ru) return LOCALE == 'ruRU' and ru or en end
 local addon = {}
+assert(loadfile('Locale.lua'))('test', addon)
+assert(addon.Locale == LOCALE)
 assert(loadfile('LootCore.lua'))('test', addon)
 local Core = addon.LootCore
 
@@ -138,17 +144,28 @@ assert(again:Add('А', 3, 1, 99) and select(2, again:Add('Б', 3, 1, 100)) == 'r
 s.closed = true
 assert(select(2, s:Add('В', 1, 1, 100)) == 'closed')
 
--- Texts.
-assert(Core.StartText('[X]', { mode = 'hr', note = 'банк' }, 12) == '[X] — жёсткий резерв (банк), не роллится.')
-assert(Core.StartText('[X]', { mode = 'sr', winner = 'Тошка', absent = {} }, 12) == '[X] — SR: Тошка, без ролла.')
-assert(Core.StartText('[X]', { mode = 'sr', eligible = { 'А', 'Б' }, absent = {} }, 12) == '[X] — SR: А, Б. Роллят только они: /roll (12 с).')
+-- Texts, in the locale under test.
+assert(Core.StartText('[X]', { mode = 'hr', note = 'банк' }, 12) ==
+	tr('[X] — hard reserve (банк), no roll.', '[X] — жёсткий резерв (банк), не роллится.'))
+assert(Core.StartText('[X]', { mode = 'sr', winner = 'Тошка', absent = {} }, 12) ==
+	tr('[X] — SR: Тошка, no roll.', '[X] — SR: Тошка, без ролла.'))
+assert(Core.StartText('[X]', { mode = 'sr', eligible = { 'А', 'Б' }, absent = {} }, 12) ==
+	tr('[X] — SR: А, Б. Only they roll: /roll (12 s).', '[X] — SR: А, Б. Роллят только они: /roll (12 с).'))
+assert(Core.StartText('[X]', { mode = 'reroll', kind = 'os', eligible = { 'А', 'Б' } }, 12) ==
+	tr('[X] — tie, А, Б reroll: /roll 99 (12 s).', '[X] — ничья, перебрасывают А, Б: /roll 99 (12 с).'))
 assert(Core.StartText('[X]', { mode = 'open', absent = { 'Петя' } }, 12, 'Тошка +1') ==
-	'[X] — ролл: MS /roll, OS /roll 99 (12 с). +1: Тошка +1. (SR, нет в рейде: Петя)')
+	tr('[X] — roll: MS /roll, OS /roll 99 (12 s). +1: Тошка +1. (SR, not in the raid: Петя)',
+		'[X] — ролл: MS /roll, OS /roll 99 (12 с). +1: Тошка +1. (SR, нет в рейде: Петя)'))
+assert(Core.List({ 'А', 'Б', 'В', 'Г' }, 2) == tr('А, Б and 2 more', 'А, Б и ещё 2'))
 assert(Core.PlusLine({ ['тошка'] = 2, ['вася'] = 1, ['коля'] = 0 }, present) == 'Вася +1, Тошка +2')
-assert(Core.ResultText('[X]', { winners = {} }) == '[X] — никто не роллил.')
-assert(Core.ResultText('[X]', { kind = 'ms', winners = { 'Коля' }, roll = 20, plus = 0 }) == '[X] — выигрывает Коля: MS 20, +0.')
-assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50, tie = true }) == '[X] — ничья (OS 50): А, Б.')
-assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == '[X] → Коля (MS, теперь +1).')
+assert(Core.ResultText('[X]', { winners = {} }) == tr('[X] — nobody rolled.', '[X] — никто не роллил.'))
+assert(Core.ResultText('[X]', { kind = 'ms', winners = { 'Коля' }, roll = 20, plus = 0 }) ==
+	tr('[X] — Коля wins: MS 20, +0.', '[X] — выигрывает Коля: MS 20, +0.'))
+assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50, tie = true }) ==
+	tr('[X] — tie (OS 50): А, Б.', '[X] — ничья (OS 50): А, Б.'))
+assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] → Коля (MS, now +1).', '[X] → Коля (MS, теперь +1).'))
 assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] → Коля (SR).')
 
-print('loot core tests passed')
+print('loot core tests passed (' .. LOCALE .. ')')
+-- The same tests on a Russian client.
+if LOCALE == 'enUS' then assert(loadfile(arg[0]))('ruRU') end

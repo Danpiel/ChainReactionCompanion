@@ -1,4 +1,8 @@
--- LootGame.lua against a mocked client: the loot window, the rolls in the raid chat, master loot and the log.
+-- LootGame.lua against a mocked client: the loot window, the rolls in the raid chat, master loot and the log. Runs in
+-- English, then again as a Russian client (its GetLocale and roll line).
+local LOCALE = ... or 'enUS'
+function GetLocale() return LOCALE end
+local function tr(en, ru) return LOCALE == 'ruRU' and ru or en end
 local clock = 1000000
 local sent, printed, given = {}, {}, {}
 local timers = {}
@@ -21,7 +25,8 @@ C_Timer = { NewTicker = function(_, fn)
 end }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
 SendChatMessage = function(msg, channel) sent[#sent + 1] = { msg = msg, channel = channel } end
-RANDOM_ROLL_RESULT = '%s rolls %d (%d-%d)'
+RANDOM_ROLL_RESULT = tr('%s rolls %d (%d-%d)', '%s выбрасывает %d (%d-%d)')
+local function roll(name, n, low, high) return string.format(RANDOM_ROLL_RESULT, name, n, low, high) end
 SlashCmdList = {}
 local group = { player = 'Данпиэль', raid1 = 'Данпиэль', raid2 = 'Тошка', raid3 = 'Вася', raid4 = 'Коля' }
 function UnitName(unit) return group[unit] end
@@ -51,6 +56,8 @@ ChronicleLootSync = { version = 1, generated = clock - 60, raids = { {
 } } }
 
 local addon = {}
+assert(loadfile('Locale.lua'))('ChronicleCompanionForever', addon)
+assert(addon.Locale == LOCALE)
 assert(loadfile('LootCore.lua'))('ChronicleCompanionForever', addon)
 assert(loadfile('LootGame.lua'))('ChronicleCompanionForever', addon)
 local Loot = addon.Loot
@@ -68,7 +75,7 @@ assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 
 
 -- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
 Loot.Start(Loot.items[1])
-assert(sent[1].channel == 'RAID_WARNING' and sent[1].msg:find('SR: Тошка, без ролла', 1, true))
+assert(sent[1].channel == 'RAID_WARNING' and sent[1].msg:find(tr('SR: Тошка, no roll', 'SR: Тошка, без ролла'), 1, true))
 assert(Loot.result.winners[1] == 'Тошка' and Loot.result.kind == 'sr' and not Loot.session)
 Loot.Award(Loot.result.item, 'Тошка', 'sr', 0)
 assert(given[1].slot == 1 and given[1].cand == 2)
@@ -84,10 +91,10 @@ Loot.Start(Loot.items[2])
 local s = Loot.session
 assert(s and s.mode == 'open' and s.ends == clock + 12)
 assert(sent[#sent].msg:find('+1: Вася +1', 1, true))
-fire('CHAT_MSG_SYSTEM', 'Вася rolls 90 (1-100)')
-fire('CHAT_MSG_SYSTEM', 'Коля rolls 30 (1-100)')
-fire('CHAT_MSG_SYSTEM', 'Тошка rolls 99 (1-99)')
-fire('CHAT_MSG_SYSTEM', 'Коля rolls 100 (1-100)') -- a second roll does not count
+fire('CHAT_MSG_SYSTEM', roll('Вася', 90, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Коля', 30, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Тошка', 99, 1, 99))
+fire('CHAT_MSG_SYSTEM', roll('Коля', 100, 1, 100)) -- a second roll does not count
 fire('CHAT_MSG_SYSTEM', 'Someone says hi')
 assert(#s.rolls == 3 and #s.ignored == 1)
 local ticker = timers[#timers]
@@ -97,27 +104,28 @@ assert(sent[#sent].msg:find('— 2…', 1, true))
 clock = clock + 2
 ticker.fn()
 assert(s.closed and ticker.cancelled)
-assert(sent[#sent].msg:find('выигрывает Коля: MS 30, +0.', 1, true))
+assert(sent[#sent].msg:find(tr('Коля wins: MS 30, +0.', 'выигрывает Коля: MS 30, +0.'), 1, true))
 assert(Loot.result.winners[1] == 'Коля' and Loot.result.kind == 'ms' and Loot.result.roll == 30)
 -- A roll after the end does not count.
-fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 100 (1-100)')
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 100, 1, 100))
 assert(#s.rolls == 3)
 Loot.Award(Loot.result.item, 'Коля', 'ms', 30)
 assert(given[2].slot == 2 and given[2].cand == 4)
-assert(sent[#sent].msg:find('→ Коля (MS, теперь +1).', 1, true))
+assert(sent[#sent].msg:find(tr('→ Коля (MS, now +1).', '→ Коля (MS, теперь +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1 and Loot.Plus()['вася'] == 1)
 
 -- Ties reroll among those tied.
 Loot.Start(Loot.items[2])
-fire('CHAT_MSG_SYSTEM', 'Тошка rolls 50 (1-100)')
-fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 50 (1-100)')
+fire('CHAT_MSG_SYSTEM', roll('Тошка', 50, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 50, 1, 100))
 Loot.Stop()
-assert(Loot.result.tie and sent[#sent].msg:find('ничья (MS 50)', 1, true))
+assert(Loot.result.tie and sent[#sent].msg:find(tr('tie (MS 50)', 'ничья (MS 50)'), 1, true))
 Loot.Reroll()
-assert(Loot.session.mode == 'reroll' and sent[#sent].msg:find('перебрасывают Данпиэль, Тошка: /roll', 1, true))
-fire('CHAT_MSG_SYSTEM', 'Коля rolls 100 (1-100)')
-fire('CHAT_MSG_SYSTEM', 'Тошка rolls 7 (1-100)')
-fire('CHAT_MSG_SYSTEM', 'Данпиэль rolls 8 (1-100)')
+assert(Loot.session.mode == 'reroll' and
+	sent[#sent].msg:find(tr('tie, Данпиэль, Тошка reroll: /roll', 'перебрасывают Данпиэль, Тошка: /roll'), 1, true))
+fire('CHAT_MSG_SYSTEM', roll('Коля', 100, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Тошка', 7, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 8, 1, 100))
 Loot.Stop()
 assert(Loot.result.winners[1] == 'Данпиэль' and not Loot.result.tie)
 Loot.Cancel()
@@ -134,7 +142,8 @@ assert(next(Loot.Plus()) == nil)
 -- Without master loot the award is still logged, and the player is told to trade it.
 GiveMasterLoot = nil
 Loot.Award(Loot.items[2], 'Вася', 'os', 0)
-assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and printed[#printed]:find('вручную'))
+assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and
+	printed[#printed]:find(tr('over yourself', 'вручную'), 1, true))
 
 -- Long messages are cut at sentence ends within the chat's limit.
 local parts = Loot.Split(string.rep('слово ', 15) .. '. ' .. string.rep('ещё ', 60))
@@ -146,7 +155,10 @@ assert(ChronicleCompanionForeverDB.loot.ActiveRaid == 42)
 SlashCmdList.CRLOOT('raid auto')
 assert(ChronicleCompanionForeverDB.loot.ActiveRaid == nil)
 SlashCmdList.CRLOOT('time 20')
-assert(Loot.Seconds() == 20)
+assert(Loot.Seconds() == 20 and
+	printed[#printed] == tr('|cff4fc3f7CR loot:|r a roll lasts 20 s.', '|cff4fc3f7CR лут:|r ролл длится 20 с.'))
+SlashCmdList.CRLOOT('help')
+assert(printed[#printed]:find(tr('/crl guild — guild:', '/crl guild — гильдия:'), 1, true))
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
 assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)
@@ -158,4 +170,6 @@ assert(#Loot.items == 0)
 ChronicleLootSync = nil
 assert(Loot.Raid() == nil)
 
-print('loot game tests passed')
+print('loot game tests passed (' .. LOCALE .. ')')
+-- The same tests on a Russian client.
+if LOCALE == 'enUS' then assert(loadfile(arg[0]))('ruRU') end

@@ -1,4 +1,5 @@
 local ADDON_NAME, addon = ...
+local L = addon.L
 local frame = CreateFrame("Frame")
 local roster = addon.ScoutingRoster
 local nearby = { byGUID = {}, byUnit = {} }
@@ -57,7 +58,7 @@ function nearby:Toggle()
 	db.scouting_nearby_enabled = db.scouting_nearby_enabled ~= true
 	self.byGUID, self.byUnit = {}, {}
 	if DEFAULT_CHAT_FRAME then
-		DEFAULT_CHAT_FRAME:AddMessage("Chronicle: nearby scouting " .. (db.scouting_nearby_enabled and "on" or "off") .. ". Recording also requires Sidekick opt-in.")
+		DEFAULT_CHAT_FRAME:AddMessage(string.format(L.SCOUT_NEARBY, db.scouting_nearby_enabled and L.ON or L.OFF))
 	end
 	if self:Enabled() then self:Observe("target"); self:Observe("mouseover") end
 end

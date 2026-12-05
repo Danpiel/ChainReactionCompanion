@@ -1,4 +1,5 @@
 local ADDON_NAME, addon = ...
+local L = addon.L
 local ICON_PATH = "Interface\\AddOns\\ChronicleCompanionForever\\textures\\"
 local button = CreateFrame("Button", "ChronicleForeverMinimapButton", Minimap)
 button:SetSize(33, 33)
@@ -32,11 +33,11 @@ end
 local function showTooltip()
 	GameTooltip:SetOwner(button, "ANCHOR_LEFT")
 	GameTooltip:AddLine("Chronicle Companion Forever", 0.31, 0.76, 1)
-	GameTooltip:AddLine(LoggingCombat() and "|cff44ff44Recording|r" or "|cffff4444Not recording|r")
-	GameTooltip:AddLine("Recording is managed automatically in instances.", 1, 1, 1)
-	GameTooltip:AddLine("Ctrl-click: hide icon", 0.7, 0.7, 0.7)
-	GameTooltip:AddLine("/clog minimap: show or hide icon", 0.7, 0.7, 0.7)
-	if addon and addon.LootUI then GameTooltip:AddLine("Клик: лут Chain Reaction (/crl)", 0.7, 0.7, 0.7) end
+	GameTooltip:AddLine(LoggingCombat() and L.MM_RECORDING or L.MM_NOT_RECORDING)
+	GameTooltip:AddLine(L.MM_AUTO, 1, 1, 1)
+	GameTooltip:AddLine(L.MM_CTRL, 0.7, 0.7, 0.7)
+	GameTooltip:AddLine(L.MM_SLASH, 0.7, 0.7, 0.7)
+	if addon and addon.LootUI then GameTooltip:AddLine(L.MM_LOOT, 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
 end
 
@@ -65,7 +66,7 @@ end
 button:SetScript("OnClick", function()
 	if IsControlKeyDown() then
 		setHidden(true)
-		DEFAULT_CHAT_FRAME:AddMessage("Chronicle: minimap icon hidden. Use /clog minimap to show it again.")
+		DEFAULT_CHAT_FRAME:AddMessage(L.MM_HIDDEN)
 	elseif addon and addon.LootUI then
 		addon.LootUI.Toggle()
 	end
@@ -88,6 +89,6 @@ SlashCmdList.CHRONICLEFOREVER = function(message)
 	if message:lower():match("^%s*minimap%s*$") then
 		setHidden(not ChronicleCompanionForeverDB.minimapHidden)
 	else
-		DEFAULT_CHAT_FRAME:AddMessage("Chronicle: /clog minimap toggles the minimap icon. Ctrl-click the icon to hide it.")
+		DEFAULT_CHAT_FRAME:AddMessage(L.MM_USAGE)
 	end
 end

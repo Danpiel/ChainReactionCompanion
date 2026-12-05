@@ -57,6 +57,17 @@ This fork adds a RollFor-like loot module for the guild Chain Reaction: rolls by
 loot, and an award log that Chronicle Sidekick ([its fork with loot sync](https://github.com/Danpiel/chronicle-sidekick)) uploads back to the raid's page. The reserves
 arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [docs/loot.md](docs/loot.md) (in Russian).
 
+Since 1.3.0 the module also records for the site what only the game shows: roster changes read from the system chat
+(joins, leaves, kicks, invites, promotions and demotions), the guild bank's tabs, money and transaction log when you
+open the bank, and the guild calendar's events after login. They are kept in `ChronicleCompanionForeverDB.guild` and
+Sidekick uploads them. `/crl guild` shows the site's upcoming events and, for officers who may create guild events,
+adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
+the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
+
+The loot and guild windows, tooltips, `/crl` output and the chat announcements follow the client's language: Russian
+on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
+Sidekick uploads are the same in any language.
+
 ## Upload Logs
 
 View and upload your logs at **[forever.chronicleclassic.com](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=log_upload&utm_content=readme_upload)**.

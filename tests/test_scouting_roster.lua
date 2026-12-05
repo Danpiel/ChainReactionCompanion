@@ -20,6 +20,7 @@ function GetGuildInfo() return nil end
 function UnitIsUnit(u,v) return units[u] == units[v] end
 function IsInGuild() return false end
 ChronicleCompanionForeverDB = {sidekick_enabled=true, minimapHidden=true}
+assert(loadfile('Locale.lua'))('test', addon)
 assert(loadfile('ScoutingStorage.lua'))('test', addon)
 assert(loadfile('ScoutingRoster.lua'))('test', addon)
 local f, r = frames[1], addon.ScoutingRoster
