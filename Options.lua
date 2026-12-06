@@ -22,7 +22,8 @@ Options.DEFAULTS = {
 }
 
 -- DB is the settings table in saved (ChronicleCompanionForeverDB), with every missing or broken value at its
--- default. minimap is LibDBIcon's own table; the old icon switch (minimapHidden, 1.2) moves into it.
+-- default. minimap is LibDBIcon's own table; the old icon switch (minimapHidden, 1.2) moves into it. windows holds
+-- where the player left each window (Style.Position: main is the /crl window, prompt the combat log prompt).
 function Options.DB(saved)
 	if type(saved.settings) ~= "table" then saved.settings = {} end
 	local s = saved.settings
@@ -30,6 +31,7 @@ function Options.DB(saved)
 		if type(s[k]) ~= type(v) then s[k] = v end
 	end
 	if type(s.minimap) ~= "table" then s.minimap = {} end
+	if type(s.windows) ~= "table" then s.windows = {} end
 	if saved.minimapHidden ~= nil then
 		s.minimap.hide = saved.minimapHidden == true
 		saved.minimapHidden = nil

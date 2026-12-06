@@ -1,21 +1,20 @@
--- The Guild tab of the /crl window (/crl guild): how the addon's data stands with the site (SyncStatus.lua), the
--- site's upcoming events with an "Add to calendar" button for those missing from the in-game calendar, and the latest
--- roster changes. LootUI.lua owns the window and its tabs; the texts are Locale.lua's.
+-- The Guild tab of the /crl window (/crl guild), three cards: how the addon's data stands with the site
+-- (SyncStatus.lua), a row and a badge per part; the site's upcoming events with an "Add to calendar" button for those
+-- missing from the in-game calendar; the latest roster changes. LootUI.lua owns the window and its tabs; the texts are
+-- Locale.lua's.
 local _, addon = ...
 local Core, Guild, L, Style, Sync = addon.GuildCore, addon.Guild, addon.L, addon.Style, addon.SyncStatus
 local UI = {}
 addon.GuildUI = UI
 
-local W, EVENT_ROWS, ROSTER_ROWS, ADD_W = 470, 6, 6, 116
+local CW, EVENT_ROWS, ROSTER_ROWS, ADD_W = Style.CW, 6, 6, 128
 local FEATURES = { "loot", "roster", "bank", "calendar", "events" }
+local PARTS = { "awards", "roster", "bank", "calendar" }
+local PART_ICONS = { awards = "awards", roster = "roster", bank = "bank", calendar = "calendar" }
 local v -- the view, made when first shown
 
 local function text(parent, font, width, color)
 	return Style.Text(parent, font, width, color)
-end
-
-local function header(parent, label, anchor, y)
-	return Style.Header(parent, label, anchor, y, W - 28)
 end
 
 local function at(t)
@@ -34,7 +33,8 @@ local function money(m)
 end
 
 local function rosterLine(r)
-	local s = string.format("%s  %s — %s", at(r.At or 0), r.Name or "?", L.ROSTER_KINDS[r.Kind] or tostring(r.Kind))
+	local s = string.format("%s  %s — %s", Style.Color("dim", at(r.At or 0)), r.Name or "?",
+		L.ROSTER_KINDS[r.Kind] or tostring(r.Kind))
 	if (r.Rank or "") ~= "" then s = s .. string.format(L.ROSTER_RANK, r.Rank) end
 	if (r.Actor or "") ~= "" then s = s .. string.format(L.ROSTER_BY, r.Actor) end
 	return s
@@ -53,50 +53,73 @@ local function build(f)
 	v:SetAllPoints(f)
 	v:Hide()
 
-	-- The sync with the site.
-	v.syncHeader = header(v, L.SYNC_HEADER, f.top, 1)
-	v.status = text(v, "GameFontHighlightSmall", W - 28)
-	v.status:SetPoint("TOPLEFT", v.syncHeader, "BOTTOMLEFT", 0, -8)
+	-- The sync with the site: the guild and the site's data, then a row per part.
+	v.syncHeader = Style.Section(v, "sync", L.SYNC_HEADER, f.top, 1)
+	Style.Info(v.syncHeader, L.GUILD_HINT)
+	v.status = text(v, "GameFontHighlightSmall", CW)
+	v.status:SetPoint("TOPLEFT", v.syncHeader, "BOTTOMLEFT", 0, -6)
 	v.status:SetSpacing(3)
+	v.parts = {}
+	local prev = v.status
+	for i, name in ipairs(PARTS) do
+		local row = CreateFrame("Frame", nil, v)
+		row:SetSize(CW, 30)
+		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
+		row.icon = Style.Icon(row, PART_ICONS[name], 16, "muted")
+		row.icon:SetPoint("LEFT", 0, 0)
+		row.label = text(row, "GameFontHighlightSmall", CW - 140)
+		row.label:SetPoint("TOPLEFT", 26, -2)
+		row.label:SetText(L.SYNC_PARTS[name])
+		row.detail = text(row, "GameFontHighlightSmall", CW - 140, "dim")
+		row.detail:SetPoint("BOTTOMLEFT", 26, 2)
+		row.detail:SetWordWrap(false)
+		row.badge = Style.Badge(row)
+		row.badge:SetPoint("RIGHT", 0, 0)
+		v.parts[name] = row
+		prev = row
+	end
+	v.note = text(v, "GameFontHighlightSmall", CW)
+	v.note:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
+	Style.Card(v, v.syncHeader, v.note)
 
 	-- The site's events.
-	v.eventsHeader = header(v, L.EVENTS_HEADER, v.status, -14)
-	v.eventsEmpty = text(v, "GameFontHighlightSmall", W - 28, "dim")
+	v.eventsHeader = Style.Section(v, "events", L.EVENTS_HEADER, v.note)
+	v.eventsEmpty = text(v, "GameFontHighlightSmall", CW, "dim")
 	v.eventsEmpty:SetPoint("TOPLEFT", v.eventsHeader, "BOTTOMLEFT", 0, -8)
 	v.events = {}
-	local prev = v.eventsHeader
+	prev = v.eventsHeader
 	for i = 1, EVENT_ROWS do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(W - 28, 24)
+		row:SetSize(CW, 24)
 		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
-		row.text = text(row, "GameFontHighlightSmall", W - 36 - ADD_W)
+		row.text = text(row, "GameFontHighlightSmall", CW - 8 - ADD_W)
 		row.text:SetPoint("LEFT")
 		row.text:SetWordWrap(false)
 		row.state = text(row, "GameFontHighlightSmall", ADD_W)
 		row.state:SetPoint("RIGHT")
 		row.state:SetJustifyH("RIGHT")
 		-- A click is the hardware event the game needs for a calendar change.
-		row.add = Style.Button(row, L.ADD_BUTTON, ADD_W, function(self) Guild.AddToCalendar(self:GetParent().event) end, "primary", 20)
+		row.add = Style.Button(row, L.ADD_BUTTON, ADD_W, function(self) Guild.AddToCalendar(self:GetParent().event) end,
+			"primary", 20, "calendar")
 		row.add:SetPoint("RIGHT")
 		Style.Tooltip(row.add, addTooltip)
 		v.events[i] = row
 		prev = row
 	end
+	Style.Card(v, v.eventsHeader, prev)
 
 	-- The roster changes, newest first.
-	v.rosterHeader = header(v, L.ROSTER_HEADER, prev, -14)
+	v.rosterHeader = Style.Section(v, "roster", L.ROSTER_HEADER, prev)
 	v.roster = {}
 	prev = v.rosterHeader
 	for i = 1, ROSTER_ROWS do
-		local fs = text(v, "GameFontHighlightSmall", W - 28)
+		local fs = text(v, "GameFontHighlightSmall", CW)
 		fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -8 or -3)
 		fs:SetWordWrap(false)
 		v.roster[i] = fs
 		prev = fs
 	end
-	v.hint = text(v, "GameFontHighlightSmall", W - 28, "dim")
-	v.hint:SetPoint("BOTTOMLEFT", 14, 12)
-	v.hint:SetText(L.GUILD_HINT)
+	Style.Card(v, v.rosterHeader, prev)
 end
 
 -- Attach shows or hides the view in the window f, making it the first time.
@@ -105,61 +128,69 @@ function UI.Attach(f, shown)
 	if v then v:SetShown(shown) end
 end
 
-local function statusText(data, site, guild, db)
+-- statusText is the sync card's top: the guild, the site's data, what Sidekick has switched off.
+local function statusText(data, site, guild)
 	local t = Guild.Safe(time) or 0
-	local st = Sync.Compute(data, ChronicleCompanionForeverDB, t)
 	local lines = {}
-	local first
 	if not guild then
-		first = L.NOT_IN_GUILD
+		lines[1] = L.NOT_IN_GUILD
 	elseif site and type(site.guild) == "string" and site.guild ~= "" and site.guild ~= guild then
-		first = string.format(L.OTHER_GUILD, guild, site.guild)
+		lines[1] = string.format(L.OTHER_GUILD, guild, site.guild)
 	else
-		first = string.format(L.GUILD_NAME, guild)
+		lines[1] = string.format(L.GUILD_NAME, guild)
 	end
 	if site and site.generated then
-		first = first .. string.format(L.SITE_DATA_FROM, at(site.generated), Sync.Ago(L, t - site.generated))
+		lines[#lines + 1] = Style.Color("dim", string.format(L.SITE_DATA_FROM, at(site.generated), Sync.Ago(L, t - site.generated)))
 	end
-	lines[1] = first
 	if not site then lines[#lines + 1] = L.NO_SITE_DATA_GUILD end
 	local off = {}
 	for _, name in ipairs(FEATURES) do
 		if not Core.Feature(data, name) then off[#off + 1] = L.FEATURES[name] end
 	end
-	if #off > 0 then lines[#lines + 1] = string.format(L.SWITCHED_OFF, table.concat(off, ", ")) end
-
-	local function offText(p) return p.off and L.OFF_IN_SIDEKICK or "" end
-	local p = st.parts.awards
-	lines[#lines + 1] = string.format(L.SYNC_AWARDS, offText(p), p.count, Sync.State(L, p))
-	p = st.parts.roster
-	lines[#lines + 1] = string.format(L.SYNC_ROSTER, offText(p), p.count, Sync.State(L, p))
-	local b = db.Bank
-	p = st.parts.bank
-	if type(b) == "table" and b.At then
-		lines[#lines + 1] = string.format(L.BANK_LINE, offText(p), at(b.At), #(b.Tabs or {}), money(b.Money), #db.BankLog, Sync.State(L, p))
-	else
-		lines[#lines + 1] = string.format(L.BANK_NONE, offText(p))
-	end
-	local c = db.Calendar
-	p = st.parts.calendar
-	if type(c) == "table" and c.At then
-		lines[#lines + 1] = string.format(L.CALENDAR_LINE, offText(p), at(c.At), #(c.Events or {}), Sync.State(L, p))
-	else
-		lines[#lines + 1] = string.format(L.CALENDAR_NONE, offText(p))
-	end
-	if site and not st.known then
-		lines[#lines + 1] = L.SYNC_OLD
-	elseif st.pending > 0 then
-		lines[#lines + 1] = L.SYNC_RELOAD
-	end
+	if #off > 0 then lines[#lines + 1] = Style.Color("dim", string.format(L.SWITCHED_OFF, table.concat(off, ", "))) end
 	return table.concat(lines, "\n")
+end
+
+-- detail is a part row's second line.
+local function detail(name, p, db)
+	if name == "bank" then
+		local b = db.Bank
+		if type(b) == "table" and b.At then
+			return string.format(L.BANK_DETAIL, at(b.At), #(b.Tabs or {}), money(b.Money), #db.BankLog)
+		end
+		return L.BANK_NONE
+	elseif name == "calendar" then
+		local c = db.Calendar
+		if type(c) == "table" and c.At then return string.format(L.CALENDAR_DETAIL, at(c.At), #(c.Events or {})) end
+		return L.CALENDAR_NONE
+	end
+	return string.format(L.SYNC_COUNT, p.count)
 end
 
 function UI.Refresh()
 	if not v or not v:IsShown() then return end
 	local data, guild, db = Guild.Data(), Guild.Name(), Guild.DB()
 	local site, t = Core.Site(data), Guild.Safe(time) or 0
-	v.status:SetText(statusText(data, site, guild, db))
+	local st = Sync.Compute(data, ChronicleCompanionForeverDB, t)
+	v.status:SetText(statusText(data, site, guild))
+	for _, name in ipairs(PARTS) do
+		local row, p = v.parts[name], st.parts[name]
+		row.detail:SetText(detail(name, p, db))
+		if p.off then
+			row.badge:Set("dim", L.BADGE_OFF)
+		else
+			local word, color = Sync.State(L, p)
+			row.badge:Set(color, word)
+		end
+		row.icon:SetVertexColor(Style.C.muted[1], Style.C.muted[2], Style.C.muted[3], p.off and 0.45 or 1)
+	end
+	if site and not st.known then
+		v.note:SetText(Style.Inline("info", 12, "dim") .. " " .. L.SYNC_OLD)
+	elseif st.pending > 0 then
+		v.note:SetText(Style.Inline("clock", 12, "warn") .. " " .. L.SYNC_RELOAD)
+	else
+		v.note:SetText(Style.Inline("done", 12, "good") .. " " .. Style.Color("dim", L.SYNC_ALL_DONE))
+	end
 
 	local events, can = Guild.Upcoming(), Guild.CanAdd()
 	v.eventsHeader:SetText(#events > 0 and string.format(L.EVENTS_COUNT, #events) or L.EVENTS_HEADER)
@@ -176,7 +207,7 @@ function UI.Refresh()
 		local e = events[i]
 		row.event = e
 		if e then
-			row.text:SetText(string.format(L.EVENT_ROW, when(e.starts), e.title, e.signups))
+			row.text:SetText(string.format(L.EVENT_ROW, Style.Color("muted", when(e.starts)), e.title, e.signups))
 			local offer = e.missing and can
 			row.add:SetShown(offer and true or false)
 			local state = ""

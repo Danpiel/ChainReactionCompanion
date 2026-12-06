@@ -12,13 +12,13 @@ local function load(locale)
 end
 
 local en = load('enUS')
-assert(en.Locale == 'enUS' and en.L.TITLE_LOOT == 'Chain Reaction · loot' and en.L.RAID_STATUS.open == 'SR open')
+assert(en.Locale == 'enUS' and en.L.TAB_LOOT == 'Loot' and en.L.RAID_STATUS.open == 'SR open')
 local ru = load('ruRU')
-assert(ru.Locale == 'ruRU' and ru.L.TITLE_LOOT == 'Chain Reaction · лут' and ru.L.RAID_STATUS.open == 'SR открыт')
+assert(ru.Locale == 'ruRU' and ru.L.TAB_LOOT == 'Лут' and ru.L.RAID_STATUS.open == 'SR открыт')
 -- Any other client, or none to ask, gets English.
 for _, other in ipairs({ 'deDE', 'enGB', 'ukUA', '', false }) do
 	local a = load(other)
-	assert(a.Locale == 'enUS' and a.L.TITLE_LOOT == en.L.TITLE_LOOT, tostring(other))
+	assert(a.Locale == 'enUS' and a.L.TAB_LOOT == en.L.TAB_LOOT, tostring(other))
 end
 GetLocale = function() error('no locale') end
 local broken = {}

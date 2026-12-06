@@ -71,13 +71,13 @@ function S.Ago(L, seconds)
 	return string.format(L.AGO_DAY, math.floor(seconds / 86400))
 end
 
--- State is the suffix a part's line gets: on the site, waiting, or nothing to say (nothing recorded, switched off,
--- or Sidekick does not report its uploads).
+-- State is a part's badge in the Guild tab, its word and palette colour: on the site ("good"), waiting ("warn"), or
+-- "" when there is nothing to say (nothing recorded, switched off, or Sidekick does not report its uploads).
 function S.State(L, p)
 	if not p or p.off or p.pending == nil or p.count == 0 then return "" end
-	if p.pending == 0 then return L.UP_DONE end
-	if p.count == 1 and p.pending == 1 then return L.UP_SNAP_PENDING end
-	return string.format(L.UP_PENDING, p.pending)
+	if p.pending == 0 then return L.UP_DONE, "good" end
+	if p.count == 1 and p.pending == 1 then return L.UP_SNAP_PENDING, "warn" end
+	return string.format(L.UP_PENDING, p.pending), "warn"
 end
 
 -- Summary is the minimap tooltip's line about the site.

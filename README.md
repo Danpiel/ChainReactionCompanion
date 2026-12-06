@@ -94,6 +94,11 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
 
 See [docs/raid.md](docs/raid.md) (in Russian).
 
+1.5.0 redraws the window in soft rounded cards with line icons, the tab's name beside the title and each card's
+hint in the tooltip of the small i in its header. The window and the combat log prompt stay where you drag them.
+WoW Forever's `LoggingCombat()` does not say whether logging runs, so the addon keeps that state from its own
+switches, `/combatlog` and `/clog`: the title bar's button no longer flips by itself or reports a refusal.
+
 The loot and guild windows, tooltips, `/crl` output and the chat announcements follow the client's language: Russian
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
 Sidekick uploads are the same in any language.

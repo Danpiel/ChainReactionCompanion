@@ -1,17 +1,31 @@
--- The flat look of the Chain Reaction windows, in the colours of cr.danpiel.net (its style.css): a deep violet
--- ground, thin violet lines, gold for what matters. Plain colour textures only, no Blizzard templates, so the windows
--- look the same with any UI skin. Every window and widget of the addon comes from here.
+-- The soft look of the Chain Reaction windows, after EllesmereUI's "Soft" theme (rounded corners, a soft drop
+-- shadow, quiet fills, cards) in the colours of cr.danpiel.net (its style.css): a deep violet ground, violet lines,
+-- gold for what matters. The shapes and icons are the addon's own white textures (Media/Soft, Media/Icons, drawn by
+-- tools/make_media.js), tinted where used; no Blizzard templates, so the windows look the same with any UI skin.
+-- Every window and widget of the addon comes from here.
 local _, addon = ...
 local Style = {}
 addon.Style = Style
 
+local MEDIA = "Interface\\AddOns\\ChronicleCompanionForever\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-Style.ICON = "Interface\\AddOns\\ChronicleCompanionForever\\Media\\Guild"
-Style.ICON_REC = "Interface\\AddOns\\ChronicleCompanionForever\\Media\\GuildRec"
+Style.ICON = MEDIA .. "Guild"
+Style.ICON_REC = MEDIA .. "GuildRec"
 
--- The site's palette (style.css :root), as hex for |c codes and as 0..1 for textures and fonts.
+-- The /crl window and its layout: cards stand MARGIN inside the window, their content PAD (sides) and PADY (top and
+-- bottom) inside the cards, GAP between cards. CW is the content's width; NEXT puts a card's header under the last
+-- line of the card above. TOP is where the first card's header starts.
+Style.W, Style.H = 470, 680
+Style.MARGIN, Style.PAD, Style.PADY, Style.GAP = 12, 12, 9, 8
+Style.CW = Style.W - 2 * (Style.MARGIN + Style.PAD)
+Style.NEXT = -(2 * Style.PADY + Style.GAP)
+Style.TOP = -92
+
+-- The site's palette (style.css :root) and a few shades of it for hover, as hex for |c codes and as 0..1 for
+-- textures and fonts.
 Style.HEX = {
-	bg = "0d0a1c", panel = "141027", line = "2a2350", chip = "231c44", glow = "2a1a5e",
+	bg = "0d0a1c", panel = "141027", line = "2a2350", chip = "231c44", glow = "2a1a5e", hover = "30275a",
+	edge = "463c7a", lift = "3a2582",
 	text = "ece8f5", muted = "a69fbf", dim = "908aaf",
 	gold = "f2c351", good = "3fd0a0", warn = "ffb648", bad = "ff6b6b", info = "5cc8ff",
 }
@@ -21,13 +35,55 @@ for name, hex in pairs(Style.HEX) do
 end
 Style.C = C
 
+local function rgb(c, a)
+	return c[1], c[2], c[3], a or 1
+end
+
 -- Color wraps s in a palette colour for a FontString or the chat.
 function Style.Color(name, s)
 	return "|cff" .. Style.HEX[name] .. tostring(s) .. "|r"
 end
 
-local function rgb(c, a)
-	return c[1], c[2], c[3], a or 1
+-- IconPath is the file of an icon of Media/Icons (tools/make_media.js names them).
+function Style.IconPath(name)
+	return MEDIA .. "Icons\\" .. name
+end
+
+-- Inline is an icon inside a text, size high, tinted with a palette colour ("muted" by default).
+function Style.Inline(name, size, color)
+	local c = C[color or "muted"]
+	local px = name == "dot" and 16 or 32
+	return string.format("|T%s:%d:%d:0:0:%d:%d:0:%d:0:%d:%d:%d:%d|t", Style.IconPath(name), size, size, px, px, px, px,
+		math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
+-- The game's fonts for a Russian client have no "·", "→" or "…" (they come out as boxes), so the texts of the
+-- addon's widgets get them as small icons, or three dots.
+local GLYPHS = {
+	{ "\194\183", Style.Inline("dot", 4, "dim") }, -- ·
+	{ "\226\134\146", Style.Inline("arrow", 11, "dim") }, -- →
+	{ "\226\128\166", "..." }, -- …
+}
+function Style.Glyphs(s)
+	if type(s) ~= "string" then return s end
+	for _, g in ipairs(GLYPHS) do s = s:gsub(g[1], g[2]) end
+	return s
+end
+
+-- glyphs makes widget's SetText and SetFormattedText draw the glyphs above.
+local function glyphs(widget)
+	local set = widget.SetText
+	widget.SetText = function(self, s) return set(self, Style.Glyphs(s)) end
+	widget.SetFormattedText = function(self, fmt, ...) return set(self, Style.Glyphs(string.format(fmt, ...))) end
+end
+
+-- Icon is an icon texture on parent, size square, in a palette colour ("muted" by default).
+function Style.Icon(parent, name, size, color, layer)
+	local t = parent:CreateTexture(nil, layer or "ARTWORK")
+	t:SetTexture(Style.IconPath(name))
+	t:SetSize(size, size)
+	t:SetVertexColor(rgb(C[color or "muted"]))
+	return t
 end
 
 -- Fill covers frame with a colour; the texture is returned.
@@ -39,56 +95,149 @@ function Style.Fill(frame, color, alpha, layer)
 	return t
 end
 
--- Border draws a 1 px line around frame; SetBorderColor on the returned table recolours it.
-function Style.Border(frame, color, alpha)
-	local b = {}
-	for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-		local t = frame:CreateTexture(nil, "BORDER")
-		t:SetTexture(WHITE)
-		if i <= 2 then
-			t:SetPoint(side .. "LEFT")
-			t:SetPoint(side .. "RIGHT")
-			t:SetHeight(1)
-		else
-			t:SetPoint("TOP" .. side)
-			t:SetPoint("BOTTOM" .. side)
-			t:SetWidth(1)
-		end
-		b[i] = t
-	end
-	function b:SetColor(c, a)
-		for i = 1, 4 do self[i]:SetVertexColor(rgb(c, a)) end
-	end
-	b:SetColor(color, alpha)
-	return b
+-- Shapes -----------------------------------------------------------------------------------------------------------
+
+-- A disk drawn at about two texels a unit for the radius at hand: a quarter of it is a rounded corner.
+local function disk(radius)
+	if radius <= 5 then return MEDIA .. "Soft\\disk16" end
+	if radius <= 11 then return MEDIA .. "Soft\\disk32" end
+	return MEDIA .. "Soft\\disk64"
 end
 
--- Line is a 1 px horizontal rule under anchor, width wide.
-function Style.Line(parent, anchor, width, y)
-	local t = parent:CreateTexture(nil, "ARTWORK")
-	t:SetTexture(WHITE)
-	t:SetVertexColor(rgb(C.line))
-	t:SetSize(width, 1)
-	t:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -3)
+-- corner is the rounded corner at point of a shape of the given radius: a quarter of the disk.
+local QUARTERS = {
+	TOPLEFT = { 0, 0.5, 0, 0.5 }, TOPRIGHT = { 0.5, 1, 0, 0.5 },
+	BOTTOMLEFT = { 0, 0.5, 0.5, 1 }, BOTTOMRIGHT = { 0.5, 1, 0.5, 1 },
+}
+local function corner(owner, point, radius, layer, sublevel)
+	local t = owner:CreateTexture(nil, layer, nil, sublevel)
+	t:SetTexture(disk(radius))
+	local q = QUARTERS[point]
+	t:SetTexCoord(q[1], q[2], q[3], q[4])
+	t:SetSize(radius, radius)
 	return t
 end
 
--- Text is a left-justified FontString in a palette colour ("text" by default).
+local INWARD = { TOPLEFT = { 1, -1 }, TOPRIGHT = { -1, -1 }, BOTTOMLEFT = { 1, 1 }, BOTTOMRIGHT = { -1, 1 } }
+
+-- Round paints a rounded rectangle of one colour over rect (any region), as textures of owner on layer and sublevel:
+-- four corners cut from a disk, the bands between them and the middle. inset shrinks it on every side. The shape's
+-- SetColor recolours it and SetShown shows or hides it.
+function Style.Round(owner, rect, color, alpha, radius, layer, sublevel, inset)
+	inset, layer, sublevel = inset or 0, layer or "BACKGROUND", sublevel or 0
+	local shape, at = { parts = {} }, {}
+	for _, point in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+		local t = corner(owner, point, radius, layer, sublevel)
+		t:SetPoint(point, rect, point, INWARD[point][1] * inset, INWARD[point][2] * inset)
+		at[point] = t
+		shape.parts[#shape.parts + 1] = t
+	end
+	local function band(a, aPoint, b, bPoint)
+		local t = owner:CreateTexture(nil, layer, nil, sublevel)
+		t:SetTexture(WHITE)
+		t:SetPoint("TOPLEFT", a, aPoint)
+		t:SetPoint("BOTTOMRIGHT", b, bPoint)
+		shape.parts[#shape.parts + 1] = t
+	end
+	band(at.TOPLEFT, "TOPRIGHT", at.TOPRIGHT, "BOTTOMLEFT")
+	band(at.BOTTOMLEFT, "TOPRIGHT", at.BOTTOMRIGHT, "BOTTOMLEFT")
+	band(at.TOPLEFT, "BOTTOMLEFT", at.BOTTOMRIGHT, "TOPRIGHT")
+	function shape:SetColor(c, a)
+		for _, t in ipairs(self.parts) do t:SetVertexColor(rgb(c, a)) end
+	end
+	function shape:SetShown(shown)
+		for _, t in ipairs(self.parts) do t:SetShown(shown and true or false) end
+	end
+	shape:SetColor(color, alpha)
+	return shape
+end
+
+-- Panel is a rounded fill with a 1 px rounded border (border nil: none): the border's shape under the fill's, inset
+-- by one, so the fill should be opaque where there is a border. SetColors(fill, fillAlpha, border, borderAlpha)
+-- recolours it.
+function Style.Panel(owner, rect, fill, border, radius, layer, sublevel, fillAlpha, borderAlpha)
+	local p = {}
+	sublevel = sublevel or 0
+	if border then p.border = Style.Round(owner, rect, border, borderAlpha, radius, layer, sublevel) end
+	p.fill = Style.Round(owner, rect, fill, fillAlpha, border and radius - 1 or radius, layer, sublevel + 1,
+		border and 1 or 0)
+	function p:SetColors(f, fa, b, ba)
+		self.fill:SetColor(f, fa)
+		if self.border and b then self.border:SetColor(b, ba) end
+	end
+	function p:SetShown(shown)
+		self.fill:SetShown(shown)
+		if self.border then self.border:SetShown(shown) end
+	end
+	return p
+end
+
+-- Shadow is a window's soft drop shadow, a little below it, from Media/Soft/shadow: drawn for a radius of 10 and a
+-- spread of 16 (SHADOW_R, SHADOW_S in tools/make_media.js). Its middle is left out: the window covers it.
+local SHADOW_R, SHADOW_S, SHADOW_DY = 10, 16, -3
+function Style.Shadow(frame, alpha)
+	local k = SHADOW_R + SHADOW_S
+	local function piece(l, r, t, b)
+		local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+		tex:SetTexture(MEDIA .. "Soft\\shadow")
+		tex:SetTexCoord(l, r, t, b)
+		tex:SetVertexColor(0, 0, 0, alpha or 0.6)
+		return tex
+	end
+	local s, dy = SHADOW_S, SHADOW_DY
+	local tl, tr = piece(0, 0.5, 0, 0.5), piece(0.5, 1, 0, 0.5)
+	local bl, br = piece(0, 0.5, 0.5, 1), piece(0.5, 1, 0.5, 1)
+	for _, t in ipairs({ tl, tr, bl, br }) do t:SetSize(k, k) end
+	tl:SetPoint("TOPLEFT", frame, "TOPLEFT", -s, s + dy)
+	tr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", s, s + dy)
+	bl:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -s, -s + dy)
+	br:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", s, -s + dy)
+	local function edge(a, aPoint, b, bPoint, l, r, t, bt)
+		local tex = piece(l, r, t, bt)
+		tex:SetPoint("TOPLEFT", a, aPoint)
+		tex:SetPoint("BOTTOMRIGHT", b, bPoint)
+	end
+	edge(tl, "TOPRIGHT", tr, "BOTTOMLEFT", 0.5, 0.5, 0, 0.5)
+	edge(bl, "TOPRIGHT", br, "BOTTOMLEFT", 0.5, 0.5, 0.5, 1)
+	edge(tl, "BOTTOMLEFT", bl, "TOPRIGHT", 0, 0.5, 0.5, 0.5)
+	edge(tr, "BOTTOMLEFT", br, "TOPRIGHT", 0.5, 1, 0.5, 0.5)
+end
+
+-- Glow is the violet glow under a window's title bar: round at the top like the window, then fading into the
+-- ground (where the client can draw a gradient; a flat tint elsewhere).
+local function glow(frame, bar, radius)
+	local layer, sub, a = "BACKGROUND", -5, 0.6
+	local tl, tr = corner(frame, "TOPLEFT", radius, layer, sub), corner(frame, "TOPRIGHT", radius, layer, sub)
+	tl:SetPoint("TOPLEFT", bar, "TOPLEFT")
+	tr:SetPoint("TOPRIGHT", bar, "TOPRIGHT")
+	local top = frame:CreateTexture(nil, layer, nil, sub)
+	top:SetTexture(WHITE)
+	top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
+	top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
+	for _, t in ipairs({ tl, tr, top }) do t:SetVertexColor(rgb(C.glow, a)) end
+	local fade = frame:CreateTexture(nil, layer, nil, sub)
+	fade:SetTexture(WHITE)
+	fade:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
+	fade:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+	if CreateColor and fade.SetGradient then
+		fade:SetVertexColor(1, 1, 1, 1)
+		fade:SetGradient("VERTICAL", CreateColor(C.glow[1], C.glow[2], C.glow[3], 0),
+			CreateColor(C.glow[1], C.glow[2], C.glow[3], a))
+	else
+		fade:SetVertexColor(rgb(C.glow, a / 2))
+	end
+end
+
+-- Text -------------------------------------------------------------------------------------------------------------
+
+-- Text is a left-justified FontString in a palette colour ("text" by default) that draws the glyphs the font lacks.
 function Style.Text(parent, font, width, color)
 	local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
 	fs:SetJustifyH("LEFT")
 	fs:SetTextColor(rgb(C[color or "text"]))
 	if width then fs:SetWidth(width) end
+	glyphs(fs)
 	return fs
-end
-
--- Header is a gold section title under anchor, with a rule beneath it as wide as width.
-function Style.Header(parent, label, anchor, y, width)
-	local h = Style.Text(parent, "GameFontNormal", nil, "gold")
-	h:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -12)
-	h:SetText(label)
-	if width then h.rule = Style.Line(parent, h, width, -3) end
-	return h
 end
 
 local function tooltip(owner, fn)
@@ -101,70 +250,166 @@ local function tooltip(owner, fn)
 end
 Style.Tooltip = tooltip
 
--- Button is a flat button. kind "primary" is gold-edged for the main action of a view. The game's own
--- SetText, SetEnabled and SetShown work on it.
-function Style.Button(parent, label, width, onClick, kind, height)
+-- width is how wide fs's text is when nothing holds it in.
+local function width(fs)
+	return (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0
+end
+
+-- Buttons ----------------------------------------------------------------------------------------------------------
+
+-- The looks of a button: fill, border, text and icon colours, idle and under the mouse.
+local LOOKS = {
+	normal = { fill = C.chip, border = C.line, text = C.text, hoverFill = C.hover, hoverBorder = C.edge,
+		hoverText = C.gold },
+	primary = { fill = C.glow, border = C.gold, borderAlpha = 0.5, text = C.gold, hoverFill = C.lift,
+		hoverBorder = C.gold, hoverText = C.gold },
+	recording = { fill = { 0.24, 0.08, 0.16 }, border = C.bad, borderAlpha = 0.55, text = { 1, 0.84, 0.84 },
+		hoverFill = { 0.33, 0.1, 0.2 }, hoverBorder = C.bad, hoverText = { 1, 0.92, 0.92 } },
+}
+
+-- Button is a soft rounded button with an optional icon (a name of Media/Icons) before its text, or after it when
+-- iconAfter. kind "primary" is the gold-edged main action of a view. The game's own SetText, SetEnabled and SetShown
+-- work on it; SetLook(kind) and SetIcon(name, color) change it later.
+function Style.Button(parent, label, w, onClick, kind, height, icon, iconAfter)
 	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(width, height or 22)
-	local primary = kind == "primary"
-	b.bg = Style.Fill(b, primary and C.glow or C.chip)
-	b.border = Style.Border(b, primary and C.gold or C.line, primary and 0.7 or 1)
+	height = height or 22
+	b:SetSize(w, height)
+	b.panel = Style.Panel(b, b, C.chip, C.line, math.min(6, math.floor(height / 2)), "BACKGROUND", 0)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	fs:SetPoint("LEFT", 6, 0)
-	fs:SetPoint("RIGHT", -6, 0)
 	fs:SetWordWrap(false)
 	b:SetFontString(fs)
-	local idle = primary and C.gold or C.text
-	local function paint(self)
-		if not self:IsEnabled() then
-			fs:SetTextColor(rgb(C.dim, 0.7))
-			self.border:SetColor(C.line, 0.6)
-			self.bg:SetVertexColor(rgb(C.panel))
-		elseif self:IsMouseOver() then
-			fs:SetTextColor(rgb(C.gold))
-			self.border:SetColor(C.gold)
-			self.bg:SetVertexColor(rgb(primary and C.glow or C.line))
+	local isz = height >= 22 and 13 or 11
+	b.icon = Style.Icon(b, icon or "dot", isz, nil, "OVERLAY")
+	b.icon:SetShown(icon ~= nil)
+	local look = LOOKS[kind or "normal"] or LOOKS.normal
+	local pressed, iconColor = 0, nil -- how far the press moves the label; the icon's own colour, SetIcon's
+
+	-- layout centres the icon and the text together; a text too long for the button is cut.
+	local function layout(self)
+		local bw = self:GetWidth()
+		local iw = self.icon:IsShown() and (isz + 5) or 0
+		local tw = math.min(width(fs), math.max(10, bw - 16 - iw))
+		local x = math.floor((bw - tw - iw) / 2 + 0.5)
+		fs:ClearAllPoints()
+		self.icon:ClearAllPoints()
+		if iconAfter then
+			fs:SetPoint("LEFT", self, "LEFT", x, -pressed)
+			self.icon:SetPoint("LEFT", self, "LEFT", x + tw + 5, -pressed)
 		else
-			fs:SetTextColor(rgb(idle))
-			self.border:SetColor(primary and C.gold or C.line, primary and 0.7 or 1)
-			self.bg:SetVertexColor(rgb(primary and C.glow or C.chip))
+			self.icon:SetPoint("LEFT", self, "LEFT", x, -pressed)
+			fs:SetPoint("LEFT", self, "LEFT", x + iw, -pressed)
 		end
+		fs:SetWidth(tw + 1)
+	end
+
+	local function paint(self)
+		local over = self:IsMouseOver()
+		if not self:IsEnabled() then
+			self.panel:SetColors(C.panel, 1, C.line, 0.6)
+			fs:SetTextColor(rgb(C.dim, 0.7))
+			self.icon:SetVertexColor(rgb(C.dim, 0.5))
+		elseif over then
+			self.panel:SetColors(look.hoverFill, 1, look.hoverBorder, 1)
+			fs:SetTextColor(rgb(look.hoverText))
+			self.icon:SetVertexColor(rgb(iconColor or look.hoverText))
+		else
+			self.panel:SetColors(look.fill, 1, look.border, look.borderAlpha or 1)
+			fs:SetTextColor(rgb(look.text))
+			self.icon:SetVertexColor(rgb(iconColor or look.text))
+		end
+	end
+
+	local setText = b.SetText
+	function b:SetText(s)
+		setText(self, Style.Glyphs(s or ""))
+		layout(self)
+	end
+	function b:SetLook(k)
+		look = LOOKS[k or "normal"] or LOOKS.normal
+		paint(self)
+	end
+	function b:SetIcon(name, color)
+		if name then self.icon:SetTexture(Style.IconPath(name)) end
+		self.icon:SetShown(name ~= nil)
+		iconColor = color and C[color] or nil
+		layout(self)
+		paint(self)
 	end
 	b:SetScript("OnEnter", paint)
 	b:SetScript("OnLeave", paint)
 	b:SetScript("OnEnable", paint)
 	b:SetScript("OnDisable", paint)
-	b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("LEFT", 7, -1) end end)
-	b:SetScript("OnMouseUp", function() fs:SetPoint("LEFT", 6, 0) end)
+	b:SetScript("OnSizeChanged", layout)
+	b:SetScript("OnMouseDown", function(self)
+		if self:IsEnabled() then
+			pressed = 1
+			layout(self)
+		end
+	end)
+	b:SetScript("OnMouseUp", function(self)
+		pressed = 0
+		layout(self)
+	end)
 	if onClick then b:SetScript("OnClick", onClick) end
 	b:SetText(label or "")
 	paint(b)
 	return b
 end
 
--- Tab is a header tab: muted until SetActive(true) makes it gold with a gold bar under it.
-function Style.Tab(parent, label, width, onClick)
-	local t = CreateFrame("Button", nil, parent)
-	t:SetSize(width, 24)
-	local fs = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	fs:SetAllPoints(t)
-	t:SetFontString(fs)
-	t:SetText(label)
-	t.bar = t:CreateTexture(nil, "ARTWORK")
-	t.bar:SetTexture(WHITE)
-	t.bar:SetVertexColor(rgb(C.gold))
-	t.bar:SetHeight(2)
-	t.bar:SetPoint("BOTTOMLEFT", 6, 0)
-	t.bar:SetPoint("BOTTOMRIGHT", -6, 0)
+-- IconButton is a round button showing only an icon, muted until the mouse is over it (then hoverColor, "text" by
+-- default, on a soft round ground).
+function Style.IconButton(parent, icon, size, onClick, hoverColor, iconSize)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size, size)
+	b.ground = Style.Round(b, b, C.hover, 1, math.floor(size / 2), "BACKGROUND", 0)
+	b.icon = Style.Icon(b, icon, iconSize or math.floor(size * 0.55), "muted", "ARTWORK")
+	b.icon:SetPoint("CENTER")
 	local function paint(self)
-		if self.active then
-			fs:SetTextColor(rgb(C.gold))
-		elseif self:IsMouseOver() then
-			fs:SetTextColor(rgb(C.text))
-		else
-			fs:SetTextColor(rgb(C.muted))
-		end
-		self.bar:SetShown(self.active and true or false)
+		local on = self:IsEnabled()
+		local over = on and self:IsMouseOver()
+		self.ground:SetShown(over)
+		self.icon:SetVertexColor(rgb(over and C[hoverColor or "text"] or C.muted, on and 1 or 0.4))
+	end
+	b:SetScript("OnEnter", paint)
+	b:SetScript("OnLeave", paint)
+	b:SetScript("OnEnable", paint)
+	b:SetScript("OnDisable", paint)
+	if onClick then b:SetScript("OnClick", onClick) end
+	paint(b)
+	return b
+end
+
+-- Tab is a tab of a segmented strip: an icon and a label, muted until SetActive(true) lifts it onto a soft pill in
+-- gold.
+function Style.Tab(parent, label, w, onClick, icon)
+	local t = CreateFrame("Button", nil, parent)
+	t:SetSize(w, 26)
+	t.pill = Style.Panel(t, t, C.glow, C.gold, 7, "BACKGROUND", 0, 1, 0.35)
+	t.hover = Style.Round(t, t, C.hover, 0.7, 7, "BACKGROUND", 2)
+	local fs = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fs:SetWordWrap(false)
+	t:SetFontString(fs)
+	t.icon = Style.Icon(t, icon or "dot", 15, "muted", "OVERLAY")
+	local function layout(self)
+		local tw = math.min(width(fs), self:GetWidth() - 30)
+		local x = math.floor((self:GetWidth() - tw - 21) / 2 + 0.5)
+		self.icon:ClearAllPoints()
+		self.icon:SetPoint("LEFT", self, "LEFT", x, 0)
+		fs:ClearAllPoints()
+		fs:SetPoint("LEFT", self, "LEFT", x + 21, 0)
+		fs:SetWidth(tw + 1)
+	end
+	local function paint(self)
+		local color = self.active and C.gold or (self:IsMouseOver() and C.text or C.muted)
+		fs:SetTextColor(rgb(color))
+		self.icon:SetVertexColor(rgb(color))
+		self.pill:SetShown(self.active and true or false)
+		self.hover:SetShown(not self.active and self:IsMouseOver())
+	end
+	local setText = t.SetText
+	function t:SetText(s)
+		setText(self, Style.Glyphs(s or ""))
+		layout(self)
 	end
 	function t:SetActive(active)
 		self.active = active
@@ -173,35 +418,36 @@ function Style.Tab(parent, label, width, onClick)
 	t:SetScript("OnEnter", paint)
 	t:SetScript("OnLeave", paint)
 	t:SetScript("OnClick", onClick)
+	t:SetText(label)
 	t:SetActive(false)
 	return t
 end
 
--- Check is a flat checkbox with its label: get() reads the value, set(v) stores it. Refresh() redraws it from
--- get(); SetEnabled greys it out.
-function Style.Check(parent, label, get, set, width)
+-- Check is a soft checkbox with its label: get() reads the value, set(v) stores it. Refresh() redraws it from get();
+-- SetEnabled greys it out.
+function Style.Check(parent, label, get, set, w)
 	local c = CreateFrame("Button", nil, parent)
-	c:SetSize(width or 300, 18)
+	c:SetSize(w or 300, 18)
 	local box = CreateFrame("Frame", nil, c)
-	box:SetSize(14, 14)
+	box:SetSize(16, 16)
 	box:SetPoint("LEFT", 0, 0)
-	Style.Fill(box, C.chip)
-	local border = Style.Border(box, C.line)
-	local mark = box:CreateTexture(nil, "ARTWORK")
-	mark:SetTexture(WHITE)
-	mark:SetVertexColor(rgb(C.gold))
-	mark:SetPoint("TOPLEFT", 3, -3)
-	mark:SetPoint("BOTTOMRIGHT", -3, 3)
+	local panel = Style.Panel(box, box, C.bg, C.edge, 4, "BACKGROUND", 0)
+	local mark = Style.Icon(box, "check", 12, "gold", "ARTWORK")
+	mark:SetPoint("CENTER", 0, 0)
 	local fs = Style.Text(c, "GameFontHighlightSmall")
-	fs:SetPoint("LEFT", box, "RIGHT", 7, 0)
+	fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
 	fs:SetPoint("RIGHT", c, "RIGHT", 0, 0)
 	fs:SetWordWrap(false)
 	fs:SetText(label)
 	c.label = fs
 	local function paint(self)
-		local on = self:IsEnabled()
-		fs:SetTextColor(rgb(on and (self:IsMouseOver() and C.gold or C.text) or C.dim))
-		border:SetColor(on and self:IsMouseOver() and C.gold or C.line)
+		local on, over = self:IsEnabled(), self:IsMouseOver()
+		fs:SetTextColor(rgb(on and (over and C.gold or C.text) or C.dim))
+		if get() then
+			panel:SetColors(C.glow, 1, on and C.gold or C.edge, on and (over and 1 or 0.7) or 0.5)
+		else
+			panel:SetColors(C.bg, 1, on and over and C.gold or C.edge, on and 1 or 0.5)
+		end
 		mark:SetAlpha(on and 1 or 0.4)
 	end
 	function c:Refresh()
@@ -220,20 +466,19 @@ function Style.Check(parent, label, get, set, width)
 	return c
 end
 
--- Edit is a flat one-line text field. commit(text) runs on Enter and when the field loses focus; Escape puts back
+-- Edit is a soft one-line text field. commit(text) runs on Enter and when the field loses focus; Escape puts back
 -- what reset() gives.
-function Style.Edit(parent, width, commit, reset)
+function Style.Edit(parent, w, commit, reset)
 	local e = CreateFrame("EditBox", nil, parent)
-	e:SetSize(width, 22)
+	e:SetSize(w, 24)
 	e:SetAutoFocus(false)
 	e:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
-	e:SetTextInsets(7, 7, 0, 0)
+	e:SetTextInsets(9, 9, 0, 0)
 	e:SetMaxLetters(200)
-	Style.Fill(e, C.panel)
-	local border = Style.Border(e, C.line)
-	e:SetScript("OnEditFocusGained", function() border:SetColor(C.gold) end)
+	local panel = Style.Panel(e, e, C.bg, C.edge, 6, "BACKGROUND", 0)
+	e:SetScript("OnEditFocusGained", function() panel:SetColors(C.bg, 1, C.gold, 1) end)
 	e:SetScript("OnEditFocusLost", function(self)
-		border:SetColor(C.line)
+		panel:SetColors(C.bg, 1, C.edge, 1)
 		commit(self:GetText())
 	end)
 	e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -244,38 +489,157 @@ function Style.Edit(parent, width, commit, reset)
 	return e
 end
 
--- Window makes frame a flat window: the ground, a border, a title bar with the guild's icon and title, a close
--- button, and dragging by the title bar. Escape closes it.
-function Style.Window(frame, title)
-	frame:SetFrameStrata("HIGH")
+-- Cards -------------------------------------------------------------------------------------------------------------
+
+-- Info is a small "i" at the right end of a header, or left of anchor, whose tooltip holds a hint.
+function Style.Info(header, text, anchor)
+	local b = Style.IconButton(header, "info", 18, nil, "gold", 13)
+	if anchor then b:SetPoint("RIGHT", anchor, "LEFT", -4, 0) else b:SetPoint("RIGHT", header, "RIGHT", 3, 0) end
+	b.text = text
+	tooltip(b, function(self, tt)
+		tt:AddLine(Style.Glyphs(self.text), C.text[1], C.text[2], C.text[3], true)
+	end)
+	return b
+end
+
+-- Section is a card's header row under anchor (y below it, the next card's place by default; dx when anchor stands
+-- that far right of the content's edge): an icon and a gold title; SetText changes the title, .right is a muted text
+-- at its right end. It is as wide as the content (Style.CW).
+function Style.Section(parent, icon, label, anchor, y, dx)
+	local h = CreateFrame("Frame", nil, parent)
+	h:SetSize(Style.CW, 18)
+	h:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -(dx or 0), y or Style.NEXT)
+	h.icon = Style.Icon(h, icon, 15, "gold")
+	h.icon:SetPoint("LEFT", 0, 0)
+	h.label = Style.Text(h, "GameFontNormal", nil, "gold")
+	h.label:SetPoint("LEFT", h.icon, "RIGHT", 7, 0)
+	h.label:SetWordWrap(false)
+	h.right = Style.Text(h, "GameFontHighlightSmall", nil, "muted")
+	h.right:SetPoint("RIGHT", 0, 0)
+	h.right:SetJustifyH("RIGHT")
+	function h:SetText(s) self.label:SetText(s) end
+	function h:GetText() return self.label:GetText() end
+	h:SetText(label)
+	return h
+end
+
+-- Card puts a rounded card behind the content from header down to last, whose left edge stands dx right of the
+-- header's. The card's textures belong to parent (under its texts; its buttons are frames above them), placed on a
+-- frame that follows header and last, so the card grows with what it holds.
+function Style.Card(parent, header, last, dx)
+	local box = CreateFrame("Frame", nil, parent)
+	local px, py = Style.PAD, Style.PADY
+	box:SetPoint("TOPLEFT", header, "TOPLEFT", -px, py)
+	box:SetPoint("TOPRIGHT", header, "TOPRIGHT", px, py)
+	box:SetPoint("BOTTOMLEFT", last, "BOTTOMLEFT", -(dx or 0) - px, -py)
+	box.panel = Style.Panel(parent, box, C.panel, C.line, 8, "BACKGROUND", 1)
+	return box
+end
+
+-- Badge is a soft pill with a dot and a word in a palette colour; Set(color, text) changes it, Set(nil) hides it.
+function Style.Badge(parent)
+	local b = CreateFrame("Frame", nil, parent)
+	b:SetSize(60, 18)
+	b.ground = Style.Round(b, b, C.good, 0.14, 9, "BACKGROUND", 3)
+	b.dot = Style.Icon(b, "dot", 6, "good", "ARTWORK")
+	b.dot:SetPoint("LEFT", 8, 0)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("LEFT", b.dot, "RIGHT", 5, 0)
+	b.text:SetWordWrap(false)
+	function b:Set(color, text)
+		if not color or not text or text == "" then
+			self:Hide()
+			return
+		end
+		local c = C[color] or C.muted
+		self.ground:SetColor(c, 0.14)
+		self.dot:SetVertexColor(rgb(c))
+		self.text:SetTextColor(rgb(c))
+		self.text:SetText(text)
+		self:SetWidth(math.floor(width(self.text) + 27))
+		self:Show()
+	end
+	b:Hide()
+	return b
+end
+
+-- Windows ----------------------------------------------------------------------------------------------------------
+
+-- Window makes frame a soft window: a shadow, the rounded ground and border, a title bar with a violet glow, the
+-- guild's icon, the title and a muted subtitle (frame.subtitle), a close button, and dragging by the title bar.
+-- Escape closes it unless opts.escape is false; opts.moved(frame) is told when the player has dragged it.
+function Style.Window(frame, title, opts)
+	opts = opts or {}
+	frame:SetFrameStrata(opts.strata or "HIGH")
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)
 	frame:EnableMouse(true)
-	Style.Fill(frame, C.bg, 0.97)
-	Style.Border(frame, C.line)
+	if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
+	Style.Shadow(frame)
+	frame.ground = Style.Panel(frame, frame, C.bg, C.line, 10, "BACKGROUND", -7)
+
 	local bar = CreateFrame("Frame", nil, frame)
 	bar:SetPoint("TOPLEFT", 1, -1)
 	bar:SetPoint("TOPRIGHT", -1, -1)
-	bar:SetHeight(34)
-	Style.Fill(bar, C.panel)
+	bar:SetHeight(42)
 	bar:EnableMouse(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function() frame:StartMoving() end)
-	bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+	bar:SetScript("OnDragStop", function()
+		frame:StopMovingOrSizing()
+		if opts.moved then opts.moved(frame) end
+	end)
+	glow(frame, bar, 9)
+
 	local icon = bar:CreateTexture(nil, "ARTWORK")
 	icon:SetTexture(Style.ICON)
 	icon:SetSize(24, 24)
-	icon:SetPoint("LEFT", 8, 0)
+	icon:SetPoint("LEFT", 11, 0)
 	frame.icon = icon
 	local t = Style.Text(bar, "GameFontNormalLarge", nil, "gold")
-	t:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+	t:SetPoint("LEFT", icon, "RIGHT", 9, 0)
+	t:SetWordWrap(false)
 	t:SetText(title or "")
 	frame.title = t
-	local close = Style.Button(bar, "×", 24, function() frame:Hide() end, nil, 22)
-	close:SetPoint("RIGHT", -6, 0)
+	local sep = Style.Icon(bar, "dot", 4, "dim")
+	sep:SetPoint("LEFT", t, "RIGHT", 8, 0)
+	local sub = Style.Text(bar, "GameFontHighlight", nil, "muted")
+	sub:SetPoint("LEFT", sep, "RIGHT", 8, 0)
+	sub:SetWordWrap(false)
+	frame.subtitle = sub
+	local setSub = sub.SetText
+	sub.SetText = function(self, s)
+		setSub(self, s)
+		sep:SetShown(s ~= nil and s ~= "")
+	end
+	sub:SetText("")
+
+	local close = Style.IconButton(bar, "close", 24, function() frame:Hide() end, "bad", 12)
+	close:SetPoint("RIGHT", -9, 0)
 	frame.close = close
 	frame.bar = bar
 	local name = frame:GetName()
-	if name and UISpecialFrames then table.insert(UISpecialFrames, name) end
+	if opts.escape ~= false and name and UISpecialFrames then table.insert(UISpecialFrames, name) end
 	return frame
+end
+
+-- Position is where frame stands, to save: { point, relative, x, y } against UIParent, or nil.
+function Style.Position(frame)
+	local point, _, relative, x, y = frame:GetPoint(1)
+	if type(point) ~= "string" or type(x) ~= "number" or type(y) ~= "number" then return nil end
+	return { point = point, relative = type(relative) == "string" and relative or point, x = math.floor(x + 0.5),
+		y = math.floor(y + 0.5) }
+end
+
+-- Place puts frame where saved (Position's table) says, or at default ({ point, x, y } against UIParent's same point)
+-- when nothing usable is saved.
+function Style.Place(frame, saved, default)
+	frame:ClearAllPoints()
+	if type(saved) == "table" and type(saved.point) == "string" and type(saved.x) == "number"
+		and type(saved.y) == "number" then
+		frame:SetPoint(saved.point, UIParent, type(saved.relative) == "string" and saved.relative or saved.point,
+			saved.x, saved.y)
+	else
+		frame:SetPoint(default[1], UIParent, default[1], default[2], default[3])
+	end
 end

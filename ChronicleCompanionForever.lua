@@ -12,6 +12,7 @@ local LIGHT_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_REGEN_DIS
 
 local frame = CreateFrame("Frame")
 local transitionToken = 0
+local stopping -- the transition that switches the addon's logging off, for its retries
 local selfCall = false -- true around the addon's own LoggingCombat calls, so the hook tells them from the player's
 local visit -- the instance the player is in (currentVisit)
 local watcher -- the ticker that keeps trying while logging belongs on and is off
@@ -45,15 +46,42 @@ local function enableAdvancedCombatLogging()
 	end
 end
 
+-- known is whether logging runs as far as the switches tell: WoW Forever (1.60.1, checked 2026-12-06) answers
+-- LoggingCombat() with nothing at all, logging or not, so the game's own /combatlog always switches it on and an
+-- answer of nothing says nothing. Every switch with an argument sets known: the addon's own, and through the hook
+-- anyone's (/combatlog, a macro, another addon). It is saved (LoggingOn) for a /reload, which keeps logging running;
+-- a new login starts with logging off. Where the game does answer, the answer wins.
+local known
+
+local function remember(on)
+	known = on and true or false
+	if type(ChronicleCompanionForeverDB) == "table" then ChronicleCompanionForeverDB.LoggingOn = known or nil end
+end
+
+-- answer is what the game says about logging: true, false, or nil when it says nothing (or nothing the addon may
+-- read, such as a secret value).
+local function answer()
+	local ok, on = pcall(LoggingCombat)
+	if not ok or (issecretvalue and issecretvalue(on)) then return nil end
+	if on == true or on == 1 then return true end
+	if on == false then return false end
+	return nil
+end
+
 local function setCombatLogging(enabled)
 	selfCall = true
 	pcall(LoggingCombat, enabled)
 	selfCall = false
+	remember(enabled)
 end
 
 local function isLogging()
-	local ok, on = pcall(LoggingCombat)
-	return ok and on == true
+	local on = answer()
+	if on ~= nil then
+		if on ~= known then remember(on) end
+		return on
+	end
+	return known == true
 end
 
 -- The addon switches logging off only where it switched it on itself (the saved flag LoggingByAddon), so logging
@@ -164,10 +192,12 @@ function apply(again)
 			end
 			if again or not on then setCombatLogging(true) end
 		end
-	elseif byAddon() then
-		if again or isLogging() then setCombatLogging(false) end
-		-- WoW Forever can ignore the change after a loading screen: the flag stays until logging is off, so the
-		-- retries switch it off again.
+	elseif again and (byAddon() or stopping == transitionToken) then
+		-- Only a transition and its retries switch the addon's logging off, each of them again: WoW Forever can ignore
+		-- the change after a loading screen and does not tell whether it took, so the retries send it even after the
+		-- flag went. The lighter events never switch logging off.
+		stopping = transitionToken
+		setCombatLogging(false)
 		if not isLogging() then byAddon(false) end
 	end
 	settle(v)
@@ -202,6 +232,7 @@ end
 -- leaving does not stop it.
 local function onLoggingCombat(enabled)
 	if selfCall or enabled == nil then return end
+	remember(enabled)
 	local v = currentVisit()
 	byAddon(false)
 	if v then
@@ -298,7 +329,15 @@ for _, event in ipairs(LIGHT_EVENTS) do
 end
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:SetScript("OnEvent", function(_, event)
+frame:SetScript("OnEvent", function(_, event, isInitialLogin, isReloadingUi)
+	-- The first PLAYER_ENTERING_WORLD of a login starts with logging off; one after a /reload with what was saved.
+	if event == "PLAYER_ENTERING_WORLD" and type(ChronicleCompanionForeverDB) == "table" then
+		if isInitialLogin then
+			remember(false)
+		elseif isReloadingUi then
+			remember(ChronicleCompanionForeverDB.LoggingOn == true)
+		end
+	end
 	if light[event] then apply(false) else reconcileCombatLogging() end
 end)
 

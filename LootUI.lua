@@ -1,28 +1,26 @@
--- The Chain Reaction window (/crl): a flat window (Style.lua) with four tabs. Loot, here: the site's raid, the loot
--- in the open loot window with its reserves, the rolls under way and the loot given out in the raid. Raid (RaidUI.lua):
--- the raid's sign-ups and invites. Guild (GuildUI.lua): the sync with the site, its events for the calendar, the
--- roster. Settings (OptionsUI.lua). The title bar holds the button that starts and stops combat logging.
+-- The Chain Reaction window (/crl): a soft window (Style.lua) with four tabs on a segmented strip. Loot, here: the
+-- site's raid, the loot in the open loot window with its reserves, the rolls under way and the loot given out in the
+-- raid, each on a card. Raid (RaidUI.lua): the raid's sign-ups and invites. Guild (GuildUI.lua): the sync with the
+-- site, its events for the calendar, the roster. Settings (OptionsUI.lua). The title bar holds the button that starts
+-- and stops combat logging. The window stays where the player drags it (settings.windows.main).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local UI = {}
 addon.LootUI = UI
 
-local W, H, ITEM_ROWS, ROLL_ROWS, AWARD_ROWS = 470, 640, 6, 8, 6
+local W, H, CW = Style.W, Style.H, Style.CW
+local ITEM_ROWS, ROLL_ROWS, AWARD_ROWS = 6, 6, 5
 UI.W, UI.H = W, H
 local TABS = { "loot", "raid", "guild", "options" }
 local TAB_LABELS = { loot = L.TAB_LOOT, raid = L.TAB_RAID, guild = L.TAB_GUILD, options = L.TAB_OPTIONS }
-local TITLES = { loot = L.TITLE_LOOT, raid = L.TITLE_RAID, guild = L.TITLE_GUILD, options = L.TITLE_OPTIONS }
+local TAB_ICONS = { loot = "loot", raid = "raid", guild = "guild", options = "options" }
 local f -- the window, made when first shown
 
 local function text(parent, font, width, color)
 	return Style.Text(parent, font, width, color)
 end
 
-local function button(parent, label, width, onClick, kind)
-	return Style.Button(parent, label, width, onClick, kind)
-end
-
-local function linkTooltip(owner, link)
+local function linkTooltip(owner)
 	owner:SetScript("OnEnter", function(self)
 		if not self.link then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -33,10 +31,6 @@ local function linkTooltip(owner, link)
 	owner:SetScript("OnClick", function(self)
 		if self.link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
 	end)
-end
-
-local function header(parent, label, anchor, y)
-	return Style.Header(parent, label, anchor, y, W - 28)
 end
 
 -- NextRaid chooses the next of the site's raids: chosen by itself → each raid of the site → by itself.
@@ -57,127 +51,139 @@ local function views()
 	return { raid = addon.RaidUI, guild = addon.GuildUI, options = addon.OptionsUI }
 end
 
+local function windows()
+	return addon.Options.Get().windows
+end
+
 local function create()
 	f = CreateFrame("Frame", "ChronicleLootFrame", UIParent)
 	f:SetSize(W, H)
-	f:SetPoint("CENTER", UIParent, "CENTER", 260, 40)
-	Style.Window(f, L.TITLE_LOOT)
+	Style.Window(f, "Chain Reaction", { moved = function(frame) windows().main = Style.Position(frame) end })
+	Style.Place(f, windows().main, { "CENTER", 260, 40 })
 	f:Hide()
 	f:SetScript("OnShow", UI.Refresh)
 
 	-- Combat logging at hand in every tab, left of the close button: the click itself switches it (addon.Logging), so
-	-- it works where the game refused the addon's own call. A long title gives way to it.
-	f.logButton = Style.Button(f.bar, L.LOG_START, 150, function()
+	-- it works where the game refused the addon's own call.
+	f.logButton = Style.Button(f.bar, L.LOG_START, 160, function()
 		if addon.Logging then addon.Logging.Toggle() end
-	end, nil, 22)
-	f.logButton:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
-	f.title:SetPoint("RIGHT", f.logButton, "LEFT", -8, 0)
-	f.title:SetWordWrap(false)
+	end, nil, 26, "record")
+	f.logButton:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
 
-	-- The tabs, under the title bar.
+	-- The tabs: a segmented strip under the title bar.
+	local track = CreateFrame("Frame", nil, f)
+	track:SetPoint("TOPLEFT", Style.MARGIN, -44)
+	track:SetPoint("TOPRIGHT", -Style.MARGIN, -44)
+	track:SetHeight(32)
+	Style.Round(f, track, Style.C.panel, 1, 9, "BACKGROUND", -4)
 	f.tabs = {}
-	local x = 10
-	for _, name in ipairs(TABS) do
-		local tab = Style.Tab(f, TAB_LABELS[name], 100, function() UI.SetView(name) end)
-		tab:SetPoint("TOPLEFT", x, -38)
+	local tw = math.floor((W - 2 * Style.MARGIN - 6 - 3 * 3) / 4)
+	for i, name in ipairs(TABS) do
+		local tab = Style.Tab(track, TAB_LABELS[name], tw, function() UI.SetView(name) end, TAB_ICONS[name])
+		tab:SetPoint("LEFT", track, "LEFT", 3 + (i - 1) * (tw + 3), 0)
 		f.tabs[name] = tab
-		x = x + 104
 	end
-	local rule = f:CreateTexture(nil, "ARTWORK")
-	rule:SetTexture("Interface\\Buttons\\WHITE8X8")
-	rule:SetVertexColor(Style.C.line[1], Style.C.line[2], Style.C.line[3])
-	rule:SetHeight(1)
-	rule:SetPoint("TOPLEFT", 1, -62)
-	rule:SetPoint("TOPRIGHT", -1, -62)
-	-- Every view starts its content at f.top.
+	-- Every view starts its first card at f.top.
 	f.top = CreateFrame("Frame", nil, f)
-	f.top:SetSize(W - 28, 1)
-	f.top:SetPoint("TOPLEFT", 14, -72)
+	f.top:SetSize(CW, 1)
+	f.top:SetPoint("TOPLEFT", Style.MARGIN + Style.PAD, Style.TOP)
 
 	local v = CreateFrame("Frame", nil, f)
 	v:SetAllPoints(f)
 	f.lootView = v
 
-	f.raidButton = button(v, L.RAID_BUTTON, 74, UI.NextRaid)
-	f.raidButton:SetPoint("TOPRIGHT", -14, -70)
-	f.raid = text(v, "GameFontHighlightSmall", W - 28 - 82)
-	f.raid:SetPoint("TOPLEFT", f.top, "TOPLEFT")
+	-- The site's raid.
+	f.raidHeader = Style.Section(v, "raid", L.SITE_RAID, f.top, 1)
+	f.raidButton = Style.Button(f.raidHeader, L.RAID_BUTTON, 76, UI.NextRaid, nil, 20, "chevron", true)
+	f.raidButton:SetPoint("RIGHT", f.raidHeader, "RIGHT", 0, 0)
+	f.raid = text(v, "GameFontHighlightSmall", CW)
+	f.raid:SetPoint("TOPLEFT", f.raidHeader, "BOTTOMLEFT", 0, -6)
+	f.raid:SetSpacing(3)
+	Style.Card(v, f.raidHeader, f.raid)
 
 	-- The loot window's items.
-	f.itemsHeader = header(v, L.LOOT_HEADER, f.raid, -14)
-	f.itemsEmpty = text(v, "GameFontHighlightSmall", W - 28, "dim")
+	f.itemsHeader = Style.Section(v, "loot", L.LOOT_HEADER, f.raid)
+	f.itemsEmpty = text(v, "GameFontHighlightSmall", CW, "dim")
 	f.itemsEmpty:SetPoint("TOPLEFT", f.itemsHeader, "BOTTOMLEFT", 0, -8)
 	f.items = {}
 	local prev = f.itemsHeader
 	for i = 1, ITEM_ROWS do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(W - 28, 24)
+		row:SetSize(CW, 22)
 		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
-		row.icon:SetSize(20, 20)
-		row.icon:SetPoint("LEFT")
+		row.icon:SetSize(18, 18)
+		row.icon:SetPoint("LEFT", 1, 0)
+		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		Style.Round(row, row.icon, Style.C.edge, 1, 3, "BORDER", 0, -1)
 		row.link = CreateFrame("Button", nil, row)
-		row.link:SetSize(190, 20)
-		row.link:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-		row.link.text = text(row.link, "GameFontHighlightSmall", 190)
+		row.link:SetSize(180, 20)
+		row.link:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+		row.link.text = text(row.link, "GameFontHighlightSmall", 180)
 		row.link.text:SetPoint("LEFT")
 		row.link.text:SetWordWrap(false)
 		linkTooltip(row.link)
-		row.info = text(row, "GameFontHighlightSmall", 150)
-		row.info:SetPoint("LEFT", row.link, "RIGHT", 4, 0)
+		row.info = text(row, "GameFontHighlightSmall", 136)
+		row.info:SetPoint("LEFT", row.link, "RIGHT", 6, 0)
 		row.info:SetWordWrap(false)
-		row.roll = button(row, L.ROLL, 56, function(self) Loot.Start(self:GetParent().item) end, "primary")
+		row.roll = Style.Button(row, L.ROLL, 66, function(self) Loot.Start(self:GetParent().item) end, "primary", 20,
+			"roll")
 		row.roll:SetPoint("RIGHT")
 		f.items[i] = row
 		prev = row
 	end
+	Style.Card(v, f.itemsHeader, prev)
 
 	-- The rolls under way.
-	f.rollHeader = header(v, L.ROLL, prev, -12)
-	f.rollItem = CreateFrame("Button", nil, v)
-	f.rollItem:SetSize(W - 120, 16)
-	f.rollItem:SetPoint("LEFT", f.rollHeader, "RIGHT", 8, 0)
-	f.rollItem.text = text(f.rollItem, "GameFontHighlight", W - 120)
+	f.rollHeader = Style.Section(v, "roll", L.ROLL, prev)
+	f.rollItem = CreateFrame("Button", nil, f.rollHeader)
+	f.rollItem:SetHeight(16)
+	f.rollItem:SetPoint("LEFT", f.rollHeader.label, "RIGHT", 10, 0)
+	f.rollItem:SetPoint("RIGHT", f.rollHeader, "RIGHT", 0, 0)
+	f.rollItem.text = text(f.rollItem, "GameFontHighlight")
 	f.rollItem.text:SetPoint("LEFT")
+	f.rollItem.text:SetPoint("RIGHT")
 	f.rollItem.text:SetWordWrap(false)
 	linkTooltip(f.rollItem)
 	f.rolls = {}
 	prev = f.rollHeader
 	for i = 1, ROLL_ROWS do
-		local fs = text(v, "GameFontHighlightSmall", W - 28)
+		local fs = text(v, "GameFontHighlightSmall", CW)
 		fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -8 or -2)
 		f.rolls[i] = fs
 		prev = fs
 	end
-	f.result = text(v, "GameFontNormal", W - 28, "gold")
-	f.result:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
-	f.stop = button(v, L.STOP, 64, Loot.Stop)
-	f.stop:SetPoint("TOPLEFT", f.result, "BOTTOMLEFT", 0, -6)
-	f.reroll = button(v, L.REROLL, 100, Loot.Reroll)
+	f.result = text(v, "GameFontNormal", CW, "gold")
+	f.result:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -8)
+	f.stop = Style.Button(v, L.STOP, 66, Loot.Stop, nil, 24)
+	f.stop:SetPoint("TOPLEFT", f.result, "BOTTOMLEFT", 0, -8)
+	f.reroll = Style.Button(v, L.REROLL, 92, Loot.Reroll, nil, 24)
 	f.reroll:SetPoint("LEFT", f.stop, "RIGHT", 4, 0)
-	f.award = button(v, L.AWARD, 170, function()
+	f.award = Style.Button(v, L.AWARD, 178, function()
 		local r = Loot.result
 		if r and r.winners and #r.winners == 1 then Loot.Award(r.item, r.winners[1], r.kind, r.roll) end
-	end, "primary")
+	end, "primary", 24)
 	f.award:SetPoint("LEFT", f.reroll, "RIGHT", 4, 0)
-	f.cancel = button(v, L.CANCEL, 70, Loot.Cancel)
+	f.cancel = Style.Button(v, L.CANCEL, 74, Loot.Cancel, nil, 24)
 	f.cancel:SetPoint("LEFT", f.award, "RIGHT", 4, 0)
+	Style.Card(v, f.rollHeader, f.stop)
 
-	-- The loot given out.
-	f.awardsHeader = header(v, string.format(L.AWARDED, "", 0), f.stop, -14)
+	-- The loot given out, the latest at the bottom.
+	f.awardsHeader = Style.Section(v, "awards", string.format(L.AWARDED, "", 0), f.stop)
+	Style.Info(f.awardsHeader, L.LOOT_HINT)
 	f.awards = {}
 	prev = f.awardsHeader
 	for i = 1, AWARD_ROWS do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(W - 28, 18)
+		row:SetSize(CW, 18)
 		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
-		row.text = text(row, "GameFontHighlightSmall", W - 60)
+		row.text = text(row, "GameFontHighlightSmall", CW - 28)
 		row.text:SetPoint("LEFT")
 		row.text:SetWordWrap(false)
-		row.undo = Style.Button(row, "×", 22, function(self)
+		row.undo = Style.IconButton(row, "undo", 18, function(self)
 			if IsShiftKeyDown() and self.uid then Loot.Undo(self.uid) end
-		end, nil, 16)
-		row.undo:SetPoint("RIGHT")
+		end, "bad", 12)
+		row.undo:SetPoint("RIGHT", 2, 0)
 		Style.Tooltip(row.undo, function(_, tt)
 			tt:AddLine(L.UNDO_TT)
 			tt:AddLine(L.UNDO_TT_SITE, 0.7, 0.7, 0.7)
@@ -185,9 +191,7 @@ local function create()
 		f.awards[i] = row
 		prev = row
 	end
-	f.hint = text(v, "GameFontHighlightSmall", W - 28, "dim")
-	f.hint:SetPoint("BOTTOMLEFT", 14, 12)
-	f.hint:SetText(L.LOOT_HINT)
+	Style.Card(v, f.awardsHeader, prev)
 end
 
 local function itemLabel(raid, item, present)
@@ -199,7 +203,7 @@ local function itemLabel(raid, item, present)
 	elseif plan.eligible then
 		s = Style.Color("info", "SR") .. " " .. Core.List(plan.eligible, 3)
 	else
-		s = "MS / OS"
+		s = Style.Color("muted", "MS / OS")
 	end
 	if #plan.absent > 0 then s = s .. string.format(L.ABSENT, Core.List(plan.absent, 2)) end
 	return s
@@ -223,6 +227,7 @@ local function refreshLoot()
 
 	local items = Loot.items or {}
 	f.itemsEmpty:SetText(#items == 0 and L.ITEMS_EMPTY or "")
+	f.itemsHeader.right:SetText(#items > 0 and tostring(#items) or "")
 	local busy = Loot.session and not Loot.session.closed
 	for i, row in ipairs(f.items) do
 		local it = items[i]
@@ -296,8 +301,8 @@ local function refreshLoot()
 		if x then
 			local a = x.a
 			local name = (a.itemName and a.itemName ~= "" and a.itemName) or Core.ItemName(raid, a.item) or string.format(L.ITEM, a.item)
-			row.text:SetText(string.format("%s  %s → %s  %s%s%s", Loot.Date(a.at or 0):sub(-5), name, a.name, Core.KIND_NAMES[a.kind] or a.kind,
-				x.plus and (" +" .. x.plus) or "", a.site and L.SITE_TAG or ""))
+			row.text:SetText(string.format("%s  %s → %s  %s%s%s", Style.Color("dim", Loot.Date(a.at or 0):sub(-5)), name,
+				a.name, Core.KIND_NAMES[a.kind] or a.kind, x.plus and (" +" .. x.plus) or "", a.site and L.SITE_TAG or ""))
 			row.undo.uid = a.uid
 			row:Show()
 		else
@@ -306,11 +311,16 @@ local function refreshLoot()
 	end
 end
 
--- RefreshLog names the window's logging button after what a click on it does.
+-- RefreshLog names the window's logging button after what a click on it does; while the log is written the button
+-- turns red with a stop mark.
 function UI.RefreshLog()
 	if not f then return end
 	local on = addon.Logging and addon.Logging.IsLogging()
+	if f.logOn == on then return end
+	f.logOn = on
 	f.logButton:SetText(on and L.LOG_STOP or L.LOG_START)
+	f.logButton:SetLook(on and "recording" or nil)
+	f.logButton:SetIcon(on and "stop" or "record", "bad")
 end
 if addon.Logging then addon.Logging.OnChange(UI.RefreshLog) end
 
@@ -336,7 +346,7 @@ function UI.SetView(view)
 		tab:SetActive(name == view)
 		tab:SetShown(name == "loot" or views()[name] ~= nil)
 	end
-	f.title:SetText(TITLES[view])
+	f.subtitle:SetText(TAB_LABELS[view])
 	UI.Refresh()
 end
 

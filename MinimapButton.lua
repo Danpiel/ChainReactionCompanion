@@ -15,7 +15,9 @@ local function lib(name)
 end
 local LDB, DBIcon = lib("LibDataBroker-1.1"), lib("LibDBIcon-1.0")
 
+-- logging asks addon.Logging, which knows the state where the game does not say it (WoW Forever).
 local function logging()
+	if addon.Logging and addon.Logging.IsLogging then return addon.Logging.IsLogging() == true end
 	local ok, on = pcall(LoggingCombat)
 	return ok and on == true
 end

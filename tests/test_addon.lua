@@ -331,6 +331,59 @@ state.stuck = false
 enter(false, "none")
 assert(state.logging == false)
 
+-- WoW Forever answers LoggingCombat() with nothing, logging or not (1.60.1, 2026-12-06): the addon goes by the
+-- switches it saw. Its own switch-on counts as running, so no watcher, no prompt, no "refused"; leaving switches it
+-- off on the transition and on every retry (the client may ignore the first after a loading screen); entering combat
+-- in the open world switches nothing; /combatlog (which always switches on there) is seen through the hook.
+local answering = rawLoggingCombat
+rawLoggingCombat = function(...)
+	if select("#", ...) == 0 then return end
+	return answering(...)
+end
+addon, frame = load(true)
+Log = addon.Logging
+state.tickers, state.messages = {}, {}
+state.instanceName, state.instanceID = "Dire Maul", 429
+frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", true, false)
+assert(ChronicleCompanionForeverDB.LoggingOn == nil and not Log.IsLogging(), "a login starts with logging off")
+enter(true, "party")
+assert(state.logging == true and Log.IsLogging() and ChronicleCompanionForeverDB.LoggingOn == true)
+assert(ChronicleCompanionForeverDB.LoggingByAddon == true and watcher() == nil and Log.Stuck() == nil)
+for _, t in ipairs(state.timers) do t.callback() end
+state.clock = 5000
+Log.Refresh()
+assert(watcher() == nil and Log.Stuck() == nil, "a switch-on the game does not deny is taken as done")
+state.stuck = true
+enter(false, "none")
+assert(state.logging == true and #state.loggingCalls == 1 and state.loggingCalls[1] == false)
+assert(not Log.IsLogging() and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+state.stuck = false
+state.timers[1].callback()
+assert(state.logging == false and #state.loggingCalls == 2, "a retry sends the switch-off again")
+calls = #state.loggingCalls
+for _, event in ipairs(LIGHT) do fire(event) end
+assert(#state.loggingCalls == calls)
+-- /combatlog in the open world: the game sees nothing and switches on; the hook tells the addon.
+LoggingCombat(true)
+assert(state.logging == true and Log.IsLogging() and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+for _, event in ipairs(LIGHT) do fire(event) end
+frame.OnEvent(frame, "ZONE_CHANGED_NEW_AREA")
+for _, t in ipairs(state.timers) do t.callback() end
+assert(state.logging == true and #state.loggingCalls == calls + 1, "the player's logging is left alone")
+-- The window's button stops it and says so; a /reload remembers it is off, a /reload with it on that it is on.
+Log.Toggle()
+assert(state.logging == false and not Log.IsLogging() and state.messages[#state.messages] == L.LOG_STOPPED)
+Log.Set(true)
+assert(state.logging == true and state.messages[#state.messages] == L.LOG_STARTED)
+addon, frame = load(true)
+Log = addon.Logging
+assert(not Log.IsLogging(), "nothing known before the world is entered")
+frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", false, true)
+assert(Log.IsLogging(), "a /reload keeps logging running")
+frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", true, false)
+assert(not Log.IsLogging(), "a new login does not")
+rawLoggingCombat = answering
+
 -- Without Options.lua: upstream's rule, every instance but battlegrounds.
 ChronicleCompanionForeverDB = {}
 addon, frame = load(false)

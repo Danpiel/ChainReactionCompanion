@@ -2,33 +2,39 @@
 -- switch has not taken for ten seconds (addon.Logging.Stuck), a small window says so and offers the button: its click
 -- is the player's, inside a hardware event, which the game takes where it refused the addon. The prompt goes as soon
 -- as logging runs; its close button hides it for the rest of the instance visit. Escape leaves it alone, so clearing a
--- target does not lose it. It stands near the top of the screen and can be dragged by its title bar.
+-- target does not lose it. It stands near the top of the screen and stays where the player drags it by its title
+-- bar (settings.windows.prompt).
 local _, addon = ...
 local L, Style, Log = addon.L, addon.Style, addon.Logging
 local P = {}
 addon.LogPrompt = P
 
-local W = 340
+local W = 360
+local TOP = 56 -- where the text starts, under the title bar
 local f -- the prompt, made when first due
 
 local function create()
 	f = CreateFrame("Frame", nil, UIParent)
-	f:SetSize(W, 130)
-	f:SetPoint("TOP", UIParent, "TOP", 0, -140)
-	Style.Window(f, "Chain Reaction")
-	f:SetFrameStrata("DIALOG")
+	f:SetSize(W, 150)
+	local windows = addon.Options.Get().windows
+	Style.Window(f, "Chain Reaction", { strata = "DIALOG", escape = false,
+		moved = function(frame) addon.Options.Get().windows.prompt = Style.Position(frame) end })
+	Style.Place(f, windows.prompt, { "TOP", 0, -140 })
+	f.subtitle:SetText(L.OPT_LOG_HEADER)
 	f:Hide()
 	f.close:SetScript("OnClick", function()
 		Log.Dismiss()
 		f:Hide()
 	end)
-	f.text = Style.Text(f, "GameFontHighlight", W - 28)
-	f.text:SetPoint("TOPLEFT", 14, -48)
-	f.hint = Style.Text(f, "GameFontHighlightSmall", W - 28, "muted")
+	f.mark = Style.Icon(f, "record", 14, "bad")
+	f.mark:SetPoint("TOPLEFT", 16, -TOP - 1)
+	f.text = Style.Text(f, "GameFontHighlight", W - 32 - 22)
+	f.text:SetPoint("TOPLEFT", 38, -TOP)
+	f.hint = Style.Text(f, "GameFontHighlightSmall", W - 32 - 22, "muted")
 	f.hint:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", 0, -6)
 	f.hint:SetText(L.LOG_PROMPT_HINT)
-	f.start = Style.Button(f, L.LOG_START, 180, function() Log.Set(true) end, "primary", 24)
-	f.start:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -10)
+	f.start = Style.Button(f, L.LOG_START, 190, function() Log.Set(true) end, "primary", 26, "record")
+	f.start:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -12)
 end
 
 -- Refresh shows the prompt while Log.Stuck() names the instance, and hides it otherwise.
@@ -41,7 +47,7 @@ function P.Refresh()
 	if not f then create() end
 	f.text:SetText(string.format(L.LOG_PROMPT, name))
 	-- Long instance names wrap: the window grows to hold the text, the hint and the button.
-	f:SetHeight(48 + f.text:GetStringHeight() + 6 + f.hint:GetStringHeight() + 10 + 24 + 14)
+	f:SetHeight(TOP + f.text:GetStringHeight() + 6 + f.hint:GetStringHeight() + 12 + 26 + 16)
 	f:Show()
 end
 

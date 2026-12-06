@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Chronicle Companion Forever
 ## Notes: Chain Reaction's guild tool. Combat logging in raids and dungeons as set; loot by SR > MS+1 > OS with reserves from cr.danpiel.net (/crl); raid sign-ups and invites; the guild's roster, bank and calendar for the site; settings in /crl config.
-## Version: 1.4.0
+## Version: 1.5.0
 ## IconTexture: Interface\AddOns\ChronicleCompanionForever\Media\Guild
 ## SavedVariables: ChronicleCompanionForeverDB
 

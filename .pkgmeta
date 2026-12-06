@@ -5,4 +5,5 @@ ignore:
   - assets
   - tests
   - docs
+  - tools
   - README.md
