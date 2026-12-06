@@ -10,7 +10,7 @@
 
 > **This is the Chain Reaction fork** of [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever).
 > It keeps the automatic combat logging and adds the guild's loot module `/crl` ([below](#chain-reaction-loot-crl)),
-> which works with the [Chain Reaction fork of Chronicle Sidekick](https://github.com/Danpiel/chronicle-sidekick).
+> which works with the guild's tray app [CR Sidekick](https://github.com/Danpiel/cr-sidekick) (Chronicle Sidekick before 0.25.0).
 > Download it from the [releases](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest); it is
 > not on CurseForge.
 
@@ -36,11 +36,11 @@ Chronicle Companion Forever starts and stops combat logging automatically so you
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
 
-## Recommended: Chronicle Sidekick
+## Recommended: CR Sidekick
 
-For the most convenient experience, use **[Chronicle Sidekick](https://github.com/Emyrk/chronicle-sidekick)** alongside this addon. The desktop app runs on Windows, macOS, and Linux and helps send your WoW combat logs to the correct Chronicle community.
+For the most convenient experience, use **[CR Sidekick](https://github.com/Danpiel/cr-sidekick)** alongside this addon. The guild's desktop app runs on Windows and Linux: it uploads your WoW combat logs to Forever Logs (or Chronicle) and carries the loot, roster, bank and calendar between the game and [cr.danpiel.net](https://cr.danpiel.net).
 
-Download it from the **[Chronicle Sidekick releases page](https://github.com/Emyrk/chronicle-sidekick/releases/latest)**.
+Download it from the **[CR Sidekick releases page](https://github.com/Danpiel/cr-sidekick/releases/latest)**.
 
 ## Installation
 
@@ -70,7 +70,7 @@ the addon never moves it back.
 
 This fork adds a RollFor-like loot module for the guild Chain Reaction: rolls by the guild's rule
 **SR > MS+1 > OS**, soft and hard reserves from [cr.danpiel.net](https://cr.danpiel.net), the raid's +1 counts, master
-loot, and an award log that Chronicle Sidekick ([its fork with loot sync](https://github.com/Danpiel/chronicle-sidekick)) uploads back to the raid's page. The reserves
+loot, and an award log that [CR Sidekick](https://github.com/Danpiel/cr-sidekick) uploads back to the raid's page. The reserves
 arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [docs/loot.md](docs/loot.md) (in Russian).
 
 Since 1.3.0 the module also records for the site what only the game shows: roster changes read from the system chat

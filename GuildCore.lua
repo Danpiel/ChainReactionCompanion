@@ -1,6 +1,6 @@
 -- Chain Reaction guild data, without the game: roster changes read from the system chat, the guild bank's last look
 -- and its transaction log, the guild calendar's last read, and the site's upcoming events. GuildGame.lua drives it
--- from the game's events and GuildUI.lua shows it in the /crl window. Chronicle Sidekick uploads
+-- from the game's events and GuildUI.lua shows it in the /crl window. CR Sidekick uploads
 -- ChronicleCompanionForeverDB.guild to cr.danpiel.net (docs/guild.md; the contract is Sidekick's
 -- docs/cr-guild-sync.md) and writes the site's events and feature switches into LootSync.lua.
 local _, addon = ...

@@ -1,4 +1,4 @@
--- How the addon's data stands with cr.danpiel.net: whether Chronicle Sidekick has written the site's data
+-- How the addon's data stands with cr.danpiel.net: whether CR Sidekick has written the site's data
 -- (LootSync.lua) and when, and of what the addon recorded for the site (loot awards, roster changes, the bank and
 -- calendar snapshots) how much is still waiting for an upload. Sidekick reports in LootSync.lua's `uploaded` when it
 -- last uploaded each part; whatever was recorded after that waits for a /reload (the game writes SavedVariables only

@@ -20,12 +20,12 @@ Reroll, Award, Cancel, «Raid ▸», вкладки — Loot, Raid, Guild, Setti
 ## Как данные ходят
 
 ```
-cr.danpiel.net ──▶ Chronicle Sidekick ──▶ LootSync.lua ──/reload──▶ /crl
-cr.danpiel.net ◀── Chronicle Sidekick ◀── SavedVariables ◀──/reload, выход── /crl
+cr.danpiel.net ──▶ CR Sidekick ──▶ LootSync.lua ──/reload──▶ /crl
+cr.danpiel.net ◀── CR Sidekick ◀── SavedVariables ◀──/reload, выход── /crl
 ```
 
-Аддон не умеет ходить в сеть. Это делает Chronicle Sidekick (форк с лутом, тот же трей, что загружает логи в
-Chronicle): раз в минуту забирает с сайта рейды и переписывает `LootSync.lua` в папке аддона, а после `/reload`,
+Аддон не умеет ходить в сеть. Это делает CR Sidekick (трей-программа гильдии, она же загружает логи в
+Forever Logs): раз в минуту забирает с сайта рейды и переписывает `LootSync.lua` в папке аддона, а после `/reload`,
 выхода из персонажа или из игры читает журнал выдачи из SavedVariables и загружает новое на сайт. Контракт —
 `docs/cr-loot-sync.md` в репозитории Sidekick.
 
@@ -33,7 +33,7 @@ Chronicle): раз в минуту забирает с сайта рейды и 
 
 ## В рейде
 
-1. Перед рейдом: Sidekick подключён к сайту (меню в трее «Лут Chain Reaction»), в игре `/reload` — в окне `/crl` видно
+1. Перед рейдом: CR Sidekick подключён к сайту (окно Sidekick, страница «Гильдия»), в игре `/reload` — в окне `/crl` видно
    рейд сайта и время данных. Рейд выбирается сам: по подземелью и времени (`/crl raid` — список, `/crl raid <номер>` —
    выбрать, кнопка «Рейд ▸» в окне перебирает).
 2. Босс убит, добыча открыта: окно открывается само у мастер-лутера и лидера (`/crl auto` или галочка во вкладке

@@ -2,7 +2,7 @@
 -- SR > MS+1 > OS: soft reserves first (several reservers roll among themselves), then main-spec rolls where every
 -- main-spec win of the raid adds +1 and the fewest +1 win (equal +1: the higher roll), then off-spec rolls.
 -- LootGame.lua drives it from the game's events and LootUI.lua shows it. The reserves come from cr.danpiel.net
--- through Chronicle Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md). Texts come from
+-- through CR Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md). Texts come from
 -- Locale.lua in the client's language.
 local _, addon = ...
 local Core = {}
