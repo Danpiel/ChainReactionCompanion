@@ -54,7 +54,7 @@ function S.Compute(data, saved, now)
 		out.parts[name] = p
 	end
 	part("awards", list(loot.Awards), function(a) return a.Changed or a.At end)
-	part("roster", list(guild.Roster), function(r) return r.At end)
+	part("roster", list(guild.Roster), function(r) return r.Seen or r.At end) -- the log's: when it was read
 	local bank, cal = list(guild.Bank), list(guild.Calendar)
 	part("bank", bank.At and { bank } or {}, function(b) return b.At end)
 	part("calendar", cal.At and { cal } or {}, function(c) return c.At end)

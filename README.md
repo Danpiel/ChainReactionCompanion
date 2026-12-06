@@ -99,6 +99,11 @@ hint in the tooltip of the small i in its header. The window and the combat log 
 WoW Forever's `LoggingCombat()` does not say whether logging runs, so the addon keeps that state from its own
 switches, `/combatlog` and `/clog`: the title bar's button no longer flips by itself or reports a refusal.
 
+1.6.0 reads the roster changes from the game's guild event log (the one the guild window shows) instead of the chat:
+ten seconds after login, every ten minutes and right after a roster message in the chat. Forever's names with
+surnames now come through whole, kicks and promotions included, and the first read brings the log's last hundred
+entries. A client without the log still reads the chat, surnames allowed.
+
 The loot and guild windows, tooltips, `/crl` output and the chat announcements follow the client's language: Russian
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
 Sidekick uploads are the same in any language.

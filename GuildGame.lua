@@ -1,5 +1,5 @@
--- Chain Reaction guild data in the game: roster changes from the system chat, the guild bank when the player opens
--- it, the guild calendar after login, and the site's events added to the in-game calendar on a click. Everything goes
+-- Chain Reaction guild data in the game: roster changes from the guild's event log (or the system chat), the guild
+-- bank when the player opens it, the guild calendar after login, and the site's events added to the in-game calendar on a click. Everything goes
 -- into ChronicleCompanionForeverDB.guild with the contract's field names (docs/guild.md); the rules are
 -- GuildCore.lua's and the view is GuildUI.lua's. None of the game calls below is verified on the WoW Forever client:
 -- each one is checked for existence and called under pcall.
@@ -9,6 +9,7 @@ local Guild = {}
 addon.Guild = Guild
 
 local OPEN_CALENDAR_AFTER = 5 -- seconds after login
+local LOG_AFTER, LOG_EVERY, LOG_AFTER_CHAT = 10, 600, 2 -- seconds: the guild's log after login, then, after a message
 local BANK_SETTLE, CALENDAR_SETTLE = 1.5, 2 -- seconds a burst of events is waited out before reading
 
 -- Game calls -------------------------------------------------------------------------------------------------------
@@ -82,14 +83,61 @@ local function dayOf(t)
 end
 
 -- Roster -------------------------------------------------------------------------------------------------------------
+--
+-- The guild's event log has the roster changes with whole names (surnames too, none declined). It is asked for
+-- (QueryGuildEventLog; GUILD_EVENT_LOG_UPDATE says it arrived) LOG_AFTER seconds after login, every LOG_EVERY seconds
+-- and LOG_AFTER_CHAT seconds after a roster message in the chat. A client without the log records the chat's
+-- messages instead.
 
--- OnSystem reads a system message: a roster change of the player's guild is logged once (GuildCore.RecordRoster).
+local function hasLog()
+	return type(QueryGuildEventLog) == "function" and type(GetNumGuildEvents) == "function" and
+		type(GetGuildEventInfo) == "function"
+end
+
+-- QueryLog asks the server for the guild's event log; false when the client has none or the roster is not captured.
+function Guild.QueryLog()
+	if not Guild.loaded or not hasLog() or not Guild.Allowed("roster") then return false end
+	safe(QueryGuildEventLog)
+	return true
+end
+
+-- ReadLog reads the guild's event log the server sent: the roster changes the log has not had yet are kept
+-- (GuildCore.MergeRosterLog).
+function Guild.ReadLog()
+	if not Guild.loaded or not hasLog() then return end
+	local guild = Guild.Name()
+	if not Core.Allowed(Guild.Data(), "roster", guild) then return end
+	local capture, entries = now(), {}
+	local n = safe(GetNumGuildEvents)
+	for i = 1, type(n) == "number" and math.min(n, 1000) or 0 do
+		local v = { safe(GetGuildEventInfo, i) }
+		local hidden = false
+		for k = 1, 8 do hidden = hidden or secret(v[k]) end
+		if not hidden then entries[#entries + 1] = Core.LogEntry(capture, unpack(v, 1, 8)) end
+	end
+	if #Core.MergeRosterLog(Guild.DB(), entries, capture, guild) > 0 then refresh() end
+end
+
+local logSoon = false -- a query after a roster message is waiting
+local function queryLogSoon()
+	if logSoon then return end
+	logSoon = true
+	local function ask()
+		logSoon = false
+		Guild.QueryLog()
+	end
+	if not after(LOG_AFTER_CHAT, ask) then ask() end
+end
+
+-- OnSystem reads a system message: a roster change of the player's guild asks for the guild's log, or without one is
+-- logged once (GuildCore.RecordRoster).
 function Guild.OnSystem(line)
 	if not Guild.loaded or not Guild.parsers or type(line) ~= "string" or secret(line) then return end
 	local ev = Core.ParseRoster(Guild.parsers, line)
 	if not ev then return end
 	local guild = Guild.Name()
 	if not Core.Allowed(Guild.Data(), "roster", guild) then return end
+	if hasLog() then return queryLogSoon() end
 	if ev.Kind == "invite" then ev.Actor = me() or "" end
 	ev.Guild = guild
 	local _, added = Core.RecordRoster(Guild.DB(), ev, str(safe(UnitGUID, "player")) or me() or "?", now())
@@ -501,8 +549,15 @@ local handlers = {
 		if Core.Feature(data, "calendar") or Core.Feature(data, "events") then
 			if not after(OPEN_CALENDAR_AFTER, Guild.OpenCalendar) then Guild.OpenCalendar() end
 		end
+		if hasLog() then
+			after(LOG_AFTER, Guild.QueryLog)
+			if type(C_Timer) == "table" and not Guild.logTicker then
+				Guild.logTicker = safe(C_Timer.NewTicker, LOG_EVERY, function() Guild.QueryLog() end)
+			end
+		end
 	end,
 	CHAT_MSG_SYSTEM = Guild.OnSystem,
+	GUILD_EVENT_LOG_UPDATE = Guild.ReadLog,
 	GUILDBANKFRAME_OPENED = bankOpened,
 	GUILDBANKFRAME_CLOSED = bankClosed,
 	PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kind)

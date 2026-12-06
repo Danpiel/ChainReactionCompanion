@@ -50,7 +50,11 @@ ev = Core.ParseRoster(en, '|Hplayer:Коля-Realm:12|h[Коля]|h has joined t
 assert(ev.Kind == 'join' and ev.Name == 'Коля' and ev.Actor == '')
 assert(Core.ParseRoster(en, 'Коля has left the guild.').Kind == 'leave')
 assert(Core.ParseRoster(en, 'Коля rolls 5 (1-100)') == nil)
-assert(Core.ParseRoster(en, 'The raid has left the guild.') == nil) -- not a character's name
+assert(Core.ParseRoster(en, 'The whole raid has left the guild.') == nil) -- not a character's name
+-- Forever's names have surnames.
+ev = Core.ParseRoster(en, 'Sarkicist Ion has promoted Ты Жив to Officer.')
+assert(ev.Kind == 'promote' and ev.Actor == 'Sarkicist Ion' and ev.Name == 'Ты Жив' and ev.Rank == 'Officer')
+assert(Core.ParseRoster(en, 'Ты Жив has joined the guild.').Name == 'Ты Жив')
 -- The client's strings take the place of the English ones, positional forms too.
 local ru = Core.RosterParsers({ ERR_GUILD_JOIN_S = '%s вступает в гильдию.', ERR_GUILD_REMOVE_SS = '%2$s исключает из гильдии |3-1(%1$s).' })
 ev = Core.ParseRoster(ru, 'Данпиэль исключает из гильдии Тошка.')
@@ -121,6 +125,58 @@ assert(#old == 1)
 assert(#Core.MergeBankLog(bdb, { Core.MoneyEntry(c3 + 86400 * 2, 'deposit', 'Давний', 7, 0, 1, 12, 5) }, c3 + 86400 * 2) == 0)
 assert(#Core.MergeBankLog(bdb, { Core.MoneyEntry(c3, 'deposit', 'Старый', 1, 0, 2, 2, 0) }, c3) == 0)
 assert(#bdb.BankLog == 6)
+
+-- The guild's event log (GetGuildEventInfo): each type as a roster change, whole names, a rank only for promotions
+-- and demotions, the time of the read kept apart.
+local lc = 3000000
+local le = Core.LogEntry(lc, 'invite', 'Sarkicist Ion', 'Ты Жив', 'Глава гильдии', 0, 0, 17, 0)
+assert(le.Kind == 'invite' and le.Actor == 'Sarkicist Ion' and le.Name == 'Ты Жив' and le.Rank == '' and
+	le.At == lc - 17 * 86400 and le.Seen == lc and le.Uid == nil and le.Guild == nil)
+le = Core.LogEntry(lc, 'join', 'Ты Жив', nil, 'Новичок', 0, 0, 0, 2)
+assert(le.Kind == 'join' and le.Name == 'Ты Жив' and le.Actor == '' and le.Rank == '' and le.At == lc - 7200)
+le = Core.LogEntry(lc, 'promote', 'Данпиэль', 'Тошка-Realm', '|cffffffffОфицер|r', 0, 0, 0, 0)
+assert(le.Kind == 'promote' and le.Actor == 'Данпиэль' and le.Name == 'Тошка' and le.Rank == 'Офицер' and le.At == lc)
+assert(Core.LogEntry(lc, 'demote', 'Данпиэль', 'Тошка', 'Рейдер').Rank == 'Рейдер')
+le = Core.LogEntry(lc, 'remove', 'Данпиэль', 'Тошка', 'Рейдер', 0, 0, 1, 0)
+assert(le.Kind == 'kick' and le.Actor == 'Данпиэль' and le.Name == 'Тошка' and le.Rank == '')
+le = Core.LogEntry(lc, 'quit', 'Петя', nil, 'Рейдер')
+assert(le.Kind == 'leave' and le.Name == 'Петя' and le.Actor == '' and le.At == lc)
+assert(Core.LogEntry(lc, 'invite', nil, 'Вася').Actor == '') -- an actor the log lost
+assert(Core.LogEntry(lc, 'motd', 'Петя') == nil and Core.LogEntry(lc, 'join', '') == nil and Core.LogEntry(lc, 'join', nil) == nil)
+assert(Core.LogEntry(lc, 'join', 'Весь рейд сразу') == nil)
+-- Uids: a hash of kind, name, actor, rank and the hour; letter case aside, surnames tell namesakes apart.
+local function removal(hours, actor, name) return Core.LogEntry(lc, 'remove', actor or 'Данпиэль', name or 'Ты Жив', '', 0, 0, 0, hours) end
+local ru = Core.RosterUid(removal(1))
+assert(ru:match('^r1%-' .. string.rep('%x', 16) .. '$') and Core.RosterUid(removal(1)) == ru)
+assert(Core.RosterUid(removal(1, 'данпиэль', 'ТЫ ЖИВ')) == ru)
+assert(Core.RosterUid(removal(1, nil, 'Ты Другой')) ~= ru and Core.RosterUid(removal(1, 'Вася')) ~= ru)
+assert(Core.RosterUid(removal(3)) ~= ru and Core.RosterUid(Core.LogEntry(lc, 'quit', 'Ты Жив', nil, '', 0, 0, 0, 1)) ~= ru)
+
+-- Merging reads of the log into Roster: an entry read again an hour later (an hour older to the game) is the one
+-- already there; the same change twice in one read is two; older than 60 days is not added.
+local rdb = Core.DB({})
+assert(select(2, Core.RecordRoster(rdb, { Kind = 'leave', Name = 'Петя', Guild = 'Chain Reaction' }, 'P', lc - 100)))
+local function guildLog(c, hours)
+	return {
+		Core.LogEntry(c, 'invite', 'Sarkicist Ion', 'Ты Жив', 'Глава гильдии', 0, 0, 0, hours + 5),
+		Core.LogEntry(c, 'join', 'Ты Жив', nil, '', 0, 0, 0, hours + 5),
+		Core.LogEntry(c, 'promote', 'Sarkicist Ion', 'Ты Жив', 'Рейдер', 0, 0, 0, hours),
+		Core.LogEntry(c, 'promote', 'Sarkicist Ion', 'Ты Жив', 'Рейдер', 0, 0, 0, hours),
+		Core.LogEntry(c, 'join', 'Ты Другой', nil, '', 0, 0, 0, hours + 5),
+		Core.LogEntry(c, 'quit', 'Давний', nil, '', 0, 2, 2, 0),
+	}
+end
+new = Core.MergeRosterLog(rdb, guildLog(lc, 1), lc, 'Chain Reaction')
+assert(#new == 5 and #rdb.Roster == 6 and new[1] == rdb.Roster[2] and rdb.Roster[2].Guild == 'Chain Reaction')
+assert(rdb.Roster[2].Uid:match('^r1%-') and rdb.Roster[5].Uid == rdb.Roster[4].Uid .. '-2' and rdb.Roster[6].Name == 'Ты Другой')
+assert(rdb.Roster[6].Uid ~= rdb.Roster[3].Uid and rdb.Counter == 1)
+local lc2 = lc + 3000
+assert(#Core.MergeRosterLog(rdb, guildLog(lc2, 2), lc2, 'Chain Reaction') == 0 and #rdb.Roster == 6)
+-- The same entries read later in days: still the ones there.
+local lc3 = lc + 30 * 3600
+new = Core.MergeRosterLog(rdb, { Core.LogEntry(lc3, 'join', 'Ты Жив', nil, '', 0, 0, 1, 12),
+	Core.LogEntry(lc3, 'quit', 'Петя', nil, '', 0, 0, 0, 0) }, lc3, 'Chain Reaction')
+assert(#new == 1 and new[1].Kind == 'leave' and new[1].At == lc3 and #rdb.Roster == 7)
 
 -- The bank's last look: the tabs read in order, items by slot, numbers for icons, money -1 when unknown.
 local snap = Core.BankSnapshot('Chain Reaction', 2000000, 12345678, {

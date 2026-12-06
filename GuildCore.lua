@@ -1,6 +1,6 @@
--- Chain Reaction guild data, without the game: roster changes read from the system chat, the guild bank's last look
--- and its transaction log, the guild calendar's last read, and the site's upcoming events. GuildGame.lua drives it
--- from the game's events and GuildUI.lua shows it in the /crl window. CR Sidekick uploads
+-- Chain Reaction guild data, without the game: roster changes from the guild's event log (or the system chat), the
+-- guild bank's last look and its transaction log, the guild calendar's last read, and the site's upcoming events.
+-- GuildGame.lua drives it from the game's events and GuildUI.lua shows it in the /crl window. CR Sidekick uploads
 -- ChronicleCompanionForeverDB.guild to cr.danpiel.net (docs/guild.md; the contract is Sidekick's
 -- docs/cr-guild-sync.md) and writes the site's events and feature switches into LootSync.lua.
 local _, addon = ...
@@ -77,14 +77,16 @@ function Core.Text(s)
 	return s:match("^%s*(.-)%s*$")
 end
 
--- Name is a character's name as the game prints it, first name only: no link, brackets or "-Realm".
+-- Name is a character's name as the game prints it (on Forever a first name and a surname): no link, brackets or
+-- "-Realm".
 function Core.Name(s)
 	s = Core.Text(s):gsub("^%[(.*)%]$", "%1")
 	return (s:gsub("%-.*$", ""))
 end
 
+-- isName says s can be a character's name: one word, or a first name and a surname.
 local function isName(s)
-	return s ~= "" and #s <= 48 and not s:find("%s")
+	return s ~= "" and #s <= 48 and not s:find("%c") and select(2, s:gsub(" ", "")) <= 1
 end
 
 -- Cut is a UTF-8 text cut to at most chars characters, never inside one.
@@ -280,16 +282,16 @@ local function fieldsKey(e)
 	return table.concat(parts, "\31")
 end
 
--- MergeBankLog adds a capture's log entries the log does not have yet, and returns them. Ages come in whole hours,
--- so an entry seen again has another approximate time: a captured entry is the log's entry with the same fields
--- nearest in time (within NEAR, more for old entries whose months and years are rougher), each log entry matched
--- once per capture. Two equal transactions in one capture stay two entries (the second uid gets "-2"). Entries
--- older than KEEP are not added: Prune would drop them again.
-function Core.MergeBankLog(db, entries, now)
+-- mergeLog adds to log a capture's entries it does not have yet, and returns them. Ages come in whole hours, so an
+-- entry seen again has another approximate time: a captured entry is the log's entry with the same key nearest in
+-- time (within NEAR, more for old entries whose months and years are rougher), each log entry matched once per
+-- capture. Two equal entries in one capture stay two (the second uid gets "-2"). Entries older than KEEP are not
+-- added: Prune would drop them again.
+local function mergeLog(log, entries, now, keyOf, uidOf)
 	local index, used, uids, added = {}, {}, {}, {}
-	for i, x in ipairs(db.BankLog) do
+	for i, x in ipairs(log) do
 		if type(x) == "table" then
-			local k = fieldsKey(x)
+			local k = keyOf(x)
 			index[k] = index[k] or {}
 			table.insert(index[k], i)
 			if x.Uid then uids[x.Uid] = true end
@@ -297,17 +299,17 @@ function Core.MergeBankLog(db, entries, now)
 	end
 	for _, e in ipairs(entries) do
 		if type(e) == "table" and (e.At or 0) >= now - Core.KEEP then
-			local k = fieldsKey(e)
+			local k = keyOf(e)
 			local slack = Core.NEAR + math.max(0, now - e.At) / 20
 			local best, bestD
 			for _, i in ipairs(index[k] or {}) do
-				local d = math.abs((db.BankLog[i].At or 0) - e.At)
+				local d = math.abs((log[i].At or 0) - e.At)
 				if not used[i] and d <= slack and (not bestD or d < bestD) then best, bestD = i, d end
 			end
 			if best then
 				used[best] = true
 			else
-				local base = Core.BankUid(e)
+				local base = uidOf(e)
 				local uid, n = base, 1
 				while uids[uid] do
 					n = n + 1
@@ -315,12 +317,67 @@ function Core.MergeBankLog(db, entries, now)
 				end
 				uids[uid] = true
 				e.Uid = uid
-				db.BankLog[#db.BankLog + 1] = e
-				used[#db.BankLog] = true
+				log[#log + 1] = e
+				used[#log] = true
 				added[#added + 1] = e
 			end
 		end
 	end
+	return added
+end
+
+-- MergeBankLog adds a capture of the bank's logs (ItemEntry, MoneyEntry) to BankLog: the entries it does not have
+-- yet, matched by all their fields (mergeLog); returns them.
+function Core.MergeBankLog(db, entries, now)
+	return mergeLog(db.BankLog, entries, now, fieldsKey, Core.BankUid)
+end
+
+-- The guild's event log ----------------------------------------------------------------------------------------------
+
+-- The guild log's types as roster changes: which of the entry's two players is the name and which the actor. Only a
+-- promotion's and a demotion's rank is the change's (the new rank); the log gives the others one too.
+local LOG_KINDS = {
+	invite = { kind = "invite", actor = 1, name = 2 },
+	join = { kind = "join", name = 1 },
+	promote = { kind = "promote", actor = 1, name = 2, rank = true },
+	demote = { kind = "demote", actor = 1, name = 2, rank = true },
+	remove = { kind = "kick", actor = 1, name = 2 },
+	quit = { kind = "leave", name = 1 },
+}
+
+-- LogEntry is an entry of the guild's event log read at capture (GetGuildEventInfo(i)'s results) as a roster change:
+-- {Kind, Name, Actor, Rank, At, Seen}, Seen the capture's time; nil for a type the site does not take or a name that
+-- is not one. Names come whole, surnames too; the game does not decline them here.
+function Core.LogEntry(capture, kind, player1, player2, rank, years, months, days, hours)
+	local rule = LOG_KINDS[kind]
+	if not rule then return nil end
+	local players = { player1, player2 }
+	local name = Core.Name(players[rule.name])
+	if not isName(name) then return nil end
+	local actor = rule.actor and Core.Name(players[rule.actor]) or ""
+	return { Kind = rule.kind, Name = name, Actor = isName(actor) and actor or "", Rank = rule.rank and Core.Text(rank) or "",
+		At = capture - Core.Age(years, months, days, hours), Seen = capture }
+end
+
+local function lower(s)
+	return type(s) == "string" and addon.LootCore.Lower(s) or ""
+end
+local function rosterKey(e)
+	return table.concat({ tostring(e.Kind), lower(e.Name), lower(e.Actor), tostring(e.Rank or "") }, "\31")
+end
+
+-- RosterUid is a guild log entry's uid: "r1-" and a hash of its kind, name, actor, rank and the hour of its
+-- approximate time. Another player's addon reading the same entry in the same hour makes the same one.
+function Core.RosterUid(e)
+	local key = rosterKey(e) .. "\31" .. math.floor((e.At or 0) / 3600)
+	return string.format("r1-%08x%08x", hash(key, 257, 2147483647, 5381), hash(key, 263, 2147483629, 7919))
+end
+
+-- MergeRosterLog adds a capture of the guild's event log (LogEntry) to Roster: the changes it does not have yet,
+-- matched by kind, name, actor and rank (mergeLog), as the player's guild's; returns them.
+function Core.MergeRosterLog(db, entries, now, guild)
+	local added = mergeLog(db.Roster, entries, now, rosterKey, Core.RosterUid)
+	for _, e in ipairs(added) do e.Guild = guild or "" end
 	return added
 end
 

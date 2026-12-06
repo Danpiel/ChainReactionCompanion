@@ -4,7 +4,7 @@ local LOCALE = ... or 'enUS'
 function GetLocale() return LOCALE end
 local function tr(en, ru) return LOCALE == 'ruRU' and ru or en end
 local clock = os.time({ year = 2026, month = 12, day = 5, hour = 18, min = 0, sec = 0 })
-local printed, frames, timers, calls = {}, {}, {}, {}
+local printed, frames, timers, calls, tickers = {}, {}, {}, {}, {}
 
 function time(t)
 	if t then return os.time(t) end
@@ -20,7 +20,10 @@ function CreateFrame()
 end
 C_Timer = {
 	After = function(sec, fn) timers[#timers + 1] = { at = clock + sec, fn = fn } end,
-	NewTicker = function() return { Cancel = function() end } end,
+	NewTicker = function(sec, fn)
+		tickers[#tickers + 1] = { every = sec, fn = fn }
+		return { Cancel = function() end }
+	end,
 }
 -- run lets seconds pass, running the timers due in order (those they start too).
 local function run(seconds)
@@ -177,7 +180,7 @@ local events = frames[#frames]
 local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
 for _, e in ipairs({ 'ADDON_LOADED', 'PLAYER_LOGIN', 'CHAT_MSG_SYSTEM', 'GUILDBANKFRAME_OPENED', 'GUILDBANKFRAME_CLOSED',
 	'PLAYER_INTERACTION_MANAGER_FRAME_SHOW', 'GUILDBANKBAGSLOTS_CHANGED', 'GUILDBANK_UPDATE_MONEY', 'GUILDBANKLOG_UPDATE',
-	'CALENDAR_UPDATE_EVENT_LIST', 'CALENDAR_OPEN_EVENT' }) do
+	'CALENDAR_UPDATE_EVENT_LIST', 'CALENDAR_OPEN_EVENT', 'GUILD_EVENT_LOG_UPDATE' }) do
 	assert(events.events[e], e)
 end
 
@@ -409,6 +412,81 @@ fire('PLAYER_LOGIN')
 run(10)
 assert(count('OpenCalendar') == n)
 ChronicleLootSync.features.calendar, ChronicleLootSync.features.events = true, true
+
+-- A client with the guild's event log: asked for 10 s after login and every 10 minutes, its roster changes kept once
+-- (read again an hour later, an hour older to the game), with whole names.
+local logAsked, guildLog = 0, {}
+function QueryGuildEventLog() logAsked = logAsked + 1 end
+function GetNumGuildEvents() return #guildLog end
+function GetGuildEventInfo(i) return unpack(guildLog[i], 1, 8) end
+local function aged(hours)
+	guildLog = {
+		{ 'invite', 'Sarkicist Ion', 'Ты Жив', 'Глава гильдии', 0, 0, 0, hours + 3 },
+		{ 'join', 'Ты Жив', nil, 'Новичок', 0, 0, 0, hours + 3 },
+		{ 'promote', 'Sarkicist Ion', 'Ты Жив', 'Рейдер', 0, 0, 0, hours },
+		{ 'motd', 'Sarkicist Ion', nil, nil, 0, 0, 0, hours },
+		{ 'quit', 'Петя Старый', nil, 'Рейдер', 0, 3, 0, 0 },
+	}
+end
+local function logTicker()
+	for _, t in ipairs(tickers) do
+		if t.every == 600 then return t end
+	end
+end
+aged(1)
+local nr = #db.Roster
+fire('PLAYER_LOGIN')
+assert(logAsked == 0 and logTicker())
+run(10)
+assert(logAsked == 1)
+logTicker().fn()
+assert(logAsked == 2)
+local read0 = math.floor(clock)
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(#db.Roster == nr + 3)
+local inv = db.Roster[nr + 1]
+assert(keys(inv) == 'Actor,At,Guild,Kind,Name,Rank,Seen,Uid')
+assert(inv.Kind == 'invite' and inv.Actor == 'Sarkicist Ion' and inv.Name == 'Ты Жив' and inv.Rank == '' and
+	inv.Guild == 'Chain Reaction' and inv.At == read0 - 4 * 3600 and inv.Seen == read0 and inv.Uid:match('^r1%-'))
+assert(db.Roster[nr + 2].Kind == 'join' and db.Roster[nr + 2].Actor == '' and db.Roster[nr + 3].Kind == 'promote' and
+	db.Roster[nr + 3].Rank == 'Рейдер' and db.Roster[nr + 3].Name == 'Ты Жив')
+run(3600)
+aged(2)
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(#db.Roster == nr + 3)
+-- A second login starts no second ticker.
+local nt = #tickers
+fire('PLAYER_LOGIN')
+run(10)
+assert(#tickers == nt and logAsked == 3)
+-- A roster message in the chat asks for the log 2 s later, once for a burst, and is not recorded itself.
+logAsked = 0
+fire('CHAT_MSG_SYSTEM', 'Ваня Новый has joined the guild.')
+fire('CHAT_MSG_SYSTEM', 'Sarkicist Ion has promoted Ваня Новый to Raider.')
+fire('CHAT_MSG_SYSTEM', 'Коля rolls 50 (1-100)')
+assert(logAsked == 0 and #db.Roster == nr + 3)
+run(2)
+assert(logAsked == 1)
+table.insert(guildLog, { 'join', 'Ваня Новый', nil, 'Новичок', 0, 0, 0, 0 })
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(#db.Roster == nr + 4 and db.Roster[nr + 4].Name == 'Ваня Новый' and db.Roster[nr + 4].At == math.floor(clock))
+-- Roster switched off, or another guild: the log is neither asked for nor read.
+table.insert(guildLog, { 'quit', 'Ваня Новый', nil, 'Новичок', 0, 0, 0, 0 })
+ChronicleLootSync.features.roster = false
+logAsked = 0
+logTicker().fn()
+fire('CHAT_MSG_SYSTEM', 'Ваня Новый has left the guild.')
+run(2)
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(logAsked == 0 and #db.Roster == nr + 4)
+ChronicleLootSync.features.roster = true
+guildName = 'Other Guild'
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(Guild.QueryLog() == false and logAsked == 0 and #db.Roster == nr + 4)
+guildName = 'Chain Reaction'
+fire('GUILD_EVENT_LOG_UPDATE')
+assert(#db.Roster == nr + 5 and db.Roster[nr + 5].Kind == 'leave')
+QueryGuildEventLog, GetNumGuildEvents, GetGuildEventInfo = nil, nil, nil -- the Russian run starts without the log
 
 -- Pruning at load: 60 days on.
 clock = clock + 61 * 86400
