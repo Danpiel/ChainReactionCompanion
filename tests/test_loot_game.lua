@@ -69,9 +69,37 @@ fire('ADDON_LOADED', 'ChronicleCompanionForever')
 assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting)
 assert(Loot.Raid().id == 42)
 
--- The loot window: epics and reserved items, not the green.
+-- The loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
+-- the loot out, and the site's raid 42 is for this instance (Molten Core, 409), half an hour ago.
+local shown = 0
+addon.LootUI = { Show = function() shown = shown + 1 end, Refresh = function() end }
 fire('LOOT_OPENED')
 assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 'Arcanist Boots')
+assert(shown == 1)
+
+-- Not in another instance, nor without master loot, nor for another master looter; the leader alone opens it
+-- only with OnlyGuildRaid off; AutoOpen off keeps it shut.
+local instanceInfo, lootMethod = GetInstanceInfo, C_PartyInfo.GetLootMethod
+function GetInstanceInfo() return "Onyxia's Lair", 'raid', 9, '', 40, 0, false, 249 end
+fire('LOOT_OPENED')
+assert(shown == 1)
+GetInstanceInfo = instanceInfo
+C_PartyInfo.GetLootMethod = function() return 0 end -- free for all
+fire('LOOT_OPENED')
+assert(shown == 1)
+C_PartyInfo.GetLootMethod = function() return 2, nil, 2 end -- raid2 gives the loot out
+fire('LOOT_OPENED')
+assert(shown == 1)
+local st = ChronicleCompanionForeverDB.loot.Settings
+st.OnlyGuildRaid = false
+fire('LOOT_OPENED')
+assert(shown == 2) -- the leader
+st.AutoOpen = false
+fire('LOOT_OPENED')
+assert(shown == 2)
+st.AutoOpen, st.OnlyGuildRaid, C_PartyInfo.GetLootMethod = nil, nil, lootMethod
+fire('LOOT_OPENED')
+assert(shown == 3)
 
 -- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
 Loot.Start(Loot.items[1])

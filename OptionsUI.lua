@@ -90,12 +90,18 @@ local function build(f)
 	Style.Card(v, v.invHeader, v.guildOnly, SUB)
 
 	-- The loot window.
-	v.lootHeader = section("loot", L.OPT_LOOT_HEADER, nil, v.guildOnly, SUB)
-	v.autoOpen = own(L.OPT_AUTOOPEN, function() return addon.Loot.DB().Settings.AutoOpen ~= false end,
-		function(on) addon.Loot.DB().Settings.AutoOpen = on end, v.lootHeader)
+	v.lootHeader = section("loot", L.OPT_LOOT_HEADER, L.OPT_LOOT_HINT, v.guildOnly, SUB)
+	v.autoOpen = own(L.OPT_AUTOOPEN, function() return addon.Loot.DB().Settings.AutoOpen ~= false end, function(on)
+		addon.Loot.DB().Settings.AutoOpen = on
+		UI.Refresh()
+	end, v.lootHeader)
+	v.onlyGuild = Style.Check(v, L.OPT_ONLYGUILD, function() return addon.Loot.DB().Settings.OnlyGuildRaid ~= false end,
+		function(on) addon.Loot.DB().Settings.OnlyGuildRaid = on end, CW - SUB)
+	v.onlyGuild:SetPoint("TOPLEFT", v.autoOpen, "BOTTOMLEFT", SUB, -4)
+	checks[#checks + 1] = v.onlyGuild
 	v.secondsRow = CreateFrame("Frame", nil, v)
 	v.secondsRow:SetSize(CW, 24)
-	v.secondsRow:SetPoint("TOPLEFT", v.autoOpen, "BOTTOMLEFT", 0, -8)
+	v.secondsRow:SetPoint("TOPLEFT", v.onlyGuild, "BOTTOMLEFT", -SUB, -8)
 	v.secondsLabel = Style.Text(v.secondsRow, "GameFontHighlightSmall", nil, "text")
 	v.secondsLabel:SetPoint("LEFT", 0, 0)
 	v.secondsLabel:SetText(L.OPT_SECONDS)
@@ -121,6 +127,7 @@ function UI.Refresh()
 	local st = s()
 	for _, c in ipairs({ v.logRaid, v.logDungeon, v.logOther }) do c:SetEnabled(st.AutoLog) end
 	for _, c in ipairs({ v.whisper, v.guildChat, v.guildOnly }) do c:SetEnabled(st.AutoInvite) end
+	v.onlyGuild:SetEnabled(addon.Loot.DB().Settings.AutoOpen ~= false)
 	for _, c in ipairs(checks) do c:Refresh() end
 	local c = Style.C[st.AutoInvite and "muted" or "dim"]
 	v.keywordsLabel:SetTextColor(c[1], c[2], c[3])

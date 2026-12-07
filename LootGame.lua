@@ -316,10 +316,21 @@ function Loot.ScanLoot()
 	return out
 end
 
+-- AutoOpens says whether the loot window opens by itself with a boss's loot. By default only where it is needed: the
+-- loot method is master loot, the player gives the loot out, and the guild's site has a raid for this instance now
+-- (LootCore.GuildRaid). With OnlyGuildRaid off, for the master looter or the group's leader in any group.
+function Loot.AutoOpens()
+	local st = Loot.DB().Settings
+	if st.AutoOpen == false then return false end
+	if st.OnlyGuildRaid == false then
+		return Loot.IsMasterLooter() or safe(UnitIsGroupLeader, "player") == true
+	end
+	return Loot.IsMasterLooter() and Core.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, Loot.Instance(), now()) ~= nil
+end
+
 local function lootOpened()
 	local items = Loot.ScanLoot()
-	local leads = Loot.IsMasterLooter() or safe(UnitIsGroupLeader, "player")
-	if #items > 0 and leads and Loot.DB().Settings.AutoOpen ~= false and addon.LootUI then addon.LootUI.Show() end
+	if #items > 0 and addon.LootUI and Loot.AutoOpens() then addon.LootUI.Show() end
 	refresh()
 end
 

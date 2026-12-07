@@ -70,6 +70,30 @@ function Core.PickRaid(sync, chosen, instance, now)
 	end
 end
 
+-- GuildRaid is the site's raid the group is in now, for the loot window that opens by itself: in an instance (its
+-- map id), the raid chosen by hand or else the nearest in time whose instance is this one and that starts within a
+-- day of now; a raid whose instance the site does not know (0) counts if it starts within 12 hours. nil outside an
+-- instance, or when the site has no such raid.
+function Core.GuildRaid(sync, chosen, instance, now)
+	if not sync or type(instance) ~= "number" or instance == 0 then return nil end
+	local function distance(raid)
+		local d = math.abs((raid.starts or 0) - now)
+		if type(raid.instance) == "number" and raid.instance > 0 then
+			if raid.instance == instance and d <= 24 * 3600 then return d end
+		elseif d <= 12 * 3600 then
+			return d
+		end
+	end
+	local r = Core.RaidByID(sync, chosen)
+	if r and distance(r) then return r end
+	local best, bestD
+	for _, raid in ipairs(sync.raids) do
+		local d = distance(raid)
+		if d and (not best or d < bestD) then best, bestD = raid, d end
+	end
+	return best
+end
+
 -- Reserves are the characters that soft-reserved an item in a raid: { {name =, slug =}, ... }, one per name.
 function Core.Reserves(raid, item)
 	local out, seen = {}, {}

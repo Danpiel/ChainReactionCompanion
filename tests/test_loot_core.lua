@@ -45,6 +45,16 @@ assert(Core.PickRaid(sync, 8, 409, 1003600).id == 8) -- chosen by hand
 assert(Core.PickRaid(sync, nil, nil, 1003600).id == 7) -- the nearest in time
 assert(Core.PickRaid(sync, nil, 249, 1003600).id == 7) -- Onyxia's raid is a week away
 assert(Core.PickRaid(sync, nil, nil, 2000000) == nil)
+-- The raid the window opens by itself for: this instance's, within a day; never outside an instance.
+assert(Core.GuildRaid(sync, nil, 409, 1003600).id == 7)
+assert(Core.GuildRaid(sync, nil, nil, 1003600) == nil and Core.GuildRaid(sync, nil, 0, 1003600) == nil)
+assert(Core.GuildRaid(sync, nil, 249, 1003600) == nil) -- Onyxia's raid is a week away
+assert(Core.GuildRaid(sync, 8, 409, 1003600).id == 7) -- the raid chosen by hand is for another instance
+assert(Core.GuildRaid(sync, nil, 409, 1000000 + 2 * 86400) == nil) -- MC was two days ago
+assert(Core.GuildRaid(nil, nil, 409, 1003600) == nil)
+local unknown = Core.Sync({ version = 1, raids = { { id = 9, instance = 0, starts = 1000000 } } })
+assert(Core.GuildRaid(unknown, nil, 2000, 1003600).id == 9) -- the site does not know its instance: by time
+assert(Core.GuildRaid(unknown, nil, 2000, 1000000 + 13 * 3600) == nil)
 local raid = sync.raids[1]
 assert(#Core.Reserves(raid, 1) == 2 and Core.Hard(raid, 9) == 'банк гильдии' and Core.Hard(raid, 1) == nil)
 assert(Core.SlugOf(raid, 'тошка') == 'тошка-а' and Core.SlugOf(raid, 'Нет') == '')

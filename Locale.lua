@@ -260,6 +260,10 @@ local enUS = {
 		.. "assistant; a full party becomes a raid.",
 	OPT_LOOT_HEADER = "Loot",
 	OPT_AUTOOPEN = "Open the loot window with a boss's loot",
+	OPT_ONLYGUILD = "only for the master looter in a raid from the guild site",
+	OPT_LOOT_HINT = "With the second switch on, the window opens by itself only where it is needed: the loot method is "
+		.. "Master Looter, you give the loot out, and cr.danpiel.net has a raid for this instance within a day. Off: "
+		.. "for the master looter or the group leader in any group. /crl opens it any time.",
 	OPT_SECONDS = "A roll lasts, seconds (5–60):",
 	OPT_GAME = "The settings live in the addon's own window.",
 	OPT_OPEN = "Open the Chain Reaction settings",
@@ -511,6 +515,10 @@ local ruRU = {
 		.. "или помощник в рейде; полная группа становится рейдом.",
 	OPT_LOOT_HEADER = "Лут",
 	OPT_AUTOOPEN = "Открывать окно лута вместе с добычей босса",
+	OPT_ONLYGUILD = "только у мастер-лутера в рейде с сайта гильдии",
+	OPT_LOOT_HINT = "Со второй галочкой окно открывается само только там, где нужно: способ распределения — «Ответственный "
+		.. "за добычу» (Master Looter), раздаёте вы, и на cr.danpiel.net есть рейд в это подземелье в пределах суток. "
+		.. "Без неё — у мастер-лутера или лидера в любой группе. /crl открывает окно всегда.",
 	OPT_SECONDS = "Ролл длится, секунд (5–60):",
 	OPT_GAME = "Настройки — в окне самого аддона.",
 	OPT_OPEN = "Открыть настройки Chain Reaction",
