@@ -176,6 +176,72 @@ assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50
 assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] → Коля (MS, now +1).', '[X] → Коля (MS, теперь +1).'))
 assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] → Коля (SR).')
 
+-- Raid edits made in the game: one record per raid until Sidekick takes it (uploaded.raids), laid over the site's data
+-- meanwhile; a field set back to the site's value leaves the record, a record with nothing left goes.
+do
+	local db = Core.DB({})
+	local site = { version = 1, generated = 900, uploaded = { raids = 500 }, raids = {
+		{ id = 7, title = 'MC', starts = 2000, status = 'open', sr = 2 },
+		{ id = 8, title = 'BWL', starts = 1500, status = 'open', sr = 1 },
+	} }
+	site = Core.Sync(site)
+	assert(Core.WithEdits(site, db) == site, 'no edits: the data itself')
+	local rec = Core.EditRaid(db, site, site.raids[1], { Status = 'locked' }, 'P', 'Данпиэль', 1000)
+	assert(rec and rec.Uid == 'P-1000-1' and rec.Raid == 7 and rec.Status == 'locked' and rec.Changed == 1000
+		and rec.By == 'Данпиэль' and rec.Title == nil)
+	assert(Core.Pending(rec, site) and Core.PendingCount(db, site) == 1)
+	local view = Core.WithEdits(site, db)
+	assert(view ~= site and view.raids[1].status == 'locked' and view.raids[1].edit == rec and view.raids[1].title == 'MC')
+	assert(view.raids[2] == site.raids[2] and site.raids[1].status == 'open', 'the site data stays as it came')
+	-- More changes go into the same record; the SR back at the site's value leaves it.
+	assert(Core.EditRaid(db, site, site.raids[1], { SR = 3, Title = 'MC 2' }, 'P', 'Данпиэль', 1010) == rec)
+	assert(#db.RaidEdits == 1 and rec.SR == 3 and rec.Title == 'MC 2' and rec.Changed == 1010)
+	Core.EditRaid(db, site, site.raids[1], { SR = 2 }, 'P', 'Данпиэль', 1020)
+	assert(rec.SR == nil and rec.Status == 'locked')
+	-- Everything set back: no record.
+	assert(Core.EditRaid(db, site, site.raids[1], { Status = 'open', Title = 'MC' }, 'P', 'Данпиэль', 1030) == nil)
+	assert(#db.RaidEdits == 0)
+	-- Sidekick took it: not pending, not laid over, pruned; the next change makes a new record.
+	rec = Core.EditRaid(db, site, site.raids[2], { Status = 'done' }, 'P', 'Данпиэль', 1100)
+	local later = Core.Sync({ version = 1, generated = 1200, uploaded = { raids = 1150 }, raids = {
+		{ id = 8, title = 'BWL', starts = 1500, status = 'done', sr = 1 } } })
+	assert(not Core.Pending(rec, later) and Core.EditOf(db, later, 8) == nil)
+	assert(Core.WithEdits(later, db) == later)
+	local again = Core.EditRaid(db, later, later.raids[1], { Status = 'locked' }, 'P', 'Данпиэль', 1300)
+	assert(again ~= rec and #db.RaidEdits == 1 and db.RaidEdits[1] == again, 'the uploaded record is done with')
+	Core.PruneEdits(db, later, 1400)
+	assert(#db.RaidEdits == 1)
+	Core.PruneEdits(db, later, 1300 + Core.EDIT_KEEP + 1)
+	assert(#db.RaidEdits == 0, 'never taken: dropped after a week')
+	-- A Sidekick that does not say: pending.
+	assert(Core.Uploaded(Core.Sync({ version = 1, raids = {} })) == 0)
+	-- Sorted by start.
+	local sorted = Core.SortedRaids(site)
+	assert(sorted[1].id == 8 and sorted[2].id == 7)
+end
+
+-- Start times typed in the window: DD.MM HH:MM, with a year, or HH:MM on the day; nonsense is nil.
+do
+	local function d(fmt, t) return os.date('!' .. fmt, t) end
+	local function t(tab) -- os.time in UTC
+		local utc = os.time({ year = 2026, month = 1, day = 1, hour = 0 })
+		local loc = os.date('!*t', utc)
+		loc.isdst = false
+		local offset = utc - os.time(loc)
+		return os.time(tab) + offset
+	end
+	local base = t({ year = 2026, month = 12, day = 7, hour = 18, min = 30 })
+	assert(Core.ParseWhen('12.12 20:00', base, d, t) == t({ year = 2026, month = 12, day = 12, hour = 20, min = 0 }))
+	assert(Core.ParseWhen(' 9.1 7:05 ', base, d, t) == t({ year = 2027, month = 1, day = 9, hour = 7, min = 5 }),
+		'January is next year')
+	assert(Core.ParseWhen('01.12.2026 21:15', base, d, t) == t({ year = 2026, month = 12, day = 1, hour = 21, min = 15 }))
+	assert(Core.ParseWhen('21:30', base, d, t) == t({ year = 2026, month = 12, day = 7, hour = 21, min = 30 }))
+	assert(Core.ParseWhen('12.12. 20.00', base, d, t) == t({ year = 2026, month = 12, day = 12, hour = 20, min = 0 }))
+	for _, bad in ipairs({ '', 'завтра', '31.02 20:00', '12.13 20:00', '12.12 25:00', '12.12 20:60', '12.12' }) do
+		assert(Core.ParseWhen(bad, base, d, t) == nil, bad)
+	end
+end
+
 print('loot core tests passed (' .. LOCALE .. ')')
 -- The same tests on a Russian client.
 if LOCALE == 'enUS' then assert(loadfile(arg[0]))('ruRU') end

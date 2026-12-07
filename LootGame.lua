@@ -1,5 +1,6 @@
 -- Chain Reaction loot in the game: rolls announced in the raid chat and read from /roll lines, master loot,
--- the award log, item tooltips and /crl. The rules are LootCore.lua's; the window is LootUI.lua's; the texts are
+-- the award log, the raid edits, item tooltips and /cr. The rules are LootCore.lua's; the windows are LootUI.lua's and
+-- LootPopup.lua's; the texts are
 -- Locale.lua's.
 local ADDON_NAME, addon = ...
 local Core, L = addon.LootCore, addon.L
@@ -35,7 +36,9 @@ Loot.Print = say
 
 local function refresh()
 	if addon.LootUI then addon.LootUI.Refresh() end
+	if addon.LootPopup then addon.LootPopup.Refresh() end
 end
+Loot.Refresh = refresh
 
 function Loot.ItemOf(link)
 	if type(link) ~= "string" or secret(link) then return nil end
@@ -51,8 +54,37 @@ function Loot.DB()
 	return Core.DB(ChronicleCompanionForeverDB)
 end
 
-function Loot.Sync()
+-- SiteSync is the site's data as Sidekick wrote it (LootSync.lua, read at login or /reload); nil without it.
+function Loot.SiteSync()
 	return Core.Sync(_G.ChronicleLootSync)
+end
+
+-- Sync is the site's data with the raid edits made here that have not reached the site yet (LootCore.WithEdits).
+function Loot.Sync()
+	return Core.WithEdits(Loot.SiteSync(), Loot.DB())
+end
+
+-- EditRaid changes a site raid from the Raid tab (LootCore.EditRaid): fields Status, Title, Starts, SR. Sidekick
+-- takes the change to the site after the next /reload or logout.
+function Loot.EditRaid(id, fields)
+	local sync = Loot.SiteSync()
+	local raid = Core.RaidByID(sync, id)
+	if not raid then return end
+	local me = safe(UnitName, "player")
+	Core.EditRaid(Loot.DB(), sync, raid, fields, safe(UnitGUID, "player") or me or "?",
+		type(me) == "string" and not secret(me) and me or "", now())
+	refresh()
+end
+
+-- PendingEdits is how many raids have changes made here that have not reached the site yet.
+function Loot.PendingEdits()
+	return Core.PendingCount(Loot.DB(), Loot.SiteSync())
+end
+
+-- Reload reloads the interface: the game writes the SavedVariables (Sidekick then uploads the awards and raid edits)
+-- and reads the newest LootSync.lua. Only from a click.
+function Loot.Reload()
+	if type(ReloadUI) == "function" then ReloadUI() end
 end
 
 function Loot.Instance()
@@ -195,8 +227,8 @@ function Loot.Start(item)
 		Loot.result = { item = item, kind = "sr", winners = { plan.winner }, roll = 0 }
 	else
 		run(Core.NewSession({ item = item, mode = plan.mode, eligible = plan.eligible, plus = plus, ends = now() + seconds }))
-		return
 	end
+	if addon.LootPopup then addon.LootPopup.Show() end
 	refresh()
 end
 
@@ -330,7 +362,7 @@ end
 
 local function lootOpened()
 	local items = Loot.ScanLoot()
-	if #items > 0 and addon.LootUI and Loot.AutoOpens() then addon.LootUI.Show() end
+	if #items > 0 and addon.LootPopup and Loot.AutoOpens() then addon.LootPopup.Show() end
 	refresh()
 end
 
@@ -366,7 +398,7 @@ local function hookTooltips()
 	end
 end
 
--- /crl -----------------------------------------------------------------------------------------------------------------
+-- /cr ---------------------------------------------------------------------------------------------------------------------
 
 -- dateOf is a time as the window and the chat show it (the locale's format, which ends in "HH:MM").
 local function dateOf(t)
@@ -428,6 +460,10 @@ local function slash(msg)
 		local st = Loot.DB().Settings
 		st.AutoOpen = st.AutoOpen == false
 		say(st.AutoOpen and L.AUTO_ON or L.AUTO_OFF)
+	elseif cmd == "loot" then
+		if addon.LootPopup then addon.LootPopup.Toggle() end
+	elseif cmd == "raids" then
+		if addon.LootUI then addon.LootUI.Show("raid") end
 	elseif cmd == "guild" then
 		if addon.LootUI then addon.LootUI.Show("guild") end
 	elseif cmd == "invite" then
@@ -439,7 +475,7 @@ local function slash(msg)
 	end
 end
 
-SLASH_CRLOOT1, SLASH_CRLOOT2 = "/crl", "/crloot"
+SLASH_CRLOOT1, SLASH_CRLOOT2, SLASH_CRLOOT3 = "/cr", "/crl", "/crloot"
 SlashCmdList.CRLOOT = slash
 
 -- Events ---------------------------------------------------------------------------------------------------------------
@@ -450,6 +486,7 @@ local handlers = {
 		if name ~= ADDON_NAME then return end
 		local db = Loot.DB()
 		Core.Prune(db, now())
+		Core.PruneEdits(db, Loot.SiteSync(), now())
 		Loot.parse = Core.RollParser(type(RANDOM_ROLL_RESULT) == "string" and RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)")
 		hookTooltips()
 		refresh()
@@ -458,7 +495,11 @@ local handlers = {
 	LOOT_OPENED = lootOpened,
 	LOOT_READY = lootOpened,
 	LOOT_SLOT_CLEARED = function() Loot.ScanLoot() refresh() end,
-	LOOT_CLOSED = function() Loot.items = {} refresh() end,
+	LOOT_CLOSED = function()
+		Loot.items = {}
+		if addon.LootPopup then addon.LootPopup.LootClosed() end
+		refresh()
+	end,
 	GROUP_ROSTER_UPDATE = refresh,
 	PLAYER_ENTERING_WORLD = refresh,
 	ZONE_CHANGED_NEW_AREA = refresh,

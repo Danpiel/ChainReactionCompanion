@@ -4,17 +4,23 @@
   </a>
 </p>
 
-# Chronicle Companion Forever
+# Chain Reaction Companion
 
 > Automatic combat logging for World of Warcraft: Forever.
 
-> **This is the Chain Reaction fork** of [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever).
-> It keeps the automatic combat logging and adds the guild's loot module `/crl` ([below](#chain-reaction-loot-crl)),
+> **Chain Reaction Companion** began as the Chain Reaction fork of
+> [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever) (Chronicle Companion Forever).
+> It keeps the automatic combat logging and adds the guild's loot module `/cr` ([below](#chain-reaction-loot-cr)),
 > which works with the guild's tray app [CR Sidekick](https://github.com/Danpiel/cr-sidekick) (Chronicle Sidekick before 0.25.0).
 > Download it from the [releases](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest); it is
 > not on CurseForge.
 
-Chronicle Companion Forever starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. Out of the box there is nothing to set up; the fork's settings are in `/crl config`.
+> **Names kept on purpose:** the addon's folder `ChronicleCompanionForever`, its SavedVariables
+> `ChronicleCompanionForeverDB`, the GitHub repository Danpiel/ChronicleCompanionForever and the release zip names do
+> not change, so an update keeps your awards and settings, and CR Sidekick and Forever Addons keep finding the addon.
+> The slash command is `/cr`; `/crl` and `/crloot` still work as aliases.
+
+Chain Reaction Companion starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. Out of the box there is nothing to set up; the fork's settings are in `/cr config`.
 
 ## Features
 
@@ -22,7 +28,7 @@ Chronicle Companion Forever starts and stops combat logging automatically so you
 - Automatically stops combat logging when you leave the instance, if the addon switched it on: logging you started
   yourself (`/combatlog`) is left alone.
 - Logs dungeons, raids, arenas, scenarios, and other non-battleground instances; each of the three kinds, or
-  automatic logging as a whole, can be switched off in the Settings tab (`/crl config`).
+  automatic logging as a whole, can be switched off in the Settings tab (`/cr config`).
 - Does not record battlegrounds.
 - Retries after loading screens when WoW Forever temporarily ignores a logging request, and keeps trying (every few
   seconds, on entering combat and on a boss pull) for as long as logging is off where it belongs on. If it is still
@@ -30,7 +36,7 @@ Chronicle Companion Forever starts and stops combat logging automatically so you
   addon started logging in an instance.
 - Logging stopped by hand inside an instance (`/combatlog`, `/clog stop`, the window's button) stays off there until
   you leave the instance.
-- The Chain Reaction window (`/crl`) has a **Start/Stop combat log** button in its title bar; `/clog start`,
+- The Chain Reaction window (`/cr`) has a **Start/Stop combat log** button in its title bar; `/clog start`,
   `/clog stop` and shift-click on the minimap icon do the same, `/clog` alone tells whether logging runs.
 - Shows the guild's icon at the minimap, with a green dot while recording.
 
@@ -44,10 +50,10 @@ Download it from the **[CR Sidekick releases page](https://github.com/Danpiel/cr
 
 ## Installation
 
-1. Download the latest release of Chronicle Companion Forever.
+1. Download the latest release of Chain Reaction Companion.
 2. Extract the addon into your WoW Forever `Interface/AddOns` directory.
 3. Ensure the folder is named `ChronicleCompanionForever`.
-4. Enable **Chronicle Companion Forever** from the AddOns menu.
+4. Enable **Chain Reaction Companion** from the AddOns menu.
 
 No configuration is required.
 
@@ -59,14 +65,14 @@ launcher shown by LibDBIcon (both in `Libs/`), so it stays where you drag it on 
 collectors (EllesmereUI's minimap button box and the like) can take it into their box as `LibDBIcon10_Chain Reaction`:
 the addon never moves it back.
 
-- **Click**: the Chain Reaction window (`/crl`); **right-click**: its Settings tab; **shift-click**: start or stop
+- **Click**: the Chain Reaction window (`/cr`); **right-click**: its Settings tab; **shift-click**: start or stop
   combat logging.
 - The tooltip says whether logging runs, in which instances it switches on by itself, and how the data stands with
   the site.
 - Hide or show it in the Settings tab or with **`/clog minimap`** (`/chronicle minimap` also works). Its position and
   visibility are saved account-wide.
 
-## Chain Reaction loot (`/crl`)
+## Chain Reaction loot (`/cr`)
 
 This fork adds a RollFor-like loot module for the guild Chain Reaction: rolls by the guild's rule
 **SR > MS+1 > OS**, soft and hard reserves from [cr.danpiel.net](https://cr.danpiel.net), the raid's +1 counts, master
@@ -76,23 +82,57 @@ arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [do
 Since 1.3.0 the module also records for the site what only the game shows: roster changes read from the system chat
 (joins, leaves, kicks, invites, promotions and demotions), the guild bank's tabs, money and transaction log when you
 open the bank, and the guild calendar's events after login. They are kept in `ChronicleCompanionForeverDB.guild` and
-Sidekick uploads them. `/crl guild` shows the site's upcoming events and, for officers who may create guild events,
+Sidekick uploads them. `/cr guild` shows the site's upcoming events and, for officers who may create guild events,
 adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
 the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
 
 1.3.0 also makes the module the guild's tool in one window, flat and in the site's colours, with four tabs:
 
-- **Loot** — the rolls and awards as before.
-- **Raid** — the site raid's sign-ups and **Invite sign-ups** (`/crl invite`): who is online gets an invite, a
-  party that cannot take everyone becomes a raid first, "maybe" answers only when ticked. Needs the site and Sidekick
-  that pass the sign-ups on (the raid's `signups` in `LootSync.lua`).
+- **Loot** — the site raid card (**Raid ▸** cycles the raids, **Loot window** opens the roll window) and under it
+  everything the raid got and who it went to: icon, item (quality colour, tooltip), → recipient, SR / MS / OS with
+  the +N, time. The latest award is at the bottom, the mouse wheel scrolls, the header counts items and players.
+  Awards from the game's log and those officers entered on the site (marked "(site)") are listed; shift-click on the
+  mark undoes an award.
+- **Raid** — the site's raids as a list (as CR Sidekick wrote them: from 3 days back to 14 days ahead, soonest
+  first) with **Close SR** / **Open SR** on each row; a click on a raid opens its details (title, start, SR per
+  character, Open SR / Close SR / Finish the raid, "The loot is for this raid") and below them the sign-ups and
+  **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
+  first, "maybe" answers only when ticked. Needs the site and Sidekick that pass the sign-ups on (the raid's
+  `signups` in `LootSync.lua`).
 - **Guild** — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
   calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
-- **Settings** (`/crl config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
+- **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
   icon, invites (accept group invites from guild members; invite whoever whispers one of the keywords, `inv, инв, +` by
   default, or writes one in guild chat when that is on; guild members only if wanted), the loot window.
 
 See [docs/raid.md](docs/raid.md) (in Russian).
+
+### Loot window
+
+The master looter gets a small loot window, separate from the main window. It opens by itself when the master looter
+opens a boss's loot in a guild raid (loot method Master Looter, you hand out the loot, the site has a raid for this
+instance within a day; the switches in Settings work as before) and with every roll (`/cr roll`). Each item worth
+rolling (rare or better, or reserved) has a row: icon, link, under it the SR names, the HR note or "MS / OS", and
+reservers who are not in the raid, and a **Roll** button. Under the items, while a roll runs or its result waits: who
+rolled (best first), the result, and one button for what comes next (**Stop** while rolling, **Award** to the winner,
+**Reroll** on a tie) next to **Cancel**. The window closes with the game's loot window unless a roll or its result
+waits. `/cr loot` opens or closes it by hand, as does the **Loot window** button on the Loot tab. It remembers its
+position.
+
+### Site raids and how changes travel
+
+WoW reads addon files only at login and `/reload`. `LootSync.lua`, which CR Sidekick rewrites about once a minute,
+therefore reaches the game only with a reload: a raid created on the site while you play shows after `/reload`, and
+the **Reload** button on the Raid tab does it. The list's head says from when the site's data is and how many raids
+have changes waiting.
+
+Changes made in the Raid tab (SR open or closed, finished, title, start, SR per character) are stored in
+`ChronicleCompanionForeverDB.loot.RaidEdits`, one record per raid (`Uid`, `Raid`, `Changed`, `By` and the changed
+fields `Status`, `Title`, `Starts`, `SR`). The game writes them at `/reload` or logout; CR Sidekick sends them to the
+site (`POST /api/loot/raids`, officers only) and reports it in `LootSync.lua` as `uploaded.raids`. Until then the
+addon shows the raid with the changes laid over the site's data; it drops the record once Sidekick has taken it, or
+after 7 days if it never does. Reopening SR after the raid's automatic close time does not stick: the site closes it
+again, as on its own page. The upload needs CR Sidekick 0.26.0 or newer.
 
 1.5.0 redraws the window in soft rounded cards with line icons, the tab's name beside the title and each card's
 hint in the tooltip of the small i in its header. The window and the combat log prompt stay where you drag them.
@@ -104,7 +144,7 @@ ten seconds after login, every ten minutes and right after a roster message in t
 surnames now come through whole, kicks and promotions included, and the first read brings the log's last hundred
 entries. A client without the log still reads the chat, surnames allowed.
 
-The loot and guild windows, tooltips, `/crl` output and the chat announcements follow the client's language: Russian
+The loot and guild windows, tooltips, `/cr` output and the chat announcements follow the client's language: Russian
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
 Sidekick uploads are the same in any language.
 
@@ -121,4 +161,4 @@ addon manager then cannot mistake it for the upstream addon and replace it with 
 
 ## License
 
-Chronicle Companion Forever is available under the [MIT License](LICENSE).
+Chain Reaction Companion is available under the [MIT License](LICENSE).

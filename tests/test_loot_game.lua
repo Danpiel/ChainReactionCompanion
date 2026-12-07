@@ -69,10 +69,10 @@ fire('ADDON_LOADED', 'ChronicleCompanionForever')
 assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting)
 assert(Loot.Raid().id == 42)
 
--- The loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
+-- The master looter's loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
 -- the loot out, and the site's raid 42 is for this instance (Molten Core, 409), half an hour ago.
 local shown = 0
-addon.LootUI = { Show = function() shown = shown + 1 end, Refresh = function() end }
+addon.LootPopup = { Show = function() shown = shown + 1 end, Refresh = function() end, LootClosed = function() end }
 fire('LOOT_OPENED')
 assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 'Arcanist Boots')
 assert(shown == 1)
@@ -177,7 +177,7 @@ assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and
 local parts = Loot.Split(string.rep('слово ', 15) .. '. ' .. string.rep('ещё ', 60))
 assert(#parts == 3 and parts[1]:sub(-1) == '.' and #parts[2] <= 250 and #parts[3] <= 250 and not parts[2]:find('^ '))
 
--- /crl
+-- /cr
 SlashCmdList.CRLOOT('raid 42')
 assert(ChronicleCompanionForeverDB.loot.ActiveRaid == 42)
 SlashCmdList.CRLOOT('raid auto')
@@ -187,15 +187,30 @@ assert(Loot.Seconds() == 20 and
 	printed[#printed] == tr('|cfff2c351CR loot:|r a roll lasts 20 s.', '|cfff2c351CR лут:|r ролл длится 20 с.'))
 SlashCmdList.CRLOOT('help')
 local help = table.concat(printed, '\n', #printed - 7, #printed)
-assert(help:find(tr('/crl guild — guild:', '/crl guild — гильдия:'), 1, true))
-assert(help:find('/crl invite', 1, true))
-assert(printed[#printed]:find('/crl config', 1, true))
+assert(help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
+assert(help:find('/cr invite', 1, true))
+assert(printed[#printed]:find('/cr config', 1, true))
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
 assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)
 assert(Loot.session and Loot.session.ends == clock + 20)
 fire('LOOT_CLOSED')
 assert(#Loot.items == 0)
+
+-- A raid changed here: the record waits in the SavedVariables, the raid shows the change until Sidekick has taken it.
+Loot.EditRaid(42, { Status = 'open', SR = 2 })
+local edit = ChronicleCompanionForeverDB.loot.RaidEdits[1]
+assert(edit and edit.Raid == 42 and edit.Status == 'open' and edit.SR == 2 and edit.By == 'Данпиэль'
+	and edit.Uid:find('^Player%-1%-ABC%-'))
+assert(Loot.Raid().status == 'open' and Loot.Raid().sr == 2 and Loot.SiteSync().raids[1].status == 'locked')
+assert(Loot.PendingEdits() == 1)
+Loot.EditRaid(99, { Status = 'done' }) -- not in the site's data
+assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 1)
+ChronicleLootSync.uploaded = { raids = edit.Changed }
+assert(Loot.PendingEdits() == 0 and Loot.Raid().status == 'locked', 'taken by Sidekick: the site says')
+fire('ADDON_LOADED', 'ChronicleCompanionForever')
+assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 0, 'pruned at the next load')
+ChronicleLootSync.uploaded = nil
 
 -- No site data: the raid is unknown, awards are logged without one.
 ChronicleLootSync = nil

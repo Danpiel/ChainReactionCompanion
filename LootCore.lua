@@ -143,6 +143,7 @@ function Core.DB(saved)
 	if type(db.Awards) ~= "table" then db.Awards = {} end
 	if type(db.Settings) ~= "table" then db.Settings = {} end
 	if type(db.Counter) ~= "number" then db.Counter = 0 end
+	if type(db.RaidEdits) ~= "table" then db.RaidEdits = {} end
 	return db
 end
 
@@ -196,6 +197,149 @@ function Core.Prune(db, now)
 		if type(a) == "table" and (a.Changed or a.At or 0) >= now - Core.KEEP then kept[#kept + 1] = a end
 	end
 	db.Awards = kept
+end
+
+-- Raid edits made in the game (ChronicleCompanionForeverDB.loot.RaidEdits) ---------------------------------------
+-- An officer changes a site raid in the Raid tab: closes or opens its reserves, finishes it, renames it, moves its
+-- start, sets its SR count. The game cannot reach the site, so the change is a record in the SavedVariables, one per
+-- raid: { Uid, Raid, Changed, By, and the fields changed: Status, Title, Starts, SR }. CR Sidekick uploads it after
+-- the next /reload or logout and says so in LootSync.lua (uploaded.raids, the time of its last such upload). Until
+-- then the addon shows the raid with the record over the site's data, so the window shows what was asked.
+
+Core.EDIT_FIELDS = { "Status", "Title", "Starts", "SR" }
+local EDIT_KEYS = { Status = "status", Title = "title", Starts = "starts", SR = "sr" }
+Core.EDIT_KEEP = 7 * 86400 -- a record Sidekick never took is dropped after this long
+
+-- Uploaded is when Sidekick last uploaded the raid edits (0: never, or a Sidekick that does not).
+function Core.Uploaded(sync)
+	local up = sync and type(sync.uploaded) == "table" and sync.uploaded.raids
+	return type(up) == "number" and up or 0
+end
+
+-- Pending says the record has not reached the site yet.
+function Core.Pending(rec, sync)
+	return type(rec) == "table" and (rec.Changed or 0) > Core.Uploaded(sync)
+end
+
+-- EditOf is the raid's record that has not reached the site yet; nil without one.
+function Core.EditOf(db, sync, raidID)
+	for _, rec in ipairs(db.RaidEdits) do
+		if rec.Raid == raidID and Core.Pending(rec, sync) then return rec end
+	end
+end
+
+-- EditRaid records a change of a site raid: fields (Status, Title, Starts, SR) go into its record that has not
+-- reached the site yet, or into a new one (uid prefix: the player's GUID); a field set back to the site's value
+-- leaves the record. Returns the record, or nil when nothing is left to change.
+function Core.EditRaid(db, sync, raid, fields, prefix, by, now)
+	local rec = Core.EditOf(db, sync, raid.id)
+	for i = #db.RaidEdits, 1, -1 do -- the raid's records that have reached the site are done with
+		local r = db.RaidEdits[i]
+		if r.Raid == raid.id and r ~= rec then table.remove(db.RaidEdits, i) end
+	end
+	if not rec then
+		db.Counter = db.Counter + 1
+		rec = { Uid = string.format("%s-%d-%d", prefix or "?", now, db.Counter), Raid = raid.id }
+		db.RaidEdits[#db.RaidEdits + 1] = rec
+	end
+	for _, k in ipairs(Core.EDIT_FIELDS) do
+		local v = fields[k]
+		if v ~= nil then rec[k] = v ~= raid[EDIT_KEYS[k]] and v or nil end
+	end
+	rec.Changed, rec.By = now, by or ""
+	for _, k in ipairs(Core.EDIT_FIELDS) do
+		if rec[k] ~= nil then return rec end
+	end
+	for i, r in ipairs(db.RaidEdits) do
+		if r == rec then table.remove(db.RaidEdits, i) break end
+	end
+	return nil
+end
+
+-- PruneEdits drops the records that have reached the site and those Sidekick never took within EDIT_KEEP.
+function Core.PruneEdits(db, sync, now)
+	local kept = {}
+	for _, rec in ipairs(db.RaidEdits) do
+		if type(rec) == "table" and Core.Pending(rec, sync) and (rec.Changed or 0) >= now - Core.EDIT_KEEP then
+			kept[#kept + 1] = rec
+		end
+	end
+	db.RaidEdits = kept
+end
+
+-- WithEdits is the site's data with the records not yet on the site laid over their raids (each such raid a copy,
+-- with .edit set to its record); the data itself when there are none.
+function Core.WithEdits(sync, db)
+	if not sync or #db.RaidEdits == 0 then return sync end
+	local raids, changed = {}, false
+	for i, raid in ipairs(sync.raids) do
+		local rec = Core.EditOf(db, sync, raid.id)
+		if rec then
+			local copy = {}
+			for k, v in pairs(raid) do copy[k] = v end
+			for _, k in ipairs(Core.EDIT_FIELDS) do
+				if rec[k] ~= nil then copy[EDIT_KEYS[k]] = rec[k] end
+			end
+			copy.edit = rec
+			raids[i], changed = copy, true
+		else
+			raids[i] = raid
+		end
+	end
+	if not changed then return sync end
+	local out = {}
+	for k, v in pairs(sync) do out[k] = v end
+	out.raids = raids
+	return out
+end
+
+-- PendingCount is how many raids have changes that have not reached the site yet.
+function Core.PendingCount(db, sync)
+	local n = 0
+	for _, rec in ipairs(db.RaidEdits) do
+		if Core.Pending(rec, sync) then n = n + 1 end
+	end
+	return n
+end
+
+-- ParseWhen reads a start time typed in the window: "DD.MM HH:MM", "DD.MM.YYYY HH:MM" or "HH:MM" (the day of base),
+-- in this computer's time, as date and time read it (os.date and os.time, or the game's date and time). A date
+-- without a year that would be more than half a year past is next year's. nil when it makes no sense.
+function Core.ParseWhen(s, base, dateFn, timeFn)
+	if type(s) ~= "string" then return nil end
+	s = s:gsub("^%s+", ""):gsub("%s+$", "")
+	local d, m, y, hh, mm = s:match("^(%d%d?)%.(%d%d?)%.(%d%d%d%d)%s+(%d%d?)[:%.](%d%d)$")
+	if not d then
+		d, m, hh, mm = s:match("^(%d%d?)%.(%d%d?)%.?%s+(%d%d?)[:%.](%d%d)$")
+	end
+	local now = dateFn("*t", base)
+	if not d then
+		hh, mm = s:match("^(%d%d?):(%d%d)$") -- not "12.12": that is a day
+		if not hh then return nil end
+		d, m, y = now.day, now.month, now.year
+	end
+	d, m, hh, mm = tonumber(d), tonumber(m), tonumber(hh), tonumber(mm)
+	if d < 1 or d > 31 or m < 1 or m > 12 or hh > 23 or mm > 59 then return nil end
+	local t = timeFn({ year = tonumber(y) or now.year, month = m, day = d, hour = hh, min = mm, sec = 0 })
+	if not t then return nil end
+	local check = dateFn("*t", t)
+	if check.day ~= d or check.month ~= m then return nil end -- 31.02
+	if not y and t < base - 183 * 86400 then
+		t = timeFn({ year = now.year + 1, month = m, day = d, hour = hh, min = mm, sec = 0 })
+	end
+	return t
+end
+
+-- SortedRaids is the site's raids by start time, soonest first.
+function Core.SortedRaids(sync)
+	local out = {}
+	if not sync then return out end
+	for i, r in ipairs(sync.raids) do out[i] = r end
+	table.sort(out, function(a, b)
+		if (a.starts or 0) ~= (b.starts or 0) then return (a.starts or 0) < (b.starts or 0) end
+		return (a.id or 0) < (b.id or 0)
+	end)
+	return out
 end
 
 -- RaidAwards is the loot given out in a raid, oldest first: the log's (not undone) and the site's that the log

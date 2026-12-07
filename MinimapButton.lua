@@ -28,7 +28,7 @@ end
 
 function M.Tooltip(tt)
 	tt:AddLine(NAME, Style.C.gold[1], Style.C.gold[2], Style.C.gold[3])
-	tt:AddLine("Chronicle Companion Forever", Style.C.muted[1], Style.C.muted[2], Style.C.muted[3])
+	tt:AddLine("Chain Reaction Companion", Style.C.muted[1], Style.C.muted[2], Style.C.muted[3])
 	tt:AddLine(logging() and L.MM_RECORDING or L.MM_NOT_RECORDING)
 	local kinds = {}
 	for _, k in ipairs(addon.Options.LogKinds(settings())) do kinds[#kinds + 1] = L.LOG_KINDS[k] end

@@ -418,8 +418,9 @@ edits[2]:SetText("500")
 edits[2].scripts.OnEditFocusLost(edits[2])
 assert(addon.Loot.Seconds() == 25)
 
--- /crl and /clog.
-for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "log", "auto" }) do
+-- /cr and /clog.
+assert(SLASH_CRLOOT1 == "/cr" and SLASH_CRLOOT2 == "/crl")
+for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "log", "auto", "auto" }) do
 	SlashCmdList.CRLOOT(cmd)
 end
 SlashCmdList.CHRONICLEFOREVER("minimap")
@@ -464,6 +465,64 @@ assert(not prompt:IsShown() and not logging, "closed for the rest of the visit")
 refuse = false
 runTimers()
 assert(logging, "the tries go on behind a closed prompt")
+
+-- The Raid tab: the site's raids, closing a raid's reserves from the list, its details and the changes there. The
+-- changes wait in the SavedVariables for a reload and show meanwhile; Undo drops them.
+local function button(label)
+	for _, w in ipairs(visible("Button")) do
+		if w:GetText() == label then return w end
+	end
+end
+local function click(w, what)
+	assert(w, "no button: " .. tostring(what))
+	w.scripts.OnClick(w, "LeftButton")
+end
+local loot = ChronicleCompanionForeverDB.loot
+UI.Show("raid")
+addon.RaidUI.Open(nil)
+assert(#loot.RaidEdits == 0)
+click(button(L.SR_CLOSE), "close SR")
+assert(#loot.RaidEdits == 1 and loot.RaidEdits[1].Raid == 42 and loot.RaidEdits[1].Status == "locked")
+assert(button(L.SR_OPEN) and not button(L.SR_CLOSE), "the row offers to open them again")
+addon.RaidUI.Open(42)
+assert(button(L.RAIDS_BACK) and UI.Frame().subtitle:GetText():find("MC", 1, true))
+click(button("+"), "SR +")
+assert(loot.RaidEdits[1].SR == 2)
+local fields = visible("EditBox")
+assert(#fields == 2 and fields[1]:GetText() == "MC")
+fields[1]:SetText("MC: Ragnaros")
+fields[1].scripts.OnEditFocusLost(fields[1])
+assert(loot.RaidEdits[1].Title == "MC: Ragnaros" and #loot.RaidEdits == 1)
+assert(addon.Loot.Raid().title == "MC: Ragnaros" and ChronicleLootSync.raids[1].title == "MC")
+click(button(L.RAID_DISCARD), "undo")
+assert(#loot.RaidEdits == 0 and addon.Loot.Raid().title == "MC")
+click(button(L.RAIDS_BACK), "back")
+assert(button(L.SR_CLOSE), "back in the list")
+
+-- The master looter's loot window: it opens with a boss's loot in the guild's raid, runs the roll and goes when the
+-- loot is closed and nothing waits. /cr loot opens it by hand.
+local choker = "|cffa335ee|Hitem:18814::::::::60:::::|h[Choker of the Fire Lord]|h|r"
+function GetNumLootItems() return 1 end
+function GetLootSlotLink() return choker end
+function GetLootSlotInfo() return "icon", "Choker of the Fire Lord", 1, nil, 4 end
+fire("LOOT_OPENED")
+local popup = addon.LootPopup.Frame()
+assert(popup and popup:IsShown() and popup.rows[1]:IsShown() and not popup.rows[2]:IsShown())
+assert(popup.rows[1].link.text:GetText() == choker and popup.rows[1].info:GetText():find("Тошка", 1, true))
+assert(not popup.panel:IsShown())
+click(popup.rows[1].roll, "roll")
+assert(addon.Loot.session and popup.panel:IsShown() and popup.panel.next:GetText() == L.STOP)
+click(popup.panel.next, "stop")
+assert(addon.Loot.result and popup.panel.result:GetText() == L.NOBODY_ROLLED and not popup.panel.next:IsShown())
+fire("LOOT_CLOSED")
+assert(popup:IsShown(), "a result waits")
+click(popup.panel.cancel, "cancel")
+assert(not popup:IsShown(), "nothing left: the window goes")
+SlashCmdList.CRLOOT("loot")
+assert(popup:IsShown() and popup.empty:GetText() == L.POPUP_EMPTY)
+SlashCmdList.CRLOOT("loot")
+assert(not popup:IsShown())
+function GetNumLootItems() return 0 end
 
 print("smoke tests passed (" .. LOCALE .. ")")
 if LOCALE == "enUS" then

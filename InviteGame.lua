@@ -157,10 +157,10 @@ function Invite.Pump()
 	end
 end
 
--- InviteSignups invites the sign-ups of the site raid of the Loot tab (Loot.Raid), those online or not in the
--- roster; "maybe" too when the setting says so.
-function Invite.InviteSignups()
-	local raid = addon.Loot and addon.Loot.Raid()
+-- InviteSignups invites the sign-ups of a site raid (the one open in the Raid tab; by default the one the loot is
+-- for, Loot.Raid), those online or not in the roster; "maybe" too when the setting says so.
+function Invite.InviteSignups(raid)
+	raid = raid or (addon.Loot and addon.Loot.Raid())
 	if not raid then
 		say(L.INV_NO_RAID)
 		return

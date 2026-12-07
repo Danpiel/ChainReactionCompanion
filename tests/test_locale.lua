@@ -59,7 +59,7 @@ for _, locale in ipairs({ 'enUS', 'ruRU' }) do
 end
 -- Every key the addon's files use is in the table.
 local used = {}
-for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'LootUI.lua', 'GuildCore.lua', 'GuildGame.lua', 'GuildUI.lua',
+for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'LootUI.lua', 'LootPopup.lua', 'GuildCore.lua', 'GuildGame.lua', 'GuildUI.lua',
 	'MinimapButton.lua', 'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChronicleCompanionForever.lua', 'Style.lua',
 	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'RaidUI.lua', 'OptionsUI.lua',
 	'CombatLogPrompt.lua' }) do
