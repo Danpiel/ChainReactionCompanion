@@ -522,6 +522,32 @@ SlashCmdList.CRLOOT("loot")
 assert(popup:IsShown() and popup.empty:GetText() == L.POPUP_EMPTY)
 SlashCmdList.CRLOOT("loot")
 assert(not popup:IsShown())
+
+-- The loot window and the Loot tab's loot buttons are the guild master's and the officers' (rank 0 or 1). A member
+-- who is master looter gets one line in the chat instead of the window, and the awards without undo marks.
+ChronicleLootSync.raids[1].awards = { { uid = "site-1", item = 18814, name = "Тошка", slug = "тошка-а", kind = "sr",
+	at = clock - 60 } }
+UI.Show("loot")
+local undo = UI.Frame().awards[1].undo
+assert(UI.Frame().popupButton:IsVisible() and undo:IsVisible(), "an officer has them")
+function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+local lines = #printed
+fire("LOOT_OPENED")
+assert(not popup:IsShown() and #printed == lines + 1 and printed[#printed]:find(L.OFFICERS_ONLY, 1, true))
+fire("LOOT_OPENED")
+assert(#printed == lines + 1, "once a session")
+SlashCmdList.CRLOOT("loot")
+assert(not popup:IsShown() and #printed == lines + 2, "/cr loot answers in the chat")
+UI.Show("loot")
+assert(not UI.Frame().popupButton:IsVisible() and UI.Frame().awards[1]:IsVisible() and not undo:IsVisible())
+function GetGuildInfo() return "Chain Reaction", "Guild Master", 0 end
+UI.Refresh()
+assert(UI.Frame().popupButton:IsVisible() and undo:IsVisible(), "the guild master has them")
+fire("LOOT_OPENED")
+assert(popup:IsShown())
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+ChronicleLootSync.raids[1].awards = {}
+fire("LOOT_CLOSED")
 function GetNumLootItems() return 0 end
 
 print("smoke tests passed (" .. LOCALE .. ")")

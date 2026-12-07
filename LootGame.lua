@@ -130,6 +130,27 @@ function Loot.Plus()
 	return Core.Plus(Loot.Awards())
 end
 
+-- Officers -----------------------------------------------------------------------------------------------------------
+
+-- OFFICER_RANK is the lowest guild rank that gives loot out: rank index 0 is the guild master, 1 the officers. The
+-- site's GUILD_OFFICER_RANK is the same, and the site takes awards only from them.
+local OFFICER_RANK = 1
+
+-- IsOfficer says the player is the guild master or an officer: only they get the loot window, run rolls and award
+-- loot. Outside a guild, or before the game knows the rank, no.
+function Loot.IsOfficer()
+	local guild, _, rank = safe(GetGuildInfo, "player")
+	return type(guild) == "string" and not secret(guild) and type(rank) == "number" and not secret(rank)
+		and rank <= OFFICER_RANK
+end
+
+-- Allowed says whether the player may give loot out (Loot.IsOfficer); if not, the chat says who does.
+function Loot.Allowed()
+	if Loot.IsOfficer() then return true end
+	say(L.OFFICERS_ONLY)
+	return false
+end
+
 -- Chat ---------------------------------------------------------------------------------------------------------------
 
 local function sendChat(msg, channel)
@@ -209,9 +230,9 @@ local function run(s)
 end
 
 -- Start opens the rolls for an item ({id, link, name}): a hard reserve is only announced, a lone reserver wins at
--- once, several roll among themselves, else main spec and off spec roll.
+-- once, several roll among themselves, else main spec and off spec roll. Only for the guild master and officers.
 function Loot.Start(item)
-	if not item then return end
+	if not item or not Loot.Allowed() then return end
 	if Loot.session and not Loot.session.closed then
 		say(string.format(L.FINISH_FIRST, Loot.session.item.link))
 		return
@@ -235,7 +256,7 @@ end
 -- Reroll has those tied roll again.
 function Loot.Reroll()
 	local r = Loot.result
-	if not r or not r.tie or not r.session then return end
+	if not r or not r.tie or not r.session or not Loot.Allowed() then return end
 	local seconds = Loot.Seconds()
 	local s = r.session:Reroll(now() + seconds)
 	Loot.Announce(Core.StartText(r.item.link, { mode = "reroll", kind = s.kind, eligible = r.winners }, seconds), true)
@@ -287,9 +308,10 @@ local function giveMasterLoot(item, name)
 	return false, L.ML_NOT_IN_WINDOW
 end
 
--- Award gives an item to a character by a rule (sr, ms, os) and logs it; Sidekick uploads the log to the site.
+-- Award gives an item to a character by a rule (sr, ms, os) and logs it; Sidekick uploads the log to the site. Only
+-- for the guild master and officers.
 function Loot.Award(item, name, kind, roll)
-	if not item or not name or not Core.KINDS[kind] then return end
+	if not item or not name or not Core.KINDS[kind] or not Loot.Allowed() then return end
 	local raid, db, t = Loot.Raid(), Loot.DB(), now()
 	local me = safe(UnitName, "player")
 	Core.Record(db, {
@@ -306,8 +328,9 @@ function Loot.Award(item, name, kind, roll)
 	refresh()
 end
 
--- Undo takes an award back in the log (and, after the upload, on the site).
+-- Undo takes an award back in the log (and, after the upload, on the site). Only for the guild master and officers.
 function Loot.Undo(uid)
+	if not Loot.Allowed() then return end
 	local raid = Loot.Raid()
 	local site
 	for _, a in ipairs(Loot.Awards()) do
@@ -348,10 +371,10 @@ function Loot.ScanLoot()
 	return out
 end
 
--- AutoOpens says whether the loot window opens by itself with a boss's loot. By default only where it is needed: the
--- loot method is master loot, the player gives the loot out, and the guild's site has a raid for this instance now
--- (LootCore.GuildRaid). With OnlyGuildRaid off, for the master looter or the group's leader in any group.
-function Loot.AutoOpens()
+-- wanted says whether the settings ask for the loot window with a boss's loot here. By default only where it is
+-- needed: the loot method is master loot, the player gives the loot out, and the guild's site has a raid for this
+-- instance now (LootCore.GuildRaid). With OnlyGuildRaid off, for the master looter or the group's leader in any group.
+local function wanted()
 	local st = Loot.DB().Settings
 	if st.AutoOpen == false then return false end
 	if st.OnlyGuildRaid == false then
@@ -360,9 +383,24 @@ function Loot.AutoOpens()
 	return Loot.IsMasterLooter() and Core.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, Loot.Instance(), now()) ~= nil
 end
 
+-- AutoOpens says whether the loot window opens by itself with a boss's loot: where the settings ask for it (wanted),
+-- and only for the guild master and officers.
+function Loot.AutoOpens()
+	return wanted() and Loot.IsOfficer()
+end
+
+-- lootOpened reads the loot and opens the window where it is wanted. A master looter who is not an officer gets no
+-- window: one line in the chat, once a session, says who gives the loot out.
 local function lootOpened()
 	local items = Loot.ScanLoot()
-	if #items > 0 and addon.LootPopup and Loot.AutoOpens() then addon.LootPopup.Show() end
+	if #items > 0 and addon.LootPopup and wanted() then
+		if Loot.IsOfficer() then
+			addon.LootPopup.Show()
+		elseif not Loot.toldOfficersOnly then
+			Loot.toldOfficersOnly = true
+			say(L.OFFICERS_ONLY)
+		end
+	end
 	refresh()
 end
 

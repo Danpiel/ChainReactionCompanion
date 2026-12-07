@@ -178,6 +178,9 @@ local function refreshLoot()
 	local sync, raid = Loot.Sync(), Loot.Raid()
 	f.raid:SetText(UI.RaidText(sync, raid))
 	f.raidButton:SetShown(sync ~= nil and #sync.raids > 0)
+	-- The loot window and the undo marks are the guild master's and the officers' (Loot.IsOfficer).
+	local officer = Loot.IsOfficer()
+	f.popupButton:SetShown(officer)
 
 	local awards = Loot.Awards()
 	local plus, rows, who = {}, {}, {}
@@ -191,7 +194,7 @@ local function refreshLoot()
 	for _ in pairs(who) do people = people + 1 end
 	f.awardsHeader:SetText(raid and L.AWARDED_HEADER or L.AWARDED_NO_RAID)
 	f.awardsHeader.right:SetText(#rows > 0 and string.format(L.AWARDED_COUNT, #rows, people) or "")
-	f.awardsEmpty:SetText(#rows == 0 and L.AWARDED_EMPTY or "")
+	f.awardsEmpty:SetText(#rows == 0 and (officer and L.AWARDED_EMPTY or L.AWARDED_EMPTY_MEMBER) or "")
 
 	local most = math.max(0, #rows - AWARD_ROWS)
 	if f.awardsFollow ~= false or (f.awardsOffset or 0) >= most then
@@ -213,6 +216,7 @@ local function refreshLoot()
 				.. (a.site and L.SITE_TAG or ""))
 			row.at:SetText(Loot.Date(a.at or 0):sub(-5))
 			row.undo.uid = a.uid
+			row.undo:SetShown(officer)
 			row:Show()
 		else
 			row:Hide()

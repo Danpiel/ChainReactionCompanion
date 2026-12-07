@@ -69,6 +69,8 @@ local enUS = {
 	TRADE_MANUALLY = "logged; hand %s over yourself: %s.",
 	AWARD_NO_RAID = "the award is logged without a site raid: the site matches it to a raid by zone and time.",
 	AWARD_UNDONE = "award undone.",
+	OFFICERS_ONLY = "in Chain Reaction the guild master and officers give the loot out: the loot window, rolls and awards "
+		.. "are theirs.",
 	TT_HARD = "CR: hard reserve",
 	HELP = {
 		"/cr — the Chain Reaction window (/crl works too)",
@@ -111,7 +113,7 @@ local enUS = {
 	UNDO_TT_SITE = "Sidekick removes it from the site too.",
 	LOOT_HINT = "Everything handed out in the raid, the latest at the bottom: in the loot window, by /cr award, and what officers "
 		.. "entered on the site. Awards go to the site after /reload or logout (CR Sidekick); shift-click the undo mark to "
-		.. "take one back. /cr help — commands.",
+		.. "take one back. Rolls, awards and undoing them are for the guild master and officers. /cr help — commands.",
 	ABSENT = " |cff908aaf(absent: %s)|r",
 	NO_SITE_DATA_UI = "|cffffb648No site data.|r CR Sidekick → Guild sync → connect cr.danpiel.net, then /reload.",
 	SITE_DATA_AT = "site data from %s",
@@ -137,6 +139,7 @@ local enUS = {
 	AWARDED_NO_RAID = "Awarded without a site raid",
 	AWARDED_COUNT = "%d items · %d players",
 	AWARDED_EMPTY = "Nothing awarded yet. The loot window opens for the master looter with a boss's loot.",
+	AWARDED_EMPTY_MEMBER = "Nothing awarded yet. The guild master and officers give the loot out.",
 	AWARDED_SCROLL = "%d-%d of %d · the mouse wheel scrolls",
 
 	-- Raid: the site's raids and a raid's details (RaidUI.lua).
@@ -303,7 +306,8 @@ local enUS = {
 	OPT_ONLYGUILD = "only for the master looter in a raid from the guild site",
 	OPT_LOOT_HINT = "With the second switch on, the window opens by itself only where it is needed: the loot method is "
 		.. "Master Looter, you give the loot out, and cr.danpiel.net has a raid for this instance within a day. Off: "
-		.. "for the master looter or the group leader in any group. /cr loot opens it any time.",
+		.. "for the master looter or the group leader in any group. /cr loot opens it any time. The window is only for "
+		.. "the guild master and officers.",
 	OPT_SECONDS = "A roll lasts, seconds (5–60):",
 	OPT_GAME = "The settings live in the addon's own window.",
 	OPT_OPEN = "Open the Chain Reaction settings",
@@ -371,6 +375,7 @@ local ruRU = {
 	TRADE_MANUALLY = "записано; передайте %s вручную: %s.",
 	AWARD_NO_RAID = "выдача записана без рейда сайта: сайт отнесёт её к рейду по зоне и времени.",
 	AWARD_UNDONE = "выдача отменена.",
+	OFFICERS_ONLY = "в Chain Reaction добычу раздают ГМ и офицеры: окно лута, роллы и выдачи — у них.",
 	TT_HARD = "CR: жёсткий резерв",
 	HELP = {
 		"/cr — окно Chain Reaction (/crl тоже работает)",
@@ -412,7 +417,7 @@ local ruRU = {
 	UNDO_TT_SITE = "Sidekick снимет её и с сайта.",
 	LOOT_HINT = "Всё, что выдано в рейде, последнее внизу: в окне лута, командой /cr award и то, что офицеры внесли на сайте. "
 		.. "Выданное уходит на сайт после /reload или выхода (CR Sidekick); shift-клик по значку отмены забирает выдачу "
-		.. "назад. /cr help — команды.",
+		.. "назад. Роллы, выдачи и их отмена — у ГМ и офицеров. /cr help — команды.",
 	ABSENT = " |cff908aaf(нет: %s)|r",
 	NO_SITE_DATA_UI = "|cffffb648Нет данных сайта.|r CR Sidekick → «Гильдия» → подключить cr.danpiel.net, затем /reload.",
 	SITE_DATA_AT = "данные сайта от %s",
@@ -438,6 +443,7 @@ local ruRU = {
 	AWARDED_NO_RAID = "Выдано без рейда сайта",
 	AWARDED_COUNT = "предметов: %d · игроков: %d",
 	AWARDED_EMPTY = "Пока ничего не выдано. Окно лута открывается у мастер-лутера вместе с добычей босса.",
+	AWARDED_EMPTY_MEMBER = "Пока ничего не выдано. Добычу раздают ГМ и офицеры.",
 	AWARDED_SCROLL = "%d-%d из %d · колесо мыши листает",
 
 	-- Рейд: рейды сайта и подробности рейда (RaidUI.lua).
@@ -598,7 +604,8 @@ local ruRU = {
 	OPT_ONLYGUILD = "только у мастер-лутера в рейде с сайта гильдии",
 	OPT_LOOT_HINT = "Со второй галочкой окно открывается само только там, где нужно: способ распределения — «Ответственный "
 		.. "за добычу» (Master Looter), раздаёте вы, и на cr.danpiel.net есть рейд в это подземелье в пределах суток. "
-		.. "Без неё — у мастер-лутера или лидера в любой группе. /cr loot открывает окно всегда.",
+		.. "Без неё — у мастер-лутера или лидера в любой группе. /cr loot открывает окно всегда. Окно лута есть только "
+		.. "у ГМ и офицеров.",
 	OPT_SECONDS = "Ролл длится, секунд (5–60):",
 	OPT_GAME = "Настройки — в окне самого аддона.",
 	OPT_OPEN = "Открыть настройки Chain Reaction",

@@ -3,7 +3,8 @@
 -- its reserves (SR, HR) under the name and a Roll button. Under the items, while a roll runs or its result waits:
 -- who rolled, the result, and one button for what comes next (Stop, Award, Reroll) beside Cancel. It closes with the
 -- game's loot window unless a roll or a result waits. /cr loot shows or hides it; it stays where it is dragged
--- (settings.windows.loot). The main window's Loot tab shows what the raid got.
+-- (settings.windows.loot). The main window's Loot tab shows what the raid got. The window, its rolls and awards are
+-- the guild master's and the officers' (Loot.IsOfficer, guild rank 0 or 1, as on the site).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local P = {}
@@ -238,8 +239,10 @@ function P.Refresh()
 end
 
 -- Show opens the window (made the first time). One opened by hand (manual: /cr loot, a button) stays without loot;
--- one opened by the loot or a roll goes when they are done.
+-- one opened by the loot or a roll goes when they are done. Only for the guild master and officers (Loot.Allowed):
+-- anyone else gets a line in the chat instead.
 function P.Show(manual)
+	if not Loot.Allowed() then return end
 	if not f then create() end
 	if not f:IsShown() then f.manual = manual and true or false end
 	if manual then f.manual = true end

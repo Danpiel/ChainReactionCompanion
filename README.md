@@ -92,7 +92,7 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   everything the raid got and who it went to: icon, item (quality colour, tooltip), → recipient, SR / MS / OS with
   the +N, time. The latest award is at the bottom, the mouse wheel scrolls, the header counts items and players.
   Awards from the game's log and those officers entered on the site (marked "(site)") are listed; shift-click on the
-  mark undoes an award.
+  mark undoes an award. The **Loot window** button and the undo marks are for the guild master and officers only.
 - **Raid** — the site's raids as a list (as CR Sidekick wrote them: from 3 days back to 14 days ahead, soonest
   first) with **Close SR** / **Open SR** on each row; a click on a raid opens its details (title, start, SR per
   character, Open SR / Close SR / Finish the raid, "The loot is for this raid") and below them the sign-ups and
@@ -118,6 +118,13 @@ rolled (best first), the result, and one button for what comes next (**Stop** wh
 **Reroll** on a tie) next to **Cancel**. The window closes with the game's loot window unless a roll or its result
 waits. `/cr loot` opens or closes it by hand, as does the **Loot window** button on the Loot tab. It remembers its
 position.
+
+**Officers only.** Only the guild master and officers (guild rank index 0 or 1, the site's `GUILD_OFFICER_RANK`) give
+loot out in Chain Reaction, and the site takes awards only from them. So the loot window, rolls, awards and undoing
+an award are theirs alone. A master looter of a lower rank, or one outside a guild, gets no window when they open a
+boss's loot, only one line in the chat, once a session, saying that the guild master and officers give the loot out.
+`/cr loot`, `/cr roll` and `/cr award` answer them with the same line. The Loot tab still shows them what the raid
+got, without the **Loot window** button and the undo marks. The Settings switches work as before.
 
 ### Site raids and how changes travel
 

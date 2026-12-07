@@ -34,6 +34,8 @@ function UnitGUID() return 'Player-1-ABC' end
 function IsInRaid() return true end
 function IsInGroup() return true end
 function UnitIsGroupLeader() return true end
+local guildRank = 1 -- an officer; 0 is the guild master, nil outside a guild
+function GetGuildInfo(unit) if unit == 'player' and guildRank then return 'Chain Reaction', 'Officer', guildRank end end
 function IsInInstance() return true, 'raid' end
 function GetInstanceInfo() return 'Molten Core', 'raid', 9, '', 40, 0, false, 409 end
 C_PartyInfo = { GetLootMethod = function() return 2, 0, 1 end }
@@ -100,6 +102,35 @@ assert(shown == 2)
 st.AutoOpen, st.OnlyGuildRaid, C_PartyInfo.GetLootMethod = nil, nil, lootMethod
 fire('LOOT_OPENED')
 assert(shown == 3)
+
+-- Only the guild master (rank 0) and officers (rank 1) give the loot out, as on the site. A master looter of a lower
+-- rank, or outside a guild, gets no window and one line in the chat, once a session; rolls, awards and undo are
+-- refused with the same line, by /cr too.
+local L = addon.L
+local officersOnly = L.LOOT_PREFIX .. L.OFFICERS_ONLY
+assert(Loot.IsOfficer() and Loot.AutoOpens())
+guildRank = 0
+assert(Loot.IsOfficer() and Loot.AutoOpens())
+guildRank = 2
+assert(not Loot.IsOfficer() and not Loot.AutoOpens())
+local lines, said = #printed, #sent
+fire('LOOT_OPENED')
+fire('LOOT_READY')
+assert(shown == 3 and #printed == lines + 1 and printed[#printed] == officersOnly)
+Loot.Start(Loot.items[1])
+assert(not Loot.session and not Loot.result and shown == 3)
+assert(#printed == lines + 2 and printed[#printed] == officersOnly)
+Loot.Award(Loot.items[1], 'Тошка', 'sr', 0)
+SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
+SlashCmdList.CRLOOT('roll ' .. slots[2].link)
+Loot.Undo('site-5')
+assert(#ChronicleCompanionForeverDB.loot.Awards == 0 and #given == 0 and not Loot.session and #sent == said)
+assert(#printed == lines + 6 and printed[#printed] == officersOnly)
+guildRank = nil
+assert(not Loot.IsOfficer())
+fire('LOOT_OPENED')
+assert(shown == 3 and #printed == lines + 6)
+guildRank = 1
 
 -- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
 Loot.Start(Loot.items[1])
