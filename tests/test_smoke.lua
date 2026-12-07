@@ -499,6 +499,30 @@ assert(#loot.RaidEdits == 0 and addon.Loot.Raid().title == "MC")
 click(button(L.RAIDS_BACK), "back")
 assert(button(L.SR_CLOSE), "back in the list")
 
+-- Only the guild master and officers change raids. A member sees the list without SR buttons and the details greyed
+-- out; a change that gets through anyway (the title field losing focus) is refused with a line in the chat.
+function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+UI.Refresh()
+assert(not button(L.SR_CLOSE) and not button(L.SR_OPEN), "no SR buttons for a member")
+addon.RaidUI.Open(42)
+for _, label in ipairs({ "-", "+", L.SR_OPEN, L.SR_CLOSE, L.RAID_FINISH }) do
+	local b = button(label)
+	assert(b and not b:IsEnabled(), label)
+end
+local note = false
+for _, fs in ipairs(visible("FontString")) do
+	if fs:GetText():find(L.RAID_EDIT_OFFICERS, 1, true) then note = true end
+end
+assert(note, "the details say who changes the raid")
+fields = visible("EditBox")
+fields[1]:SetText("Onyxia")
+fields[1].scripts.OnEditFocusLost(fields[1])
+assert(#loot.RaidEdits == 0 and fields[1]:GetText() == "MC")
+assert(printed[#printed]:find(L.RAID_OFFICERS_ONLY, 1, true))
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+click(button(L.RAIDS_BACK), "back")
+assert(button(L.SR_CLOSE), "an officer has them again")
+
 -- The master looter's loot window: it opens with a boss's loot in the guild's raid, runs the roll and goes when the
 -- loot is closed and nothing waits. /cr loot opens it by hand.
 local choker = "|cffa335ee|Hitem:18814::::::::60:::::|h[Choker of the Fire Lord]|h|r"

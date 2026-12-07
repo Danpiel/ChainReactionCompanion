@@ -228,6 +228,13 @@ assert(Loot.session and Loot.session.ends == clock + 20)
 fire('LOOT_CLOSED')
 assert(#Loot.items == 0)
 
+-- Only the guild master and officers change the site's raids: anyone else is told so and nothing is recorded.
+guildRank = 2
+Loot.EditRaid(42, { Status = 'open', SR = 2 })
+assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 0 and Loot.Raid().status == 'locked')
+assert(printed[#printed] == L.LOOT_PREFIX .. L.RAID_OFFICERS_ONLY)
+guildRank = 1
+
 -- A raid changed here: the record waits in the SavedVariables, the raid shows the change until Sidekick has taken it.
 Loot.EditRaid(42, { Status = 'open', SR = 2 })
 local edit = ChronicleCompanionForeverDB.loot.RaidEdits[1]

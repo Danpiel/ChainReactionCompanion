@@ -71,6 +71,7 @@ local enUS = {
 	AWARD_UNDONE = "award undone.",
 	OFFICERS_ONLY = "in Chain Reaction the guild master and officers give the loot out: the loot window, rolls and awards "
 		.. "are theirs.",
+	RAID_OFFICERS_ONLY = "in Chain Reaction the guild master and officers change the site's raids.",
 	TT_HARD = "CR: hard reserve",
 	HELP = {
 		"/cr — the Chain Reaction window (/crl works too)",
@@ -146,7 +147,8 @@ local enUS = {
 	RAIDS_HEADER = "Site raids",
 	RAIDS_HINT = "The raids of cr.danpiel.net from three days back to two weeks ahead, as CR Sidekick wrote them. The game "
 		.. "reads them only at login and /reload: a raid made on the site meanwhile shows after a reload. The changes "
-		.. "made here go the same way: the game saves them at a reload or logout, Sidekick takes them to the site.",
+		.. "made here go the same way: the game saves them at a reload or logout, Sidekick takes them to the site. Only "
+		.. "the guild master and officers change raids.",
 	RAIDS_DATA = "Site data from %s: the game reads it at login and /reload.",
 	RAIDS_PENDING = "Changes of %d raid(s) go to the site after a reload.",
 	RAIDS_NONE = "No raids on the site for the next two weeks. A raid made on the site shows here after a reload.",
@@ -172,6 +174,7 @@ local enUS = {
 	RAID_LOOT_NONE = "no raid for the loot now",
 	RAID_PENDING = "Changed here (%s): goes to the site after a reload.",
 	RAID_SAVED = "Changes go to the site after a reload (CR Sidekick).",
+	RAID_EDIT_OFFICERS = "Only the guild master and officers change the raid: the site takes changes only from them.",
 	RAID_DISCARD = "Undo",
 	RAID_FIELDS = { Status = "state", Title = "title", Starts = "start", SR = "SR" },
 
@@ -376,6 +379,7 @@ local ruRU = {
 	AWARD_NO_RAID = "выдача записана без рейда сайта: сайт отнесёт её к рейду по зоне и времени.",
 	AWARD_UNDONE = "выдача отменена.",
 	OFFICERS_ONLY = "в Chain Reaction добычу раздают ГМ и офицеры: окно лута, роллы и выдачи — у них.",
+	RAID_OFFICERS_ONLY = "в Chain Reaction рейды сайта меняют ГМ и офицеры.",
 	TT_HARD = "CR: жёсткий резерв",
 	HELP = {
 		"/cr — окно Chain Reaction (/crl тоже работает)",
@@ -450,7 +454,8 @@ local ruRU = {
 	RAIDS_HEADER = "Рейды сайта",
 	RAIDS_HINT = "Рейды cr.danpiel.net от трёх дней назад до двух недель вперёд, как их записал CR Sidekick. Игра читает их "
 		.. "только при входе и /reload: рейд, созданный на сайте за это время, появится после перезагрузки. Изменения "
-		.. "отсюда идут так же: игра сохраняет их при перезагрузке или выходе, Sidekick отправляет на сайт.",
+		.. "отсюда идут так же: игра сохраняет их при перезагрузке или выходе, Sidekick отправляет на сайт. Менять "
+		.. "рейды могут только ГМ и офицеры.",
 	RAIDS_DATA = "Данные сайта от %s: игра читает их при входе и /reload.",
 	RAIDS_PENDING = "Изменения рейдов (%d) уйдут на сайт после перезагрузки.",
 	RAIDS_NONE = "На сайте нет рейдов на ближайшие две недели. Рейд, созданный на сайте, появится здесь после перезагрузки.",
@@ -476,6 +481,7 @@ local ruRU = {
 	RAID_LOOT_NONE = "сейчас нет рейда для лута",
 	RAID_PENDING = "Изменено здесь (%s): уйдёт на сайт после перезагрузки.",
 	RAID_SAVED = "Изменения уходят на сайт после перезагрузки (CR Sidekick).",
+	RAID_EDIT_OFFICERS = "Менять рейд могут только ГМ и офицеры: сайт принимает изменения только от них.",
 	RAID_DISCARD = "Отменить",
 	RAID_FIELDS = { Status = "состояние", Title = "название", Starts = "начало", SR = "SR" },
 

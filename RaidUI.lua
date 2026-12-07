@@ -8,6 +8,9 @@
 --
 -- The details: the raid's title, start and SR count to change, its state (SR open, SR closed, raid done), whether the
 -- loot is for it; under them who signed up for it, and the invites (InviteGame.lua). LootUI.lua owns the window.
+--
+-- Only the guild master and officers change raids (Loot.IsOfficer, as on the site): for anyone else the list has no
+-- SR buttons and the details cannot be edited; Loot.EditRaid refuses them too.
 local _, addon = ...
 local Core, Invite, Options, L, Style = addon.InviteCore, addon.Invite, addon.Options, addon.L, addon.Style
 local LootCore = addon.LootCore
@@ -302,8 +305,8 @@ local function dataText(sync)
 	return s
 end
 
-local function srButton(b, raid)
-	if raid.status == "done" then
+local function srButton(b, raid, officer)
+	if raid.status == "done" or not officer then
 		b:Hide()
 		return
 	end
@@ -330,7 +333,7 @@ local function refreshList(sync)
 	l.data:SetText(dataText(sync))
 	local raids = LootCore.SortedRaids(sync)
 	l.header.right:SetText(#raids > 0 and tostring(#raids) or "")
-	local forLoot = loot.Raid()
+	local forLoot, officer = loot.Raid(), loot.IsOfficer()
 	local prev = l.data
 	for i, row in ipairs(l.rows) do
 		local raid = raids[i]
@@ -344,7 +347,7 @@ local function refreshList(sync)
 				Style.Color("gold", L.RAIDS_FOR_LOOT) or ""))
 			row.counts:SetText(string.format(L.RAIDS_COUNTS, raid.sr or 0, reserves, reservers, signed)
 				.. (raid.edit and Style.Color("warn", L.RAIDS_WAITS) or ""))
-			srButton(row.sr, raid)
+			srButton(row.sr, raid, officer)
 			row:Show()
 			prev = row
 		else
@@ -374,12 +377,16 @@ local function refreshDetail(raid)
 		loot.Date(raid.starts or 0), reserves, reservers, hard, signed))
 	if not v.title:HasFocus() then v.title:SetText(raid.title or "") end
 	if not v.starts:HasFocus() then v.starts:SetText(when(raid.starts)) end
+	-- The guild master and officers change the raid; the others see it as it is.
+	local officer = loot.IsOfficer()
+	v.title:EnableMouse(officer)
+	v.starts:EnableMouse(officer)
 	d.srValue:SetText(tostring(raid.sr or 0))
-	d.srLess:SetEnabled((raid.sr or 0) > SR_MIN)
-	d.srMore:SetEnabled((raid.sr or 0) < SR_MAX)
-	d.open:SetEnabled(raid.status ~= "open")
-	d.lock:SetEnabled(raid.status ~= "locked")
-	d.done:SetEnabled(raid.status ~= "done")
+	d.srLess:SetEnabled(officer and (raid.sr or 0) > SR_MIN)
+	d.srMore:SetEnabled(officer and (raid.sr or 0) < SR_MAX)
+	d.open:SetEnabled(officer and raid.status ~= "open")
+	d.lock:SetEnabled(officer and raid.status ~= "locked")
+	d.done:SetEnabled(officer and raid.status ~= "done")
 
 	local db, forLoot = loot.DB(), loot.Raid()
 	d.loot:SetText(db.ActiveRaid == raid.id and L.RAID_LOOT_AUTO or L.RAID_LOOT_FOR)
@@ -395,7 +402,7 @@ local function refreshDetail(raid)
 		end
 		d.pending:SetText(string.format(L.RAID_PENDING, table.concat(fields, ", ")))
 	else
-		d.pending:SetText(Style.Color("dim", L.RAID_SAVED))
+		d.pending:SetText(Style.Color("dim", officer and L.RAID_SAVED or L.RAID_EDIT_OFFICERS))
 	end
 	d.discard:SetShown(raid.edit ~= nil)
 

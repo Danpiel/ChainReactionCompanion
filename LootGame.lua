@@ -65,11 +65,12 @@ function Loot.Sync()
 end
 
 -- EditRaid changes a site raid from the Raid tab (LootCore.EditRaid): fields Status, Title, Starts, SR. Sidekick
--- takes the change to the site after the next /reload or logout.
+-- takes the change to the site after the next /reload or logout. Only for the guild master and officers, as on the
+-- site.
 function Loot.EditRaid(id, fields)
 	local sync = Loot.SiteSync()
 	local raid = Core.RaidByID(sync, id)
-	if not raid then return end
+	if not raid or not Loot.Allowed(L.RAID_OFFICERS_ONLY) then return end
 	local me = safe(UnitName, "player")
 	Core.EditRaid(Loot.DB(), sync, raid, fields, safe(UnitGUID, "player") or me or "?",
 		type(me) == "string" and not secret(me) and me or "", now())
@@ -136,18 +137,19 @@ end
 -- site's GUILD_OFFICER_RANK is the same, and the site takes awards only from them.
 local OFFICER_RANK = 1
 
--- IsOfficer says the player is the guild master or an officer: only they get the loot window, run rolls and award
--- loot. Outside a guild, or before the game knows the rank, no.
+-- IsOfficer says the player is the guild master or an officer: only they get the loot window, run rolls, award loot
+-- and change the site's raids. Outside a guild, or before the game knows the rank, no.
 function Loot.IsOfficer()
 	local guild, _, rank = safe(GetGuildInfo, "player")
 	return type(guild) == "string" and not secret(guild) and type(rank) == "number" and not secret(rank)
 		and rank <= OFFICER_RANK
 end
 
--- Allowed says whether the player may give loot out (Loot.IsOfficer); if not, the chat says who does.
-function Loot.Allowed()
+-- Allowed says whether the player may do what only officers do (Loot.IsOfficer); if not, the chat says who does it:
+-- msg, or that the guild master and officers give the loot out.
+function Loot.Allowed(msg)
 	if Loot.IsOfficer() then return true end
-	say(L.OFFICERS_ONLY)
+	say(msg or L.OFFICERS_ONLY)
 	return false
 end
 

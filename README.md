@@ -98,7 +98,7 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   character, Open SR / Close SR / Finish the raid, "The loot is for this raid") and below them the sign-ups and
   **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
   first, "maybe" answers only when ticked. Needs the site and Sidekick that pass the sign-ups on (the raid's
-  `signups` in `LootSync.lua`).
+  `signups` in `LootSync.lua`). Only the guild master and officers change raids.
 - **Guild** — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
   calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
 - **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
@@ -140,6 +140,12 @@ site (`POST /api/loot/raids`, officers only) and reports it in `LootSync.lua` as
 addon shows the raid with the changes laid over the site's data; it drops the record once Sidekick has taken it, or
 after 7 days if it never does. Reopening SR after the raid's automatic close time does not stick: the site closes it
 again, as on its own page. The upload needs CR Sidekick 0.26.0 or newer.
+
+Only the guild master and officers (guild rank index 0 or 1) change raids, as on the site. Anyone else sees the
+raids and their sign-ups, but the list has no **Close SR** / **Open SR** buttons, and the details' fields and buttons
+cannot be changed. The details say who may change the raid, and a change that gets through anyway is refused with a
+line in the chat. **Reload**, **Undo** for changes already waiting, "The loot is for this raid" and the invites work
+for everyone.
 
 1.5.0 redraws the window in soft rounded cards with line icons, the tab's name beside the title and each card's
 hint in the tooltip of the small i in its header. The window and the combat log prompt stay where you drag them.
