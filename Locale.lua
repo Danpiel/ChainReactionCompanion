@@ -82,6 +82,7 @@ local enUS = {
 		"/cr log — the raid's awards; /cr time <sec> — roll length; /cr auto — open the loot window with loot",
 		"/cr guild — guild: the sync with the site, site events (to the calendar), roster changes",
 		"/cr invite — invite the site raid's sign-ups (the Raid tab)",
+		"/cr signup — sign up for the guild's raids with your spec and soft reserves (the Raid tab)",
 		"/cr config — settings: combat logs, the minimap icon, invites",
 	},
 	NEED_ITEM = "name an item: /cr roll and shift-click the item.",
@@ -310,10 +311,80 @@ local enUS = {
 	OPT_LOOT_HINT = "With the second switch on, the window opens by itself only where it is needed: the loot method is "
 		.. "Master Looter, you give the loot out, and cr.danpiel.net has a raid for this instance within a day. Off: "
 		.. "for the master looter or the group leader in any group. /cr loot opens it any time. The window is only for "
-		.. "the guild master and officers.",
+		.. "the guild master and officers. The raid signup opens by itself once for each new raid you have not "
+		.. "answered, after a login or a reload: never in combat or an instance, nor over a window you have open.",
 	OPT_SECONDS = "A roll lasts, seconds (5–60):",
+	OPT_AUTOSIGNUP = "Open the signup for a new raid I have not answered",
 	OPT_GAME = "The settings live in the addon's own window.",
 	OPT_OPEN = "Open the Chain Reaction settings",
+
+	-- Raid signups in the game: the members' view of the Raid tab (SignupUI.lua) and its messages (SignupGame.lua).
+	SIGNUP_OPEN = "Sign up",
+	SIGNUP_HEADER = "Raid signups",
+	SIGNUP_HINT = "Sign up for the guild's coming raids here, with your spec and soft reserves. Your addon hands the "
+		.. "signup to an officer online, whose addon keeps it: it reaches cr.danpiel.net after that officer's reload or "
+		.. "logout (CR Sidekick takes it there). With no officer online it waits, and goes when one comes. Only the "
+		.. "character you play signs up, at level 60.",
+	SIGNUP_ASK = "Ask again",
+	SIGNUP_FROM_SITE = "Raids from the site's data of %s.",
+	SIGNUP_RELAY = "Your addon keeps your signups and the members' for CR Sidekick.",
+	SIGNUP_RELOAD = "%d signup(s) go to the site after a reload.",
+	SIGNUP_FROM_OFFICER = "Raids from %s as of %s (site data of %s).",
+	SIGNUP_ASKING = "Asking the officers online for the raids…",
+	SIGNUP_NO_DATA = "No raids yet: an officer online with CR Sidekick sends them.",
+	SIGNUP_OFFICER_ON = "Officer online: %s.",
+	SIGNUP_OFFICER_OFF = "No officer online with the site's raids: signups wait until one comes.",
+	SIGNUP_NONE = "No coming raids.",
+	SIGNUP_CANNOT = {
+		guild = "Only guild members sign up.",
+		level = "Only characters of level 60 sign up for raids.",
+		closed = "The soft reserves of this raid are closed.",
+		answer = "Answer \"Coming\" or \"Maybe\" to pick soft reserves.",
+		hard = "A hard-reserved item cannot be picked.",
+		full = "All your soft reserves are picked: give one back first.",
+		raid = "This raid is no longer coming.",
+	},
+	SIGNUP_SR = "SR %d/%d",
+	SIGNUP_STATES = { none = "no answer", draft = "not sent", waiting = "waits for an officer", sending = "sending",
+		handed = "with an officer", saved = "waits for a reload", refused = "refused", site = "on the site" },
+	SIGNUP_STATE = {
+		none = "You have not answered yet.",
+		draft = "Not sent yet: choose an answer.",
+		waiting = "Waits for an officer online: it goes when one comes.",
+		saved = "Kept by your addon: it reaches the site after your reload or logout.",
+		site = "On the site.",
+	},
+	SIGNUP_STATE_SENDING = "Going to %s…",
+	SIGNUP_STATE_HANDED = "Handed to %s at %s: it reaches the site after their reload or logout.",
+	SIGNUP_STATE_REFUSED = "%s did not take it: %s",
+	SIGNUP_SR_COUNT = "SR per character: %d",
+	SIGNUP_SR_OPEN = "SR open",
+	SIGNUP_LOCKS = "SR closes %s",
+	SIGNUP_CLOSED = "SR closed",
+	SIGNUP_SPEC = "Spec (the role it gives on the site):",
+	SIGNUP_RESERVES = "Soft reserves",
+	SIGNUP_RESERVES_HINT = "Click an item to reserve it, again to give it back. HR: hard-reserved, not for soft "
+		.. "reserves. Shift-click links the item in the chat.",
+	SIGNUP_PICKED = "%d of %d",
+	SIGNUP_PICK = "Pick items from the raid's loot list, %d at most.",
+	SIGNUP_NO_LOOT = "The raid's loot list did not come: pick soft reserves on the site.",
+	SIGNUP_OFF_LIST = "Not on the loot list",
+	SIGNUP_PREFIX = "|cfff2c351CR signups:|r ",
+	SIGNUP_TAKEN = "%s signed up for %s: %s.",
+	SIGNUP_REFUSED = "%s did not take your signup: %s",
+	SIGNUP_AUTO = "You have not answered for %s yet, so its signup opened. Settings → Loot turns this off.",
+	SIGNUP_WHY = { guild = "not in the guild roster.", raid = "the raid is not coming in the site's data.",
+		spec = "the spec is not of your class.", bad = "the signup did not read." },
+	ANSWERS = { yes = "Coming", maybe = "Maybe", no = "Can't come" },
+	-- The site's spec keys, named as the site names them.
+	SPECS = {
+		warrior_dps = "Arms and Fury", warrior_protection = "Protection", paladin_holy = "Holy",
+		paladin_protection = "Protection", paladin_retribution = "Retribution", hunter_dps = "Hunter", rogue_dps = "Rogue",
+		priest_healer = "Healer", priest_dps = "Shadow", shaman_elemental = "Elemental", shaman_enhancement = "Enhancement",
+		shaman_restoration = "Restoration", mage_dps = "Mage", warlock_dps = "Warlock", druid_balance = "Balance",
+		druid_feralcat = "Cat", druid_feralbear = "Bear", druid_restoration = "Restoration",
+	},
+	RAIDS_SIGNUPS_PENDING = "Signups taken in game (%d) go to the site after a reload.",
 }
 
 local ruRU = {
@@ -390,6 +461,7 @@ local ruRU = {
 		"/cr log — выдача в рейде; /cr time <сек> — длительность ролла; /cr auto — открывать окно лута с добычей",
 		"/cr guild — гильдия: синхронизация с сайтом, события сайта (в календарь), изменения состава",
 		"/cr invite — пригласить записавшихся на рейд сайта (вкладка «Рейд»)",
+		"/cr signup — запись на рейды гильдии со спеком и софт-резервами (вкладка «Рейд»)",
 		"/cr config — настройки: логи боя, значок у миникарты, приглашения",
 	},
 	NEED_ITEM = "укажите предмет: /cr roll и shift-клик по предмету.",
@@ -611,10 +683,80 @@ local ruRU = {
 	OPT_LOOT_HINT = "Со второй галочкой окно открывается само только там, где нужно: способ распределения — «Ответственный "
 		.. "за добычу» (Master Looter), раздаёте вы, и на cr.danpiel.net есть рейд в это подземелье в пределах суток. "
 		.. "Без неё — у мастер-лутера или лидера в любой группе. /cr loot открывает окно всегда. Окно лута есть только "
-		.. "у ГМ и офицеров.",
+		.. "у ГМ и офицеров. Запись на рейд открывается сама один раз на каждый новый рейд, на который вы ещё не "
+		.. "ответили, — после входа в игру или перезагрузки, но не в бою, не в подземелье и не поверх открытого окна.",
 	OPT_SECONDS = "Ролл длится, секунд (5–60):",
+	OPT_AUTOSIGNUP = "Открывать запись на новый рейд без моего ответа",
 	OPT_GAME = "Настройки — в окне самого аддона.",
 	OPT_OPEN = "Открыть настройки Chain Reaction",
+
+	-- Запись на рейды в игре: вид вкладки «Рейд» для согильдийцев (SignupUI.lua) и его сообщения (SignupGame.lua).
+	SIGNUP_OPEN = "Запись",
+	SIGNUP_HEADER = "Запись на рейды",
+	SIGNUP_HINT = "Здесь вы записываетесь на ближайшие рейды гильдии — со спеком и софт-резервами. Аддон передаёт запись "
+		.. "офицеру онлайн, его аддон её сохраняет: на cr.danpiel.net она попадает после его перезагрузки или выхода из "
+		.. "игры (туда её отвозит CR Sidekick). Если офицеров онлайн нет, запись ждёт и уходит, как только кто-то зайдёт. "
+		.. "Записывается только персонаж, которым вы играете, и только 60-го уровня.",
+	SIGNUP_ASK = "Спросить снова",
+	SIGNUP_FROM_SITE = "Рейды из данных сайта от %s.",
+	SIGNUP_RELAY = "Ваш аддон сохраняет вашу запись и записи согильдийцев для CR Sidekick.",
+	SIGNUP_RELOAD = "Записи (%d) уйдут на сайт после перезагрузки.",
+	SIGNUP_FROM_OFFICER = "Рейды от %s на %s (данные сайта от %s).",
+	SIGNUP_ASKING = "Спрашиваем рейды у офицеров онлайн…",
+	SIGNUP_NO_DATA = "Рейдов пока нет: их присылает офицер онлайн с CR Sidekick.",
+	SIGNUP_OFFICER_ON = "Офицер онлайн: %s.",
+	SIGNUP_OFFICER_OFF = "Нет офицеров онлайн с рейдами сайта: записи ждут, пока кто-то зайдёт.",
+	SIGNUP_NONE = "Ближайших рейдов нет.",
+	SIGNUP_CANNOT = {
+		guild = "Записываются только члены гильдии.",
+		level = "На рейды записываются только персонажи 60-го уровня.",
+		closed = "Софт-резервы этого рейда закрыты.",
+		answer = "Чтобы выбрать софт-резервы, ответьте «Буду» или «Может быть».",
+		hard = "Предмет в хард-резерве, его не выбрать.",
+		full = "Все софт-резервы выбраны: сначала снимите один.",
+		raid = "Этого рейда больше нет среди ближайших.",
+	},
+	SIGNUP_SR = "SR %d/%d",
+	SIGNUP_STATES = { none = "нет ответа", draft = "не отправлено", waiting = "ждёт офицера", sending = "отправляется",
+		handed = "у офицера", saved = "ждёт перезагрузки", refused = "не принято", site = "на сайте" },
+	SIGNUP_STATE = {
+		none = "Вы ещё не ответили.",
+		draft = "Пока не отправлено: выберите ответ.",
+		waiting = "Ждёт офицера онлайн: уйдёт, как только он зайдёт.",
+		saved = "Сохранено вашим аддоном: попадёт на сайт после вашей перезагрузки или выхода из игры.",
+		site = "На сайте.",
+	},
+	SIGNUP_STATE_SENDING = "Уходит офицеру %s…",
+	SIGNUP_STATE_HANDED = "Передано офицеру %s (%s): попадёт на сайт после его перезагрузки или выхода из игры.",
+	SIGNUP_STATE_REFUSED = "%s не принял запись: %s",
+	SIGNUP_SR_COUNT = "SR на персонажа: %d",
+	SIGNUP_SR_OPEN = "SR открыт",
+	SIGNUP_LOCKS = "SR закроется %s",
+	SIGNUP_CLOSED = "SR закрыт",
+	SIGNUP_SPEC = "Спек (по нему роль на сайте):",
+	SIGNUP_RESERVES = "Софт-резервы",
+	SIGNUP_RESERVES_HINT = "Щелчок по предмету резервирует его, повторный — снимает резерв. HR — хард-резерв, не для "
+		.. "софт-резервов. Shift-щелчок вставляет ссылку на предмет в чат.",
+	SIGNUP_PICKED = "%d из %d",
+	SIGNUP_PICK = "Выберите предметы из списка лута рейда, не больше %d.",
+	SIGNUP_NO_LOOT = "Список лута рейда не пришёл: софт-резервы выбираются на сайте.",
+	SIGNUP_OFF_LIST = "Нет в списке лута",
+	SIGNUP_PREFIX = "|cfff2c351CR запись:|r ",
+	SIGNUP_TAKEN = "%s записался на %s: %s.",
+	SIGNUP_REFUSED = "%s не принял вашу запись: %s",
+	SIGNUP_AUTO = "Вы ещё не ответили на рейд %s — открылась запись на него. Отключается в «Настройки» → «Лут».",
+	SIGNUP_WHY = { guild = "вас нет в составе гильдии.", raid = "рейда нет среди ближайших в данных сайта.",
+		spec = "спек не вашего класса.", bad = "запись не прочиталась." },
+	ANSWERS = { yes = "Буду", maybe = "Может быть", no = "Не смогу" },
+	-- Спеки сайта, как их называет сайт.
+	SPECS = {
+		warrior_dps = "Оружие и неистовство", warrior_protection = "Защита", paladin_holy = "Свет",
+		paladin_protection = "Защита", paladin_retribution = "Воздаяние", hunter_dps = "Охотник", rogue_dps = "Разбойник",
+		priest_healer = "Лекарь", priest_dps = "Тьма", shaman_elemental = "Стихии", shaman_enhancement = "Совершенствование",
+		shaman_restoration = "Исцеление", mage_dps = "Маг", warlock_dps = "Чернокнижник", druid_balance = "Баланс",
+		druid_feralcat = "Кошка", druid_feralbear = "Медведь", druid_restoration = "Исцеление",
+	},
+	RAIDS_SIGNUPS_PENDING = "Записи из игры (%d) уйдут на сайт после перезагрузки.",
 }
 
 addon.Locales = { enUS = enUS, ruRU = ruRU }

@@ -62,3 +62,13 @@ jobs:
           args: -u -g forever
         env:
           GH_API_TOKEN: ${{ github.token }}
+
+      # The same zip under a name of its own, so a link to releases/latest/download/ChronicleCompanionForever.zip
+      # (the guild's page has one) is always the newest addon.
+      - name: Publish the zip under a stable name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(ls .release/ChronicleCompanionForever-*.zip | head -n 1)
+          cp "$zip" ChronicleCompanionForever.zip
+          gh release upload "$GITHUB_REF_NAME" ChronicleCompanionForever.zip --clobber

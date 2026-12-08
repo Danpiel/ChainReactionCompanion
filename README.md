@@ -98,12 +98,17 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   character, Open SR / Close SR / Finish the raid, "The loot is for this raid") and below them the sign-ups and
   **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
   first, "maybe" answers only when ticked. Needs the site and Sidekick that pass the sign-ups on (the raid's
-  `signups` in `LootSync.lua`). Only the guild master and officers change raids.
+  `signups` in `LootSync.lua`). Only the guild master and officers change raids. Every guild member at level 60
+  also signs up there (`/cr signup`): the answer, the spec and soft reserves picked boss by boss go by addon message
+  to an officer online, whose addon keeps them until their CR Sidekick takes them to the site; with no officer online
+  the signup waits and goes when one comes. After a login or a reload, a coming raid the character has not answered
+  opens its signup by itself, once, never in combat or an instance (off in Settings → Loot).
 - **Guild** — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
   calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
 - **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
   icon, invites (accept group invites from guild members; invite whoever whispers one of the keywords, `inv, инв, +` by
-  default, or writes one in guild chat when that is on; guild members only if wanted), the loot window.
+  default, or writes one in guild chat when that is on; guild members only if wanted), the loot window and the raid
+  signup that opens by itself.
 
 See [docs/raid.md](docs/raid.md) (in Russian).
 

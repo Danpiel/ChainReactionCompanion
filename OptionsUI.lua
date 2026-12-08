@@ -1,7 +1,7 @@
 -- The Settings tab of the /crl window (/crl config, right-click on the minimap icon), four cards: combat logging, the
--- minimap icon, group invites and the loot window; each card's hint sits in the tooltip of the "i" in its header. The
--- game's own Options → AddOns list gets a page that opens it. The values live in Options.lua; LootUI.lua owns the
--- window.
+-- minimap icon, group invites, and the loot window with the raid signup that opens by itself; each card's hint sits
+-- in the tooltip of the "i" in its header. The game's own Options → AddOns list gets a page that opens it. The values
+-- live in Options.lua; LootUI.lua owns the window.
 local _, addon = ...
 local Options, Invite, L, Style = addon.Options, addon.InviteCore, addon.L, addon.Style
 local UI = {}
@@ -114,7 +114,12 @@ local function build(f)
 	v.seconds:SetMaxLetters(2)
 	v.seconds:SetJustifyH("CENTER")
 	v.seconds:SetPoint("LEFT", v.secondsLabel, "RIGHT", 10, 0)
-	Style.Card(v, v.lootHeader, v.secondsRow)
+	-- The raid signup that opens by itself (SignupGame.lua) sits with the loot settings: both live in the loot data.
+	v.autoSignup = own(L.OPT_AUTOSIGNUP, function() return addon.Loot.DB().Settings.AutoSignup ~= false end, function(on)
+		addon.Loot.DB().Settings.AutoSignup = on
+		UI.Refresh()
+	end, v.secondsRow)
+	Style.Card(v, v.lootHeader, v.autoSignup)
 end
 
 function UI.Attach(f, shown)

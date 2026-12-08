@@ -1,0 +1,713 @@
+-- Raid signups in the game (docs/raid.md, «Запись на рейды в игре»). A member signs up for the guild's coming raids in
+-- the Raid tab, with the spec and the soft reserves; their addon hands the signup to an officer's addon online, which
+-- keeps it for CR Sidekick (ChronicleCompanionForeverDB.loot.Signups) and acknowledges it. Members have no Sidekick,
+-- so the raids reach them the same way: a member's addon asks in the guild channel, an officer's addon that has the
+-- site's data (LootSync.lua) answers by whisper, and the member's addon keeps what came for when nobody is online. An
+-- officer coming online says so in the guild channel, and what waits goes to it. An officer's own signup goes straight
+-- into its records. After a login or a reload, a coming raid the player has not answered opens its signup by itself
+-- once the game is quiet (G.Prompt). The messages are CommCore.lua's, the rules SignupCore.lua's, the view
+-- SignupUI.lua's. None of the client's addon message calls is verified on WoW Forever: each one is checked for
+-- existence and called under pcall.
+local ADDON_NAME, addon = ...
+local Core, Comm, LootCore, Loot, L = addon.SignupCore, addon.Comm, addon.LootCore, addon.Loot, addon.L
+local G = {}
+addon.Signup = G
+
+local ASK_AFTER, HELLO_AFTER = 12, 10 -- seconds after login: a member's addon asks, an officer's says it is online
+local GATHER = 2 -- seconds the answers to an ask are gathered before the raids are asked of the best officer
+local ACK_WAIT = 20 -- seconds a signup waits for an acknowledgement before it goes again
+local RETRY_MAX = 300 -- the longest wait between two tries of a signup
+local ASK_IDLE = 300 -- seconds between asks of the guild while signups wait and no officer is known
+local ASK_OPEN = 60 -- seconds between asks when the view opens without raids from an officer
+local REFRESH_EVERY = 10 -- "Ask again" works at most this often
+local ANSWER_EVERY = 10 -- an officer's addon says hello to the same member at most this often
+local REPLY_EVERY = 3 -- and sends them the raids at most this often
+local DEBOUNCE = 2 -- seconds after a member's last change before the signup goes: a few clicks go as one
+local TICK = 5 -- seconds between looks at what waits
+local MISSES = 2 -- signups an officer left unanswered before a member's addon stops counting on it
+local QUIET = 10 -- seconds the game's "no player named" line is hidden after the addon whispered that name
+local SETTLE = 5 -- seconds after a loading screen or a fight before the signup may open by itself
+
+-- Game calls -------------------------------------------------------------------------------------------------------
+
+local function pass(ok, ...)
+	if ok then return ... end
+end
+local function safe(fn, ...)
+	if type(fn) == "function" then return pass(pcall(fn, ...)) end
+end
+local function secret(v)
+	return type(issecretvalue) == "function" and issecretvalue(v) == true
+end
+local function now()
+	return safe(time) or 0
+end
+-- clock is the game's running time in seconds, with fractions, for the pace of the messages.
+local function clock()
+	return safe(GetTime) or now()
+end
+local function after(sec, fn)
+	if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+		C_Timer.After(sec, fn)
+		return true
+	end
+	return false
+end
+local function fold(name)
+	return LootCore.Fold(name)
+end
+local function refresh()
+	Loot.Refresh()
+end
+local function say(msg)
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(L.SIGNUP_PREFIX .. msg) end
+end
+
+-- State --------------------------------------------------------------------------------------------------------------
+
+local inbox, outbox = Comm.NewInbox(), Comm.NewOutbox(Comm.BURST, Comm.RATE)
+local roster, rosterAsked = {}, 0 -- the guild: folded name → { name, rank, level, class, online }
+-- A member's side: the officers online with the site's raids, folded name → { sender, name, generated, seen, misses }.
+local officers = {}
+local unheard = {} -- hellos from senders not in the roster yet, read again when it comes
+local hellos, replies = {}, {} -- an officer's side: folded name → when it last said hello to them, sent them the raids
+local whispered = {} -- folded name → when the addon last whispered them
+local state = { asked = 0, refreshed = 0, replied = false, gathering = false, announced = false, opened = 0 }
+-- The signup that opens by itself: due (raids came that it may open for), prompted (it opened, or the player opened
+-- the view, in this session), settled (the game's running time from which it may open).
+state.due, state.prompted, state.settled = false, false, nil
+local msgID, pumping
+
+-- Sending --------------------------------------------------------------------------------------------------------------
+
+local function registerPrefix()
+	local fn = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
+	if type(fn) == "function" then pcall(fn, Comm.PREFIX) end
+end
+registerPrefix()
+
+local function rawSend(frame, channel, target)
+	local fn = C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
+	if type(fn) ~= "function" then return "failed" end
+	if channel == "WHISPER" then whispered[fold(target)] = now() end
+	local ok, res = pcall(fn, Comm.PREFIX, frame, channel, target)
+	return Comm.Result(ok, res, type(Enum) == "table" and Enum.SendAddonMessageResult or nil)
+end
+
+-- pump sends what the pace allows and comes back when more may go.
+local function pump()
+	pumping = false
+	local wait = outbox:Pump(clock(), rawSend)
+	if wait then pumping = after(math.max(0.2, wait), pump) end
+end
+
+-- send queues a message for a channel ("GUILD", "WHISPER" with target) in frames the chat takes.
+local function send(payload, channel, target)
+	msgID = ((msgID or now() % 1000 * 1000) + 1) % 1679616
+	local frames = Comm.Frames(Comm.Base36(msgID), payload)
+	if not frames then return false end
+	outbox:Push(frames, channel, target)
+	if not pumping then pump() end
+	return true
+end
+
+-- The guild roster -----------------------------------------------------------------------------------------------------
+
+-- AskRoster asks the server for a fresh guild roster (GUILD_ROSTER_UPDATE follows), at most every 10 seconds.
+function G.AskRoster()
+	if not safe(IsInGuild) or now() - rosterAsked < 10 then return end
+	rosterAsked = now()
+	if C_GuildInfo and type(C_GuildInfo.GuildRoster) == "function" then
+		safe(C_GuildInfo.GuildRoster)
+	else
+		safe(GuildRoster)
+	end
+end
+
+local function number(v)
+	return type(v) == "number" and not secret(v) and v or nil
+end
+
+-- ReadRoster reads the guild roster: rank (0 the guild master, 1 the officers), level, class and whether each is
+-- online (GetGuildRosterInfo's 3rd, 4th, 11th and 9th values). An officer gone offline is no longer counted on.
+function G.ReadRoster()
+	local out, n = {}, 0
+	for i = 1, safe(GetNumGuildMembers) or 0 do
+		local name, _, rank, level, _, _, _, _, online, _, class = safe(GetGuildRosterInfo, i)
+		if type(name) == "string" and not secret(name) and name ~= "" then
+			out[fold(name)] = { name = name, rank = number(rank), level = number(level),
+				class = type(class) == "string" and not secret(class) and class or nil, online = online and true or false }
+			n = n + 1
+		end
+	end
+	if n == 0 then return end
+	roster = out
+	for key in pairs(officers) do
+		if roster[key] and not roster[key].online then officers[key] = nil end
+	end
+end
+
+local function entry(sender)
+	return roster[fold(sender)]
+end
+
+local function officerEntry(sender)
+	local e = entry(sender)
+	return e and e.rank ~= nil and e.rank <= 1 and e or nil
+end
+
+-- The player ------------------------------------------------------------------------------------------------------------
+
+local function myName()
+	local n = safe(UnitName, "player")
+	return type(n) == "string" and not secret(n) and Core.Name(n) or nil
+end
+
+local function isMe(sender)
+	local me = myName()
+	return me ~= nil and fold(sender) == fold(me)
+end
+
+-- CharKey is the player's character as the member's data keeps it: "Name-Realm".
+function G.CharKey()
+	local n = safe(UnitName, "player")
+	if type(n) ~= "string" or secret(n) or n == "" then return nil end
+	local r = safe(GetRealmName)
+	return type(r) == "string" and not secret(r) and r ~= "" and n .. "-" .. r or n
+end
+
+-- Member is the player's own signup data (SignupCore.Member); nil before the game knows the player.
+function G.Member()
+	local key = G.CharKey()
+	if not key then return nil end
+	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
+	return Core.Member(ChronicleCompanionForeverDB, key)
+end
+
+-- IsRelay says the player's addon takes members' signups: the guild master or an officer with the site's data
+-- (LootSync.lua, so CR Sidekick runs on this computer), of the site's guild.
+function G.IsRelay()
+	local sync = Loot.SiteSync()
+	if not sync or not Loot.IsOfficer() then return false end
+	local guild = safe(GetGuildInfo, "player")
+	return type(sync.guild) ~= "string" or sync.guild == "" or sync.guild == guild
+end
+
+-- CanSignUp says whether the player may sign up: in a guild and at the raids' level; else false and why ("guild",
+-- "level").
+function G.CanSignUp()
+	if not safe(IsInGuild) then return false, "guild" end
+	local level = number(safe(UnitLevel, "player"))
+	if level and level < Core.LEVEL then return false, "level" end
+	return true
+end
+
+-- An officer's side ------------------------------------------------------------------------------------------------------
+
+local function coming(sync)
+	local n = 0
+	for _, raid in ipairs(sync and sync.raids or {}) do
+		if raid.status ~= "done" then n = n + 1 end
+	end
+	return n
+end
+
+local function hello()
+	local sync = Loot.EditedSync()
+	return Comm.Hello(sync.generated, coming(sync))
+end
+
+-- Announce says in the guild channel that this addon has the site's raids, so the members' addons ask it for them and
+-- send it what waits: once a login (a /reload is one).
+function G.Announce()
+	if state.announced or not G.IsRelay() then return false end
+	state.announced = true
+	return send(hello(), "GUILD")
+end
+
+-- recent says target was answered within every seconds (and notes the answer now when not).
+local function recent(log, sender, every)
+	local key, t = fold(sender), now()
+	if log[key] and t - log[key] < every then return true end
+	log[key] = t
+	return false
+end
+
+local function onAsk(sender)
+	if not G.IsRelay() or recent(hellos, sender, ANSWER_EVERY) then return end
+	send(hello(), "WHISPER", sender)
+end
+
+-- onRequest sends a member the coming raids and their own answer in each, leaving out the raids their addon has.
+-- Only to a guild member.
+local function onRequest(sender, msg)
+	if not G.IsRelay() then return end
+	if not entry(sender) then return G.AskRoster() end
+	if outbox:Queued(sender) > 1 or recent(replies, sender, REPLY_EVERY) then return end
+	local sync = Loot.EditedSync()
+	local raids = Core.View(sync, Loot.DB(), Core.Name(sender))
+	send(Comm.Reply(raids, msg.have, sync.generated, Core.Uploaded(sync)), "WHISPER", sender)
+end
+
+-- onSignup keeps a member's signup for Sidekick. The character is the message's sender, never a name in the message,
+-- and must be in the guild roster; the raid must be in the site's data and not done. The member's addon is told
+-- either way. Without a roster yet nothing is said: their addon tries again.
+local function onSignup(sender, msg)
+	if not G.IsRelay() then return end
+	local e = entry(sender)
+	if not e and next(roster) == nil then return G.AskRoster() end
+	local name = Core.Name(sender)
+	local su, why = Core.Check(msg, name, e, Loot.EditedSync())
+	if not su then
+		send(Comm.Refuse(msg.raid, msg.at, why), "WHISPER", sender)
+		return
+	end
+	local rec, changed = Core.Put(Loot.DB(), su, myName() or "", now())
+	send(Comm.Ack(su.Raid, su.At, rec.Changed), "WHISPER", sender)
+	if changed then
+		local raid = LootCore.RaidByID(Loot.SiteSync(), su.Raid)
+		say(string.format(L.SIGNUP_TAKEN, name, raid and raid.title or "?", L.ANSWERS[su.Status]))
+		refresh()
+	end
+end
+
+-- A member's side ---------------------------------------------------------------------------------------------------------
+
+-- Best is the officer online with the newest site data (of equal ones the one heard last); nil when none is known.
+function G.Best()
+	local best
+	for key, o in pairs(officers) do
+		local e = roster[key]
+		if not (e and not e.online) then
+			local g, bg = o.generated or 0, best and best.generated or 0
+			if not best or g > bg or g == bg and o.seen > best.seen then best = o end
+		end
+	end
+	return best
+end
+
+local function heard(sender, generated)
+	local key = fold(sender)
+	local o = officers[key] or { misses = 0 }
+	o.sender, o.name, o.seen = sender, Core.Name(sender), now()
+	if generated then o.generated = generated end
+	officers[key] = o
+	-- A message is proof they are online, whatever an older roster said.
+	if roster[key] then roster[key].online = true end
+	return o
+end
+
+-- Ask asks the guild channel which officers online have the site's raids, at most every gap seconds.
+function G.Ask(gap)
+	if G.IsRelay() or not safe(IsInGuild) then return false end
+	if now() - state.asked < (gap or ASK_IDLE) then return false end
+	state.asked = now()
+	return send(Comm.Ask(), "GUILD")
+end
+
+-- Request asks the best officer online for the raids, naming those the player's addon has.
+function G.Request()
+	local o, m = G.Best(), G.Member()
+	if not o or not m then return false end
+	local have = {}
+	for _, raid in ipairs(m.Raids) do
+		if type(raid.id) == "number" and type(raid.hash) == "string" then have[raid.id] = raid.hash end
+	end
+	return send(Comm.Request(have), "WHISPER", o.sender)
+end
+
+-- gather waits a moment for the hellos an ask brings before asking the best of them for the raids.
+local function gather()
+	if state.gathering then return end
+	state.gathering = true
+	local function go()
+		state.gathering = false
+		G.Request()
+	end
+	if not after(GATHER, go) then go() end
+end
+
+-- Flush sends the player's signups that are due to the best officer online; with none known, the guild is asked who
+-- is online.
+function G.Flush()
+	if G.IsRelay() then return end
+	local m = G.Member()
+	if not m then return end
+	local t, due = now(), {}
+	for _, p in pairs(m.Pending) do
+		if p.State == "pending" and p.Status and (p.Next or 0) <= t then due[#due + 1] = p end
+	end
+	if #due == 0 then return end
+	local o = G.Best()
+	if not o then
+		G.Ask(ASK_IDLE)
+		return
+	end
+	local byID = {}
+	for _, raid in ipairs(m.Raids) do byID[raid.id] = raid end
+	for _, p in ipairs(due) do
+		send(Comm.Signup(Core.Outgoing(p, byID[p.Raid])), "WHISPER", o.sender)
+		p.Tries = (p.Tries or 0) + 1
+		p.Sent, p.To = t, o.name
+		p.Next = t + math.min(RETRY_MAX, ACK_WAIT * 2 ^ (p.Tries - 1))
+	end
+	refresh()
+end
+
+-- handedTo says one of the player's signups is kept by the officer sender (not on the site yet).
+local function handedTo(m, sender)
+	for _, p in pairs(m.Pending) do
+		if p.State == "handed" and fold(p.Officer) == fold(sender) then return true end
+	end
+	return false
+end
+
+-- onHello notes an officer online with the site's raids: what waits goes to it now, and the raids are asked for when
+-- none came yet in this session, its data is newer, or it keeps one of the player's signups (back from a reload or a
+-- crash, it may have lost it: its reply tells). Only an officer by the player's guild roster counts.
+local function onHello(sender, msg)
+	if G.IsRelay() then return end
+	if not officerEntry(sender) then
+		if not entry(sender) then
+			unheard[fold(sender)] = { sender = sender, msg = msg }
+			G.AskRoster()
+		end
+		return
+	end
+	heard(sender, msg.generated)
+	local m = G.Member()
+	if not m then return end
+	for _, p in pairs(m.Pending) do
+		if p.State == "pending" then p.Next = nil end
+	end
+	G.Flush()
+	if not state.replied or msg.generated > (m.Generated or 0) or handedTo(m, sender) then gather() end
+	refresh()
+end
+
+local function onReply(sender, msg)
+	if G.IsRelay() or not officerEntry(sender) then return end
+	local m = G.Member()
+	if not m then return end
+	if msg.missing then
+		-- The reply names a raid the player's addon no longer has: everything again, once the officer's addon
+		-- answers this member again (REPLY_EVERY).
+		local function again() send(Comm.Request({}), "WHISPER", sender) end
+		if not after(REPLY_EVERY + 1, again) then again() end
+		return
+	end
+	heard(sender, msg.generated)
+	Core.Take(m, msg, Core.Name(sender), now())
+	state.replied, state.due = true, true
+	G.Flush()
+	refresh()
+	G.Prompt()
+end
+
+local function pendingFor(sender, msg)
+	if not officerEntry(sender) then return nil end
+	local m = G.Member()
+	local p = m and m.Pending[msg.raid]
+	if p and p.At == msg.at and p.State == "pending" then return p end
+end
+
+local function onAck(sender, msg)
+	local p = pendingFor(sender, msg)
+	if not p then return end
+	p.State, p.Officer, p.Changed, p.Handed = "handed", Core.Name(sender), msg.changed, now()
+	p.Next, p.Sent, p.Tries, p.Why = nil, nil, nil, nil
+	local o = officers[fold(sender)]
+	if o then o.misses = 0 end
+	refresh()
+end
+
+local function onRefuse(sender, msg)
+	local p = pendingFor(sender, msg)
+	if not p then return end
+	p.State, p.Officer, p.Why = "refused", Core.Name(sender), msg.why
+	p.Next, p.Sent = nil, nil
+	say(string.format(L.SIGNUP_REFUSED, p.Officer or "?", L.SIGNUP_WHY[msg.why] or msg.why))
+	refresh()
+end
+
+-- The view's calls -------------------------------------------------------------------------------------------------------
+
+-- View is what the members' view shows: { raids (SignupCore.View's, the player's answer in each), relay (the raids are
+-- this addon's own site data), generated, from and at (the officer and when the raids came), officer (the best one
+-- online), asking (an ask has no answer yet), pending (signups taken here that wait for a reload), member }.
+function G.View()
+	local m = G.Member()
+	if G.IsRelay() then
+		local sync = Loot.EditedSync()
+		local raids = Core.View(sync, Loot.DB(), myName())
+		for _, raid in ipairs(raids) do raid.here = true end
+		return { relay = true, raids = raids, generated = sync.generated, member = m, pending = Loot.PendingSignups() }
+	end
+	return {
+		raids = m and m.Raids or {}, member = m, from = m and m.From, at = m and m.At, generated = m and m.Generated,
+		officer = G.Best(), asking = not state.replied and state.asked > 0 and now() - state.asked < 30,
+	}
+end
+
+-- Change changes the player's signup for a raid of the view (SignupCore.Edit: fields status, spec or item). An
+-- officer's addon with the site's data keeps it in its records at once; any other sends it to an officer DEBOUNCE
+-- seconds after the last change, or keeps it until one is online. A spec chosen before an answer waits as a draft.
+-- false and why when the change is not allowed.
+function G.Change(id, fields)
+	local ok, why = G.CanSignUp()
+	if not ok then return false, why end
+	local view, raid = G.View(), nil
+	for _, r in ipairs(view.raids) do
+		if r.id == id then raid = r end
+	end
+	local m = view.member
+	if not raid or not m then return false, "raid" end
+	local rec
+	rec, why = Core.Edit(Core.Shown(m, raid), raid, fields)
+	if not rec then return false, why end
+	rec.Raid, rec.At = id, now()
+	if view.relay and rec.Status then
+		local su = Core.Outgoing(rec, raid)
+		su.Name = myName()
+		if not su.Name then return false, "raid" end
+		m.Pending[id] = nil
+		Core.Put(Loot.DB(), su, su.Name, now())
+	else
+		rec.State = rec.Status and "pending" or "draft"
+		rec.Next = now() + DEBOUNCE
+		m.Pending[id] = rec
+		if rec.Status and not view.relay then after(DEBOUNCE, G.Flush) end
+	end
+	refresh()
+	return true
+end
+
+-- Opened is told the members' view is shown: without raids from an officer in this session, they are asked for. The
+-- player has seen the raids then, so the signup no longer opens by itself in this session.
+function G.Opened()
+	state.prompted = true
+	if G.IsRelay() or state.replied then return end
+	if G.Best() then
+		if now() - state.opened >= REFRESH_EVERY then
+			state.opened = now()
+			G.Request()
+		end
+	else
+		G.Ask(ASK_OPEN)
+	end
+end
+
+-- Refresh asks for the raids again ("Ask again"): of the best officer online, or of the guild when none is known.
+function G.Refresh()
+	if now() - state.refreshed < REFRESH_EVERY then return false end
+	state.refreshed = now()
+	state.replied = false
+	if G.Best() then return G.Request() end
+	return G.Ask(0)
+end
+
+-- The signup that opens by itself ----------------------------------------------------------------------------------------
+
+-- shown says a frame of the game's (by its global name) is on screen.
+local function shown(name)
+	local w = _G[name]
+	return type(w) == "table" and type(w.IsShown) == "function" and w:IsShown() and true or false
+end
+
+-- busy says the game is not quiet enough for a window to open by itself: a fight, an instance, typing, or a window the
+-- player has open (this addon's, or one of the game's panels, its menu or its map).
+local function busy()
+	if safe(InCombatLockdown) or safe(UnitAffectingCombat, "player") or safe(IsInInstance) then return true end
+	if safe(GetCurrentKeyBoardFocus) then return true end
+	if addon.LootUI and addon.LootUI.IsShown() then return true end
+	local popup = addon.LootPopup and addon.LootPopup.Frame()
+	if popup and popup:IsShown() then return true end
+	for _, side in ipairs({ "left", "center", "right", "doublewide", "fullscreen" }) do
+		if safe(GetUIPanel, side) then return true end
+	end
+	return shown("GameMenuFrame") or shown("WorldMapFrame")
+end
+
+-- settle waits SETTLE seconds of quiet (after a loading screen or a fight) before the signup may open by itself.
+local function settle()
+	state.settled = math.max(state.settled or 0, clock() + SETTLE)
+	after(SETTLE + 0.5, G.Prompt)
+end
+
+-- open shows the Raid tab's signup face on a raid.
+local function open(raid)
+	local LootUI, RaidUI, SignupUI = addon.LootUI, addon.RaidUI, addon.SignupUI
+	if not (LootUI and RaidUI and SignupUI) then return false end
+	LootUI.Show("raid")
+	RaidUI.SetMode("signup")
+	SignupUI.Open(raid.id)
+	return true
+end
+
+-- Prompt opens the signup by itself on the soonest coming raid the player has not answered (SignupCore.Prompt): once a
+-- raid, with the others in the list counted as shown, and at most once a session. Only with the setting on, at the
+-- raids' level, and when the game is quiet; until then the next tick looks again. A member's addon goes by the raids an
+-- officer sent in this session (the ones kept from before may be stale: an answer given on the site since would not
+-- show), an officer's with the site's data by that data. true when it opened.
+function G.Prompt()
+	if state.prompted or not state.due then return false end
+	if Loot.DB().Settings.AutoSignup == false then
+		state.due = false
+		return false
+	end
+	if not state.settled or clock() < state.settled or not G.CanSignUp() or busy() then return false end
+	local view = G.View()
+	local m = view.member
+	if not m or not view.relay and not state.replied then return false end
+	local t = now()
+	local raids = Core.Prompt(m, view.raids, t)
+	Core.Prompted(m, view.raids, t)
+	state.due = false
+	if #raids == 0 or not open(raids[1]) then return false end
+	state.prompted = true
+	Core.Prompted(m, view.raids, t, raids)
+	say(string.format(L.SIGNUP_AUTO, raids[1].title or "?"))
+	return true
+end
+
+-- Messages -------------------------------------------------------------------------------------------------------------
+
+local CHANNELS = {
+	H = { GUILD = true, WHISPER = true }, A = { GUILD = true }, Q = { WHISPER = true }, R = { WHISPER = true },
+	S = { WHISPER = true }, K = { WHISPER = true }, N = { WHISPER = true },
+}
+local HANDLERS = { H = onHello, A = onAsk, Q = onRequest, R = onReply, S = onSignup, K = onAck, N = onRefuse }
+
+-- OnMessage reads an addon message (CHAT_MSG_ADDON: prefix, text, channel, sender): a frame, and once a message is
+-- whole, what it says. Messages from the player, of another prefix, on a channel their kind does not use, or that the
+-- client hides from addons (secret values) are ignored.
+function G.OnMessage(prefix, text, channel, sender)
+	if prefix ~= Comm.PREFIX or secret(text) or secret(sender) or secret(channel) then return end
+	if type(text) ~= "string" or type(sender) ~= "string" or sender == "" or isMe(sender) then return end
+	local payload = inbox:Add(sender, text, now())
+	if not payload then return end
+	local records = Comm.Decode(payload)
+	local kind = records[1] and records[1][1]
+	if not HANDLERS[kind] or not CHANNELS[kind][channel] then return end
+	local msg
+	if kind == "R" then
+		local m, kept = G.Member(), {}
+		for _, raid in ipairs(m and m.Raids or {}) do
+			if raid.id then kept[raid.id] = raid end
+		end
+		msg = Comm.ParseReply(records, kept)
+	else
+		msg = Comm.Parse(records)
+	end
+	if msg then HANDLERS[kind](sender, msg, channel) end
+end
+
+-- adopt takes the player's own signups that wait for an officer into this addon's records, once it keeps signups
+-- itself (Sidekick came to this computer, or the player became an officer): nobody else would take them.
+local function adopt(m)
+	local name, sync = myName(), Loot.EditedSync()
+	if not name then return end
+	for id, p in pairs(m.Pending) do
+		if p.State == "pending" and p.Status then
+			local raid = LootCore.RaidByID(sync, id)
+			if raid and raid.status ~= "done" then
+				local su = Core.Outgoing(p, raid)
+				su.Name = name
+				Core.Put(Loot.DB(), su, name, now())
+			end
+			m.Pending[id] = nil
+		end
+	end
+end
+
+-- tick looks at what waits: a signup an officer left unanswered counts against it (after MISSES it is no longer counted
+-- on), and the signups due go again. The signup that waits for a quiet moment to open by itself gets one more look.
+local function tick()
+	inbox:Purge(now())
+	G.Prompt()
+	local m = G.Member()
+	if not m then return end
+	if G.IsRelay() then return adopt(m) end
+	local t = now()
+	for _, p in pairs(m.Pending) do
+		if p.State == "pending" and p.Sent and t - p.Sent >= ACK_WAIT then
+			local key = fold(p.To)
+			local o = officers[key]
+			if o then
+				o.misses = (o.misses or 0) + 1
+				if o.misses >= MISSES then officers[key] = nil end
+			end
+			p.Sent = nil
+		end
+	end
+	G.Flush()
+end
+
+-- The game's line for a whisper to someone offline ("No player named '%s' is currently playing."): an officer it names
+-- is no longer counted on, what waits for them is dropped, and the line is hidden when the addon whispered them.
+local notFound = Comm.Pattern(type(ERR_CHAT_PLAYER_NOT_FOUND_S) == "string" and ERR_CHAT_PLAYER_NOT_FOUND_S or nil)
+
+local function offline(msg)
+	if not notFound or type(msg) ~= "string" or secret(msg) then return nil end
+	return msg:match(notFound)
+end
+
+local function onSystem(msg)
+	local name = offline(msg)
+	if not name then return end
+	local key = fold(name)
+	officers[key] = nil
+	outbox:Drop(function(target) return fold(target) == key end)
+end
+
+if type(ChatFrame_AddMessageEventFilter) == "function" then
+	pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_SYSTEM", function(_, _, msg)
+		local name = offline(msg)
+		local at = name and whispered[fold(name)]
+		return at ~= nil and now() - at < QUIET
+	end)
+end
+
+-- Events ---------------------------------------------------------------------------------------------------------------
+
+local itemRefresh = false
+local frame = CreateFrame("Frame")
+local handlers = {
+	PLAYER_LOGIN = function()
+		state.loggedIn, state.due = now(), true
+		local m = G.Member()
+		if m then Core.PruneMember(m, now()) end
+		G.AskRoster()
+		after(HELLO_AFTER, G.Announce)
+		after(ASK_AFTER, function() G.Ask(0) end)
+		if type(C_Timer) == "table" and type(C_Timer.NewTicker) == "function" and not G.ticker then
+			G.ticker = safe(C_Timer.NewTicker, TICK, tick)
+		end
+	end,
+	GUILD_ROSTER_UPDATE = function()
+		G.ReadRoster()
+		local waiting = unheard
+		unheard = {}
+		for _, h in pairs(waiting) do onHello(h.sender, h.msg) end
+		-- The rank may come only with the roster: an officer then says hello as soon as it is known.
+		if state.loggedIn and now() - state.loggedIn >= HELLO_AFTER then G.Announce() end
+	end,
+	CHAT_MSG_ADDON = G.OnMessage,
+	CHAT_MSG_SYSTEM = onSystem,
+	-- A loading screen (the login and a reload too) or a fight: the signup opens by itself only once it is quiet.
+	PLAYER_ENTERING_WORLD = settle,
+	PLAYER_REGEN_ENABLED = settle,
+	-- An item's name arrived from the server: the loot list shows it (once for a burst).
+	GET_ITEM_INFO_RECEIVED = function()
+		if itemRefresh or not (addon.SignupUI and addon.SignupUI.Shown()) then return end
+		itemRefresh = true
+		local function go()
+			itemRefresh = false
+			addon.SignupUI.Refresh()
+		end
+		if not after(0.3, go) then go() end
+	end,
+}
+for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
+frame:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)
+G.Tick = tick

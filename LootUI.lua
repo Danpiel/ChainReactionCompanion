@@ -292,6 +292,11 @@ function UI.Toggle()
 	if f and f:IsShown() then f:Hide() else UI.Show() end
 end
 
+-- IsShown says the window is open (without making it).
+function UI.IsShown()
+	return f ~= nil and f:IsShown() and true or false
+end
+
 -- Frame is the window, made if needed (the other views build into it).
 function UI.Frame()
 	if not f then create() end

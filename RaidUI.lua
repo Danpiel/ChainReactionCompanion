@@ -11,6 +11,9 @@
 --
 -- Only the guild master and officers change raids (Loot.IsOfficer, as on the site): for anyone else the list has no
 -- SR buttons and the details cannot be edited; Loot.EditRaid refuses them too.
+--
+-- The tab has a second face, the members' signup for the coming raids (SignupUI.lua), which any rank uses: an officer
+-- with the site's data sees the management first and switches with a button, anyone else sees the signup first.
 local _, addon = ...
 local Core, Invite, Options, L, Style = addon.InviteCore, addon.Invite, addon.Options, addon.L, addon.Style
 local LootCore = addon.LootCore
@@ -27,6 +30,7 @@ local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }
 local ROLE_ICONS = { tank = "tank", healer = "healer", dps = "dps" }
 local SR_MIN, SR_MAX, TITLE_MAX = 1, 3, 80 -- as the site takes them
 local v
+local mode -- "manage" or "signup" once the player chose a face in this session; nil: UI.Mode decides
 
 local function text(parent, font, width, color)
 	return Style.Text(parent, font, width, color)
@@ -52,14 +56,27 @@ local function selected()
 	return v and v.raidID and LootCore.RaidByID(Loot().Sync(), v.raidID)
 end
 
--- Open shows a raid's details; nil goes back to the list.
+-- Mode is the tab's face: the management of the site's raids ("manage") or the members' signup ("signup"). Until the
+-- player picks one, an officer with the site's data manages and anyone else signs up.
+function UI.Mode()
+	if mode then return mode end
+	return Loot().IsOfficer() and Loot().SiteSync() ~= nil and "manage" or "signup"
+end
+
+-- SetMode switches the tab's face for the rest of the session.
+function UI.SetMode(m)
+	mode = m == "signup" and "signup" or "manage"
+	UI.Refresh()
+end
+
+-- Open shows a raid's details in the management; nil goes back to its list.
 function UI.Open(id)
 	if not v then return end
 	-- A field being typed in is taken first, for the raid it belongs to.
 	if v.title then v.title:ClearFocus() end
 	if v.starts then v.starts:ClearFocus() end
 	v.raidID = id
-	UI.Refresh()
+	UI.SetMode("manage")
 end
 
 -- toggleSR closes a raid's soft reserves, or opens them again.
@@ -265,6 +282,13 @@ local function build(f)
 	v:Hide()
 	buildList(f)
 	buildDetail(f)
+	-- The switch to the members' signup sits in the list's head, left of the raids' count. It is made after the
+	-- management's own buttons, and the signup's view after it.
+	local l = v.list
+	l.signup = Style.Button(l.header, L.SIGNUP_OPEN, 112, function() UI.SetMode("signup") end, nil, 20, "invite")
+	l.signup:SetPoint("RIGHT", l.header, "RIGHT", -22, 0)
+	l.header.right:SetPoint("RIGHT", l.signup, "LEFT", -8, 0)
+	if addon.SignupUI then addon.SignupUI.Attach(v, f) end
 end
 
 function UI.Attach(f, shown)
@@ -272,6 +296,7 @@ function UI.Attach(f, shown)
 	if v then
 		v:SetShown(shown)
 		if shown then Invite.AskRoster() end
+		if shown and UI.Mode() == "signup" and addon.Signup then addon.Signup.Opened() end
 	end
 end
 
@@ -300,8 +325,9 @@ local function dataText(sync)
 	local loot = Loot()
 	if not sync then return L.NO_SITE_DATA_UI end
 	local s = string.format(L.RAIDS_DATA, sync.generated and loot.Date(sync.generated) or "?")
-	local n = loot.PendingEdits()
+	local n, signups = loot.PendingEdits(), loot.PendingSignups()
 	if n > 0 then s = s .. "\n" .. Style.Color("warn", string.format(L.RAIDS_PENDING, n)) end
+	if signups > 0 then s = s .. "\n" .. Style.Color("warn", string.format(L.RAIDS_SIGNUPS_PENDING, signups)) end
 	return s
 end
 
@@ -436,9 +462,11 @@ local function refreshDetail(raid)
 		local x = shown[i]
 		if x then
 			local su = x.su
-			fs:SetText(string.format("%s %s  %s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
+			-- A signup taken in the game that has not reached the site yet carries a clock.
+			fs:SetText(string.format("%s %s  %s%s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
 				Style.Color(STATE_COLOR[x.state], su.name), Style.Color("dim", L.INV_STATE[x.state]),
-				su.status == "maybe" and Style.Color("warn", L.INV_MAYBE_TAG) or ""))
+				su.status == "maybe" and Style.Color("warn", L.INV_MAYBE_TAG) or "",
+				su.pending and " " .. Style.Inline("clock", 11, "warn") or ""))
 		else
 			fs:SetText("")
 		end
@@ -454,6 +482,14 @@ end
 
 function UI.Refresh()
 	if not v or not v:IsShown() then return end
+	local signup = UI.Mode() == "signup" and addon.SignupUI ~= nil
+	if addon.SignupUI then addon.SignupUI.SetShown(signup) end
+	if signup then
+		v.list:Hide()
+		v.detail:Hide()
+		addon.SignupUI.Refresh()
+		return
+	end
 	local sync = Loot().Sync()
 	local raid = selected()
 	if v.raidID and not raid then v.raidID = nil end -- the raid left the site's data

@@ -59,9 +59,18 @@ function Loot.SiteSync()
 	return Core.Sync(_G.ChronicleLootSync)
 end
 
--- Sync is the site's data with the raid edits made here that have not reached the site yet (LootCore.WithEdits).
-function Loot.Sync()
+-- EditedSync is the site's data with the raid edits made here that have not reached the site yet
+-- (LootCore.WithEdits), the signups as the site has them: what members are told (SignupGame.lua).
+function Loot.EditedSync()
 	return Core.WithEdits(Loot.SiteSync(), Loot.DB())
+end
+
+-- Sync is the site's data with the raid edits made here and the raid signups taken here (SignupCore.WithSignups) that
+-- have not reached the site yet: the raids as they will be once Sidekick has uploaded both.
+function Loot.Sync()
+	local sync = Loot.EditedSync()
+	if addon.SignupCore then sync = addon.SignupCore.WithSignups(sync, Loot.DB()) end
+	return sync
 end
 
 -- EditRaid changes a site raid from the Raid tab (LootCore.EditRaid): fields Status, Title, Starts, SR. Sidekick
@@ -80,6 +89,12 @@ end
 -- PendingEdits is how many raids have changes made here that have not reached the site yet.
 function Loot.PendingEdits()
 	return Core.PendingCount(Loot.DB(), Loot.SiteSync())
+end
+
+-- PendingSignups is how many raid signups taken here (members' and the player's own) have not reached the site yet.
+function Loot.PendingSignups()
+	if not addon.SignupCore then return 0 end
+	return addon.SignupCore.PendingCount(Loot.DB(), Loot.SiteSync())
 end
 
 -- Reload reloads the interface: the game writes the SavedVariables (Sidekick then uploads the awards and raid edits)
@@ -504,6 +519,10 @@ local function slash(msg)
 		if addon.LootPopup then addon.LootPopup.Toggle() end
 	elseif cmd == "raids" then
 		if addon.LootUI then addon.LootUI.Show("raid") end
+		if addon.RaidUI then addon.RaidUI.SetMode("manage") end
+	elseif cmd == "signup" or cmd == "sr" then
+		if addon.LootUI then addon.LootUI.Show("raid") end
+		if addon.RaidUI then addon.RaidUI.SetMode("signup") end
 	elseif cmd == "guild" then
 		if addon.LootUI then addon.LootUI.Show("guild") end
 	elseif cmd == "invite" then
@@ -527,6 +546,7 @@ local handlers = {
 		local db = Loot.DB()
 		Core.Prune(db, now())
 		Core.PruneEdits(db, Loot.SiteSync(), now())
+		if addon.SignupCore then addon.SignupCore.Prune(db, Loot.SiteSync(), now()) end
 		Loot.parse = Core.RollParser(type(RANDOM_ROLL_RESULT) == "string" and RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)")
 		hookTooltips()
 		refresh()

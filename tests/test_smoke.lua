@@ -264,7 +264,9 @@ ChronicleLootSync = {
 	uploaded = { awards = clock - 3600, roster = 0, bank = 0, calendar = 0 },
 	raids = { {
 		id = 42, title = "MC", zone = 2717, instance = 409, starts = clock + 1800, status = "open", sr = 1,
-		reserves = { { item = 18814, name = "Тошка", slug = "тошка-а" } }, hard = {}, items = {}, awards = {},
+		reserves = { { item = 18814, name = "Тошка", slug = "тошка-а" } }, hard = { { item = 17076, note = "" } },
+		items = { [18814] = { name = "Choker of the Fire Lord", quality = 4 } }, awards = {},
+		loot = { { boss = "Ragnaros", items = { 18814, 17076, 17204 } } }, locks = clock + 1200,
 		signups = {
 			{ name = "Тошка", slug = "тошка-а", status = "yes", role = "tank", group = 1 },
 			{ name = "Вася", slug = "вася-б", status = "yes", role = "healer", group = 0 },
@@ -317,6 +319,50 @@ local function clickAll(view)
 	end
 	return n
 end
+
+-- The signup opens by itself on MC, which the officer has not answered: not in the instance, not in a fight, a few
+-- quiet seconds after either, then on the raid's page of the Raid tab's signup face; once a session.
+do
+	local Signup = addon.Signup
+	assert(not UI.IsShown(), "not in an instance")
+	where = { false, "none" }
+	fire("PLAYER_ENTERING_WORLD", false, false)
+	runTimers()
+	assert(not UI.IsShown(), "a few quiet seconds first")
+	function InCombatLockdown() return true end
+	clock = clock + 6
+	Signup.Tick()
+	assert(not UI.IsShown(), "not in a fight")
+	function InCombatLockdown() return false end
+	fire("PLAYER_REGEN_ENABLED")
+	runTimers()
+	clock = clock + 4
+	Signup.Tick()
+	assert(not UI.IsShown(), "a few quiet seconds after the fight")
+	clock = clock + 2
+	Signup.Tick()
+	assert(UI.IsShown() and addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown())
+	assert(UI.Frame().subtitle:GetText():find("MC", 1, true), "the raid's page")
+	local answers = 0
+	for _, w in ipairs(visible("Button")) do
+		if w:GetText() == L.ANSWERS.yes or w:GetText() == L.ANSWERS.no then answers = answers + 1 end
+	end
+	assert(answers == 2, "the answers to pick")
+	assert(printed[#printed] == L.SIGNUP_PREFIX .. string.format(L.SIGNUP_AUTO, "MC"))
+	assert(Signup.Member().Prompted[42])
+	UI.Toggle()
+	clock = clock + 60
+	Signup.Tick()
+	assert(not UI.IsShown(), "once a session")
+	-- Back in the instance, the management and the list, as the tests below expect.
+	addon.SignupUI.Open(nil)
+	addon.RaidUI.SetMode("manage")
+	where = { true, "raid" }
+	fire("PLAYER_ENTERING_WORLD", false, false)
+	runTimers()
+	assert(logging)
+end
+
 for _, view in ipairs({ "loot", "raid", "guild", "options" }) do
 	UI.Show(view)
 	UI.Refresh()
@@ -402,6 +448,16 @@ for _, w in ipairs(visible("Button")) do
 end
 assert(greyed == 3, greyed)
 s.AutoLog = true
+-- The signup that opens by itself has its switch with the loot settings, on by default.
+local autoSignup
+for _, w in ipairs(visible("Button")) do
+	if rawget(w, "label") and w.label:GetText() == L.OPT_AUTOSIGNUP then autoSignup = w end
+end
+assert(autoSignup and addon.Loot.DB().Settings.AutoSignup ~= false)
+autoSignup.scripts.OnClick(autoSignup, "LeftButton")
+assert(addon.Loot.DB().Settings.AutoSignup == false)
+autoSignup.scripts.OnClick(autoSignup, "LeftButton")
+assert(addon.Loot.DB().Settings.AutoSignup == true)
 
 -- The Settings tab's fields: the keywords are tidied, the roll length kept in 5…60 s.
 UI.Show("options")
@@ -522,6 +578,75 @@ assert(printed[#printed]:find(L.RAID_OFFICERS_ONLY, 1, true))
 function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
 click(button(L.RAIDS_BACK), "back")
 assert(button(L.SR_CLOSE), "an officer has them again")
+
+-- The tab's other face, the members' signup. An officer's addon with Sidekick's data keeps the player's own signup for
+-- Sidekick at once; the management's head counts it and the raid's sign-ups mark it until the site has it.
+local Signups = addon.SignupCore
+local function texts()
+	local out = {}
+	for _, fs in ipairs(visible("FontString")) do out[#out + 1] = fs:GetText() end
+	return table.concat(out, "\n")
+end
+local function itemRow(id)
+	for _, w in ipairs(visible("Button")) do
+		if rawget(w, "item") == id then return w end
+	end
+end
+loot.Signups = {}
+assert(addon.RaidUI.Mode() == "manage")
+click(button(L.SIGNUP_OPEN), "sign up")
+assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown() and not button(L.SR_CLOSE))
+assert(button(L.RELOAD) and button(L.RAIDS_HEADER), "an officer's addon reloads; the management is a click away")
+assert(texts():find(string.format(L.SIGNUP_FROM_SITE, addon.Loot.Date(ChronicleLootSync.generated)), 1, true))
+addon.SignupUI.Open(42)
+assert(button(L.RAIDS_BACK) and UI.Frame().subtitle:GetText():find("MC", 1, true))
+assert(texts():find(L.SIGNUP_CANNOT.answer, 1, true), "no reserves before an answer")
+click(button(L.ANSWERS.maybe), "maybe")
+local own = Signups.Find(loot, 42, "Данпиэль")
+assert(own and own.Status == "maybe" and own.By == "Данпиэль" and own.Uid == "42:Данпиэль" and own.Spec == nil)
+click(button(L.SPECS.mage_dps), "spec")
+assert(Signups.Find(loot, 42, "Данпиэль").Spec == "mage_dps")
+click(itemRow(18814), "reserve")
+own = Signups.Find(loot, 42, "Данпиэль")
+assert(own.Reserves and #own.Reserves == 1 and own.Reserves[1] == 18814)
+click(itemRow(17076), "a hard reserve")
+assert(#Signups.Find(loot, 42, "Данпиэль").Reserves == 1 and texts():find(L.SIGNUP_CANNOT.hard, 1, true))
+click(itemRow(17204), "past the SR")
+assert(#Signups.Find(loot, 42, "Данпиэль").Reserves == 1 and texts():find(L.SIGNUP_CANNOT.full, 1, true))
+assert(texts():find(L.SIGNUP_STATE.saved, 1, true) and texts():find("Choker of the Fire Lord", 1, true))
+assert(texts():find(string.format(L.ITEM, 17204), 1, true), "an item without a name yet")
+click(button(L.RAIDS_BACK), "back")
+assert(texts():find(L.ANSWERS.maybe, 1, true) and texts():find(L.SIGNUP_STATES.saved, 1, true))
+click(button(L.RAIDS_HEADER), "the management")
+assert(addon.RaidUI.Mode() == "manage" and button(L.SR_CLOSE))
+assert(texts():find(string.format(L.RAIDS_SIGNUPS_PENDING, 1), 1, true))
+addon.RaidUI.Open(42)
+local marked = false
+for _, fs in ipairs(visible("FontString")) do
+	local s = fs:GetText()
+	if s:find("Данпиэль", 1, true) and s:find(addon.Style.IconPath("clock"), 1, true) then marked = true end
+end
+assert(marked, "the signup taken here carries a clock")
+click(button(L.RAIDS_BACK), "back")
+-- /cr signup and /cr raids switch the faces.
+SlashCmdList.CRLOOT("signup")
+assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown())
+SlashCmdList.CRLOOT("raids")
+assert(addon.RaidUI.Mode() == "manage" and not addon.SignupUI.Shown())
+-- A member's addon does not keep signups, even with the site's data: the raids come from an officer online (none in
+-- this test), and below level 60 the view says the character cannot sign up.
+function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+function UnitLevel() return 58 end
+addon.RaidUI.SetMode("signup")
+local said = texts()
+assert(said:find(L.SIGNUP_CANNOT.level, 1, true) and said:find(L.SIGNUP_OFFICER_OFF, 1, true))
+assert(said:find(addon.Style.Glyphs(L.SIGNUP_ASKING), 1, true) or said:find(L.SIGNUP_NO_DATA, 1, true))
+addon.SignupUI.Open(42)
+assert(not button(L.ANSWERS.yes) and button(L.SIGNUP_ASK), "no such raid here: the list")
+function UnitLevel() return 60 end
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+loot.Signups = {}
+addon.RaidUI.SetMode("manage")
 
 -- The master looter's loot window: it opens with a boss's loot in the guild's raid, runs the roll and goes when the
 -- loot is closed and nothing waits. /cr loot opens it by hand.

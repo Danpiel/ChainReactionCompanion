@@ -1,0 +1,487 @@
+-- Raid signups taken in the game, without the game: the site's spec keys and the role each gives, the records an
+-- officer's addon keeps for CR Sidekick (ChronicleCompanionForeverDB.loot.Signups, docs/cr-loot-sync.md of Sidekick),
+-- how they lie over the site's data until the site has them, what a member's addon is told of each coming raid, and how
+-- a member's own signup stands: waiting for an officer, handed to one, refused, on the site. SignupGame.lua drives it,
+-- CommCore.lua carries it between the addons, SignupUI.lua shows it.
+local _, addon = ...
+local S = {}
+addon.SignupCore = S
+local Loot = addon.LootCore
+
+S.LEVEL = 60 -- the raids' level: a character below it cannot sign up
+S.SR_MAX = 3 -- reserves per character at most, as the site takes them
+S.KEEP = 7 * 86400 -- a record Sidekick never took is dropped after this long, as the raid edits are
+S.MEMBER_KEEP = 14 * 86400 -- a member's own signup no officer settled is dropped after this long
+S.ANSWERS = { "yes", "maybe", "no" }
+S.STATUSES = { yes = true, maybe = true, no = true }
+
+-- Specs ----------------------------------------------------------------------------------------------------------------
+
+-- SPECS are the site's spec keys (wow.Spec) by class (the game's class file name), in the site's order.
+S.SPECS = {
+	WARRIOR = { "warrior_dps", "warrior_protection" },
+	PALADIN = { "paladin_holy", "paladin_protection", "paladin_retribution" },
+	HUNTER = { "hunter_dps" },
+	ROGUE = { "rogue_dps" },
+	PRIEST = { "priest_healer", "priest_dps" },
+	SHAMAN = { "shaman_elemental", "shaman_enhancement", "shaman_restoration" },
+	MAGE = { "mage_dps" },
+	WARLOCK = { "warlock_dps" },
+	DRUID = { "druid_balance", "druid_feralcat", "druid_feralbear", "druid_restoration" },
+}
+-- The roles the specs give on the site; every other spec is dps.
+local ROLES = {
+	warrior_protection = "tank", paladin_protection = "tank", druid_feralbear = "tank",
+	paladin_holy = "healer", priest_healer = "healer", shaman_restoration = "healer", druid_restoration = "healer",
+}
+local CLASS = {}
+for class, specs in pairs(S.SPECS) do
+	for _, key in ipairs(specs) do CLASS[key] = class end
+end
+
+-- RoleOf is the role a spec key gives ("tank", "healer", "dps"); nil for an unknown key.
+function S.RoleOf(spec)
+	if CLASS[spec] then return ROLES[spec] or "dps" end
+end
+
+-- ValidSpec says spec is a site spec key, of class when it is known.
+function S.ValidSpec(spec, class)
+	return CLASS[spec] ~= nil and (class == nil or CLASS[spec] == class)
+end
+
+-- Name is a character's first name as the site knows it, from a name as the game gives it ("Тошка-Realm", "Danpiel
+-- Evergrowing"): the realm and a surname go, the letters keep their case. nil when nothing is left.
+function S.Name(s)
+	if type(s) ~= "string" then return nil end
+	return s:match("^%s*([^%s%-]+)")
+end
+
+local function list(t)
+	return type(t) == "table" and t or {}
+end
+
+local function copy(t)
+	if type(t) ~= "table" then return nil end
+	local out = {}
+	for i, v in ipairs(t) do out[i] = v end
+	return out
+end
+
+-- SameSet says two lists hold the same items in any order; nil equals only nil.
+function S.SameSet(a, b)
+	if a == nil or b == nil then return a == b end
+	if #a ~= #b then return false end
+	local n = {}
+	for _, x in ipairs(a) do n[x] = (n[x] or 0) + 1 end
+	for _, x in ipairs(b) do
+		if not n[x] or n[x] == 0 then return false end
+		n[x] = n[x] - 1
+	end
+	return true
+end
+
+-- The officer's records (ChronicleCompanionForeverDB.loot.Signups) ----------------------------------------------------
+-- One record per raid and character, as the contract has it: { Uid = "<raid>:<name>", Raid, Name, Status, Spec,
+-- Reserves, At, Changed, By }. Spec and Reserves are absent when the member left them as they were; At is when the
+-- member made the signup (their addon's clock), Changed when this addon last changed the record, By the officer.
+-- CR Sidekick uploads them after a /reload or logout and says so in LootSync.lua (uploaded.signups).
+
+function S.Records(db)
+	if type(db.Signups) ~= "table" then db.Signups = {} end
+	return db.Signups
+end
+
+-- Uploaded is when Sidekick last uploaded the signups (0: never, or a Sidekick that does not).
+function S.Uploaded(sync)
+	local up = sync and type(sync.uploaded) == "table" and sync.uploaded.signups
+	return type(up) == "number" and up or 0
+end
+
+-- Pending says the record has not reached the site yet.
+function S.Pending(rec, sync)
+	return type(rec) == "table" and (rec.Changed or 0) > S.Uploaded(sync)
+end
+
+-- Find is the character's record for a raid (and its place); nil without one.
+function S.Find(db, raid, name)
+	local key = Loot.Fold(name)
+	if key == "" then return nil end
+	for i, rec in ipairs(S.Records(db)) do
+		if type(rec) == "table" and rec.Raid == raid and Loot.Fold(rec.Name) == key then return rec, i end
+	end
+end
+
+-- Put keeps a signup ({Raid, Name, Status, Spec, Reserves, At}) the officer's addon took, by the officer by: a new
+-- record, or the character's record for the raid replaced whole (Changed now). A signup older than the one kept (an
+-- earlier At) and the same signup again change nothing. Returns the record kept and whether it changed.
+function S.Put(db, su, by, now)
+	local old, i = S.Find(db, su.Raid, su.Name)
+	if old and ((old.At or 0) > (su.At or 0) or old.At == su.At and old.Status == su.Status and old.Spec == su.Spec
+		and S.SameSet(old.Reserves, su.Reserves)) then
+		return old, false
+	end
+	local rec = {
+		Uid = su.Raid .. ":" .. su.Name, Raid = su.Raid, Name = su.Name, Status = su.Status, Spec = su.Spec,
+		Reserves = copy(su.Reserves), At = su.At or now, Changed = now, By = by or "",
+	}
+	local recs = S.Records(db)
+	if i then recs[i] = rec else recs[#recs + 1] = rec end
+	return rec, true
+end
+
+-- Prune drops the records the site has (Changed up to uploaded.signups), those Sidekick never took within KEEP, and
+-- broken ones.
+function S.Prune(db, sync, now)
+	local kept = {}
+	for _, rec in ipairs(S.Records(db)) do
+		if type(rec) == "table" and rec.Uid and type(rec.Raid) == "number" and type(rec.Name) == "string"
+			and S.Pending(rec, sync) and (rec.Changed or 0) >= now - S.KEEP then
+			kept[#kept + 1] = rec
+		end
+	end
+	db.Signups = kept
+end
+
+-- PendingCount is how many records have not reached the site yet.
+function S.PendingCount(db, sync)
+	local n = 0
+	for _, rec in ipairs(S.Records(db)) do
+		if S.Pending(rec, sync) then n = n + 1 end
+	end
+	return n
+end
+
+-- Overlay is a copy of the site's raid with signups (records not on the site yet) laid over it: the character's answer
+-- and spec replace the site's (keeping their place, group and slug), a "no" moves them to `declined` and takes their
+-- reserves back, the items they picked replace their reserves while the raid's reserves are open (up to its SR,
+-- without hard reserves and items off its loot list, as the site does). Entries laid over carry .pending (the
+-- record); the raid counts the records in .signupsPending.
+function S.Overlay(raid, recs)
+	local out = {}
+	for k, v in pairs(raid) do out[k] = v end
+	local signups, declined, reserves = copy(list(raid.signups)), copy(list(raid.declined)), copy(list(raid.reserves))
+	local onList
+	for _, b in ipairs(list(raid.loot)) do
+		for _, item in ipairs(list(type(b) == "table" and b.items)) do
+			onList = onList or {}
+			onList[item] = true
+		end
+	end
+	for _, rec in ipairs(recs) do
+		local key = Loot.Fold(rec.Name)
+		local prev, place, slug
+		for j = #signups, 1, -1 do
+			if Loot.Fold(signups[j].name) == key then
+				prev, place = signups[j], j
+				table.remove(signups, j)
+			end
+		end
+		for j = #declined, 1, -1 do
+			if Loot.Fold(declined[j].name) == key then
+				slug = declined[j].slug
+				table.remove(declined, j)
+			end
+		end
+		slug = prev and prev.slug or slug or Loot.SlugOf(raid, rec.Name)
+		local takeBack = rec.Status == "no" or rec.Reserves and out.status == "open"
+		if takeBack then
+			for j = #reserves, 1, -1 do
+				if Loot.Fold(reserves[j].name) == key then table.remove(reserves, j) end
+			end
+		end
+		if rec.Status == "no" then
+			declined[#declined + 1] = { name = rec.Name, slug = slug, pending = rec }
+		else
+			local entry = { name = rec.Name, slug = slug, status = rec.Status, group = prev and prev.group or 0,
+				role = S.RoleOf(rec.Spec) or prev and prev.role, spec = rec.Spec or prev and prev.spec or "", pending = rec }
+			if place then table.insert(signups, place, entry) else signups[#signups + 1] = entry end
+			if takeBack then
+				local n = 0
+				for _, item in ipairs(rec.Reserves) do
+					if n < (out.sr or 0) and not Loot.Hard(raid, item) and (not onList or onList[item]) then
+						reserves[#reserves + 1] = { item = item, name = rec.Name, slug = slug, pending = rec }
+						n = n + 1
+					end
+				end
+			end
+		end
+	end
+	out.signups, out.declined, out.reserves = signups, declined, reserves
+	out.signupsPending = #recs
+	return out
+end
+
+-- WithSignups is the site's data with the records not on the site yet laid over their raids (Overlay); the data
+-- itself when there are none.
+function S.WithSignups(sync, db)
+	if not sync or type(db.Signups) ~= "table" or #db.Signups == 0 then return sync end
+	local byRaid, any = {}, false
+	for _, rec in ipairs(db.Signups) do
+		if S.Pending(rec, sync) and S.STATUSES[rec.Status] and type(rec.Name) == "string" then
+			byRaid[rec.Raid] = byRaid[rec.Raid] or {}
+			table.insert(byRaid[rec.Raid], rec)
+			any = true
+		end
+	end
+	if not any then return sync end
+	local raids, changed = {}, false
+	for i, raid in ipairs(sync.raids) do
+		if byRaid[raid.id] then
+			raids[i], changed = S.Overlay(raid, byRaid[raid.id]), true
+		else
+			raids[i] = raid
+		end
+	end
+	if not changed then return sync end
+	local out = {}
+	for k, v in pairs(sync) do out[k] = v end
+	out.raids = raids
+	return out
+end
+
+-- What a member is told -----------------------------------------------------------------------------------------------
+
+-- Answer is how the site's raid has a character: { status = "yes"|"maybe"|"no"|nil, spec = key or nil, reserves =
+-- { items } }.
+function S.Answer(raid, name)
+	local key = Loot.Fold(name)
+	local out = { reserves = {} }
+	if key == "" then return out end
+	for _, su in ipairs(list(raid.signups)) do
+		if Loot.Fold(su.name) == key and (su.status == "yes" or su.status == "maybe") then
+			out.status = su.status
+			out.spec = type(su.spec) == "string" and su.spec ~= "" and su.spec or nil
+			break
+		end
+	end
+	if not out.status then
+		for _, d in ipairs(list(raid.declined)) do
+			if Loot.Fold(d.name) == key then
+				out.status = "no"
+				break
+			end
+		end
+	end
+	for _, r in ipairs(list(raid.reserves)) do
+		if Loot.Fold(r.name) == key then out.reserves[#out.reserves + 1] = r.item end
+	end
+	return out
+end
+
+-- View is what a member is told of the guild's coming raids (not done), soonest first: each raid's title, zone,
+-- start, state, SR count, closing time, loot list boss by boss, the items' names, hard reserves; the member's answer as
+-- the site has it (mine) and the record of this officer's addon for them that has not reached the site (held).
+-- sync is the site's data with the raid edits laid over it (not the signups: mine is the site's).
+function S.View(sync, db, name)
+	local out = {}
+	for _, raid in ipairs(Loot.SortedRaids(sync)) do
+		if raid.status ~= "done" then
+			local held = name and S.Find(db, raid.id, name)
+			out[#out + 1] = {
+				id = raid.id, title = raid.title, zoneName = raid.zoneName, starts = raid.starts, status = raid.status,
+				sr = raid.sr, locks = raid.locks, loot = list(raid.loot), items = list(raid.items), hard = list(raid.hard),
+				mine = S.Answer(raid, name), held = held and S.Pending(held, sync) and held or nil,
+			}
+		end
+	end
+	return out
+end
+
+-- Check reads a member's signup (CommCore.Parse's S) for the officer's addon to keep. name is the first name of the
+-- message's sender (never the message's own), member their guild roster entry ({class, …}; nil: not in the guild),
+-- sync the officer's site data. Returns the signup ({Raid, Name, Status, Spec, Reserves, At}), or nil and why:
+-- "guild", "raid" (not in the site's data, or done), "spec" (not of the character's class), "bad".
+function S.Check(msg, name, member, sync)
+	if not name or not member then return nil, "guild" end
+	if type(msg.raid) ~= "number" or not S.STATUSES[msg.status] or type(msg.at) ~= "number" then return nil, "bad" end
+	local raid = Loot.RaidByID(sync, msg.raid)
+	if not raid or raid.status == "done" then return nil, "raid" end
+	if msg.spec ~= nil and not S.ValidSpec(msg.spec, member.class) then return nil, "spec" end
+	local reserves
+	if msg.reserves then
+		reserves = {}
+		local seen = {}
+		for _, item in ipairs(msg.reserves) do
+			if type(item) ~= "number" or item <= 0 then return nil, "bad" end
+			if not seen[item] then
+				seen[item] = true
+				reserves[#reserves + 1] = item
+			end
+		end
+		if #reserves > S.SR_MAX then return nil, "bad" end
+	end
+	return { Raid = raid.id, Name = name, Status = msg.status, Spec = msg.spec, Reserves = reserves, At = msg.at }
+end
+
+-- The member's side (ChronicleCompanionForeverDB.signup) ------------------------------------------------------------
+-- By character (name-realm), apart from `loot` (Sidekick never takes it): the raids an officer last sent (Raids, with
+-- At when they came, From the officer, Generated the time of the officer's site data, Uploaded the officer's last
+-- signup upload) and the player's own signups not settled yet (Pending, by raid id): { Raid, Status, Spec,
+-- Reserves, At, State, Officer, Changed, Handed, Why, Next, Sent, To, Tries }. State is "draft" (no answer chosen,
+-- not sent), "pending" (to send, or sent and not acknowledged), "handed" (an officer keeps it: Officer, Changed by
+-- the officer's clock) or "refused" (Why). Prompted lists the raids whose signup opened by itself (at the end).
+
+function S.Member(saved, char)
+	if type(saved.signup) ~= "table" then saved.signup = {} end
+	local s = saved.signup
+	if type(s.Chars) ~= "table" then s.Chars = {} end
+	local c = s.Chars[char]
+	if type(c) ~= "table" then
+		c = {}
+		s.Chars[char] = c
+	end
+	if type(c.Raids) ~= "table" then c.Raids = {} end
+	if type(c.Pending) ~= "table" then c.Pending = {} end
+	return c
+end
+
+-- Shown is the player's answer to show for a raid of the view, and how it stands: their own signup not settled yet,
+-- else the one an officer keeps for them (raid.held: "handed", or "saved" when this is the officer's own addon,
+-- raid.here), else the site's ("site", or "none" without an answer). { status, spec, reserves, state, rec }.
+function S.Shown(m, raid)
+	local mine = raid.mine or {}
+	local p = m and m.Pending[raid.id]
+	if p then
+		return { status = p.Status, spec = p.Spec or mine.spec, reserves = copy(p.Reserves or mine.reserves) or {},
+			state = p.State or "pending", rec = p }
+	end
+	local h = raid.held
+	if h then
+		return { status = h.Status, spec = h.Spec or mine.spec, reserves = copy(h.Reserves or mine.reserves) or {},
+			state = raid.here and "saved" or "handed", rec = h, officer = raid.heldBy }
+	end
+	return { status = mine.status, spec = mine.spec, reserves = copy(mine.reserves) or {},
+		state = mine.status and "site" or "none" }
+end
+
+-- Edit is the player's signup for a raid after one change, from what is shown: fields status (an answer), spec (a
+-- key) or item (an item id to take or give back). A "no" gives every reserve back. nil and why when the change is not
+-- allowed: "closed" (the raid's reserves are not open), "answer" (no "yes" or "maybe" to pick for), "hard" (a hard
+-- reserve), "full" (the raid's SR picked already).
+function S.Edit(shown, raid, fields)
+	local rec = { Status = shown.status, Spec = shown.spec, Reserves = copy(shown.reserves) or {} }
+	if fields.status then
+		rec.Status = fields.status
+		if fields.status == "no" then rec.Reserves = {} end
+	end
+	if fields.spec then rec.Spec = fields.spec end
+	if fields.item then
+		if raid.status ~= "open" then return nil, "closed" end
+		if rec.Status ~= "yes" and rec.Status ~= "maybe" then return nil, "answer" end
+		if Loot.Hard(raid, fields.item) then return nil, "hard" end
+		local at
+		for i, item in ipairs(rec.Reserves) do
+			if item == fields.item then at = i end
+		end
+		if at then
+			table.remove(rec.Reserves, at)
+		elseif #rec.Reserves >= (raid.sr or 0) then
+			return nil, "full"
+		else
+			rec.Reserves[#rec.Reserves + 1] = fields.item
+		end
+	end
+	return rec
+end
+
+-- Outgoing is a signup as it goes to the site: the reserves only while the raid's reserves are open and the answer
+-- is not "no" (otherwise the site keeps or drops them by itself), the whole set then.
+function S.Outgoing(rec, raid)
+	local open = raid and raid.status == "open" and rec.Status ~= "no"
+	return { Raid = rec.Raid, Status = rec.Status, Spec = rec.Spec, Reserves = open and copy(rec.Reserves or {}) or nil,
+		At = rec.At }
+end
+
+-- Matches says the site's answer (mine) shows the signup as sent. A "no" has no spec on the site (declined).
+function S.Matches(rec, mine, raid)
+	if not mine or rec.Status ~= mine.status then return false end
+	if rec.Status ~= "no" and rec.Spec and rec.Spec ~= mine.spec then return false end
+	if rec.Status ~= "no" and rec.Reserves and raid and raid.status == "open"
+		and not S.SameSet(rec.Reserves, mine.reserves or {}) then
+		return false
+	end
+	return true
+end
+
+-- Take keeps the raids an officer sent (reply: CommCore.ParseReply; from: the officer's name) as the member's raids
+-- and settles the player's own signups by them. A signup the site shows as sent is done with; so is one whose
+-- officer no longer keeps it after an upload that came later (the site has answered it: it shows as the site has
+-- it), and one of a raid no longer coming. One whose officer lost it before any upload goes again.
+function S.Take(m, reply, from, now)
+	m.Raids, m.At, m.From = reply.raids, now, from
+	m.Generated, m.Uploaded = reply.generated, reply.uploaded
+	local byID = {}
+	for _, raid in ipairs(reply.raids) do
+		byID[raid.id] = raid
+		if raid.held then raid.heldBy = from end
+	end
+	for id, p in pairs(m.Pending) do
+		local raid = byID[id]
+		if not raid then
+			m.Pending[id] = nil
+		elseif (p.State == "pending" or p.State == "handed") and p.Status and S.Matches(p, raid.mine, raid) then
+			m.Pending[id] = nil
+		elseif p.State == "handed" and Loot.Fold(p.Officer) == Loot.Fold(from) then
+			local h = raid.held
+			if h and h.At == p.At then
+				p.Changed = h.Changed
+			elseif h and (h.At or 0) > (p.At or 0) then
+				m.Pending[id] = nil -- a later signup of the player's, from elsewhere, is kept
+			elseif (reply.uploaded or 0) >= (p.Changed or 0) then
+				m.Pending[id] = nil
+			else
+				p.State, p.Next, p.Sent = "pending", nil, nil
+			end
+		end
+	end
+end
+
+-- PruneMember drops the player's own signups nobody settled within MEMBER_KEEP.
+function S.PruneMember(m, now)
+	for id, p in pairs(m.Pending) do
+		if type(p) ~= "table" or (p.At or 0) < now - S.MEMBER_KEEP then m.Pending[id] = nil end
+	end
+end
+
+-- The signup that opens by itself ---------------------------------------------------------------------------------------
+-- After a login or a reload, a coming raid the player has not answered opens its signup by itself (SignupGame.lua),
+-- once: the member's data keeps the raids it was shown for (Prompted: raid id → true), so a reload does not open it
+-- again, while a raid posted later gets its own.
+
+-- Unanswered says the player has no answer for a raid of the view: none on the site, and no signup of their own
+-- (waiting, handed to an officer, kept, refused, or a spec picked before an answer).
+function S.Unanswered(m, raid)
+	return S.Shown(m, raid).state == "none"
+end
+
+local function coming(raid, now)
+	return raid.status ~= "done" and type(raid.starts) == "number" and raid.starts > now
+end
+
+-- Prompt lists the raids of the view (raids) the signup opens by itself for, soonest first: still to come (not done,
+-- not started), not answered, not shown before. The first one opens; the list shows the rest, so all count as shown.
+function S.Prompt(m, raids, now)
+	local shown, out = list(m.Prompted), {}
+	for _, raid in ipairs(raids) do
+		if coming(raid, now) and not shown[raid.id] and S.Unanswered(m, raid) then out[#out + 1] = raid end
+	end
+	table.sort(out, function(a, b)
+		if a.starts ~= b.starts then return a.starts < b.starts end
+		return (a.id or 0) < (b.id or 0)
+	end)
+	return out
+end
+
+-- Prompted notes the raids shown (Prompt's) and forgets the ones no longer coming: not among raids (the view's, from
+-- fresh data), started or done. Without shown it only forgets.
+function S.Prompted(m, raids, now, shown)
+	local keep, out = {}, {}
+	for _, raid in ipairs(raids) do
+		if coming(raid, now) then keep[raid.id] = true end
+	end
+	for id in pairs(list(m.Prompted)) do
+		if keep[id] then out[id] = true end
+	end
+	for _, raid in ipairs(shown or {}) do out[raid.id] = true end
+	m.Prompted = out
+end
