@@ -12,12 +12,18 @@
 > [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever) (Chronicle Companion Forever).
 > It keeps the automatic combat logging and adds the guild's loot module `/cr` ([below](#chain-reaction-loot-cr)),
 > which works with the guild's tray app [CR Sidekick](https://github.com/Danpiel/cr-sidekick) (Chronicle Sidekick before 0.25.0).
-> Download it from the [releases](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest); it is
+> Download it from the [releases](https://github.com/Danpiel/ChainReactionCompanion/releases/latest); it is
 > not on CurseForge.
 
-> **Names kept on purpose:** the addon's folder `ChronicleCompanionForever`, its SavedVariables
-> `ChronicleCompanionForeverDB`, the GitHub repository Danpiel/ChronicleCompanionForever and the release zip names do
-> not change, so an update keeps your awards and settings, and CR Sidekick and Forever Addons keep finding the addon.
+> **The rename (since 1.9.0):** the addon's folder and `.toc` are now `ChainReactionCompanion`, and the repository is
+> Danpiel/ChainReactionCompanion (GitHub redirects the old name, Danpiel/ChronicleCompanionForever). The SavedVariables
+> keep the name `ChronicleCompanionForeverDB` on purpose, so an update keeps your awards and settings. Each release
+> carries `ChainReactionCompanion.zip` and, for the move, `ChronicleCompanionForever.zip`: the same addon in a folder
+> under the old name, for CR Sidekick 0.27.0 and older, which install only that folder. CR Sidekick 0.28.0 and newer
+> installs the new folder, copies each account's SavedVariables file `ChronicleCompanionForever.lua` to
+> `ChainReactionCompanion.lua` and moves the old folder to its backups. When both folders are installed anyway, the
+> addon switches the old one off for the next login and says in the chat to delete it (`addon.OldFolder` in
+> `ChainReactionCompanion.lua`).
 > The slash command is `/cr`; `/crl` and `/crloot` still work as aliases.
 
 Chain Reaction Companion starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. Out of the box there is nothing to set up; the fork's settings are in `/cr config`.
@@ -36,9 +42,14 @@ Chain Reaction Companion starts and stops combat logging automatically so your l
   addon started logging in an instance.
 - Logging stopped by hand inside an instance (`/combatlog`, `/clog stop`, the window's button) stays off there until
   you leave the instance.
-- The Chain Reaction window (`/cr`) has a **Start/Stop combat log** button in its title bar; `/clog start`,
-  `/clog stop` and shift-click on the minimap icon do the same, `/clog` alone tells whether logging runs.
+- The Chain Reaction window (`/cr`) has a combat log switch in its title bar (a record icon, a red stop while the
+  combat log is being written; the tooltip says which); `/clog start`, `/clog stop` and shift-click on the minimap
+  icon do the same, `/clog` alone tells whether logging runs.
 - Shows the guild's icon at the minimap, with a green dot while recording.
+- Craft orders in the game for every guild member (the **Craft** tab, `/cr craft [query]`): find a recipe in the
+  guild's crafts catalog, order it from a guild crafter with a note, and take, finish or decline the orders made to
+  you, as on cr.danpiel.net/crafts; it goes through the addon of an officer with CR Sidekick online. See
+  [docs/crafts.md](docs/crafts.md) (in Russian).
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
 
@@ -52,7 +63,13 @@ Download it from the **[CR Sidekick releases page](https://github.com/Danpiel/cr
 
 1. Download the latest release of Chain Reaction Companion.
 2. Extract the addon into your WoW Forever `Interface/AddOns` directory.
-3. Ensure the folder is named `ChronicleCompanionForever`.
+3. Ensure the folder is named `ChainReactionCompanion` (`ChainReactionCompanion.zip` of the release holds it so).
+   When updating by hand from before 1.9.0, do not delete the old `ChronicleCompanionForever` folder first: unpack
+   the new one beside it and log in. In that first session both load, and the old folder's SavedVariables file sets
+   the shared `ChronicleCompanionForeverDB`, so the new addon works with your old data and the game saves it into
+   `ChainReactionCompanion.lua` at logout or `/reload`. About 8 seconds after login the addon switches the old
+   folder off and says in the chat to delete it and `/reload`; delete it then. CR Sidekick 0.28.0 and newer does
+   the move itself: nothing to do.
 4. Enable **Chain Reaction Companion** from the AddOns menu.
 
 No configuration is required.
@@ -86,29 +103,57 @@ Sidekick uploads them. `/cr guild` shows the site's upcoming events and, for off
 adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
 the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
 
-1.3.0 also makes the module the guild's tool in one window, flat and in the site's colours, with four tabs:
+1.3.0 also makes the module the guild's tool in one window, flat and in the site's colours, with tabs. Since
+1.9.0 the tabs go by guild rank: the guild master and officers have all five, everyone else **Raid** (the signup),
+**Craft** and **Settings**, and the window opens on Raid for them. CR Sidekick is needed by officers; for members it is optional
+(log uploads, the site's data at hand).
 
-- **Loot** — the site raid card (**Raid ▸** cycles the raids, **Loot window** opens the roll window) and under it
+- **Loot** (officers) — the site raid card (a dropdown picks the raid: by itself, by the instance and the time, or one of the
+  site's raids, the latest first; **Loot window** opens the roll window) and under it
   everything the raid got and who it went to: icon, item (quality colour, tooltip), → recipient, SR / MS / OS with
   the +N, time. The latest award is at the bottom, the mouse wheel scrolls, the header counts items and players.
-  Awards from the game's log and those officers entered on the site (marked "(site)") are listed; shift-click on the
-  mark undoes an award. The **Loot window** button and the undo marks are for the guild master and officers only.
-- **Raid** — the site's raids as a list (as CR Sidekick wrote them: from 3 days back to 14 days ahead, soonest
-  first) with **Close SR** / **Open SR** on each row; a click on a raid opens its details (title, start, SR per
-  character, Open SR / Close SR / Finish the raid, "The loot is for this raid") and below them the sign-ups and
+  Awards from the game's log and those officers entered on the site (marked with a sync icon) are listed;
+  shift-click on the mark undoes an award.
+- **Raid** — for officers, the site's raids as a list (as CR Sidekick wrote them: from 3 days back to 14 days ahead,
+  soonest first); a raid starting within three hours has an **Invite (N)** button on its row. A click on a raid opens
+  its details (title, start, SR per character, Open SR / Close SR / Finish the raid) and below them the sign-ups and
   **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
-  first, "maybe" answers only when ticked. Needs the site and Sidekick that pass the sign-ups on (the raid's
-  `signups` in `LootSync.lua`). Only the guild master and officers change raids. Every guild member at level 60
-  also signs up there (`/cr signup`): the answer, the spec and soft reserves picked boss by boss go by addon message
-  to an officer online, whose addon keeps them until their CR Sidekick takes them to the site; with no officer online
-  the signup waits and goes when one comes. After a login or a reload, a coming raid the character has not answered
-  opens its signup by itself, once, never in combat or an instance (off in Settings → Loot).
-- **Guild** — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
+  first, "maybe" answers only when ticked. The raid the loot is for is picked on the Loot tab. **Gather in guild chat** (`/cr gather [minutes|stop]`) calls the guild to
+  the raid in guild chat and, for the minutes set (15 by default, 1–120), invites whoever answers there with an
+  invite keyword, alone or leading the line ("+ heal"), whatever the guild-chat setting says; it counts down on the
+  button, closes by itself and does not outlive a `/reload`. Needs the site and Sidekick that pass the sign-ups on (the raid's
+  `signups` in `LootSync.lua`). Only the guild master and officers manage raids. Every guild member at level 60
+  signs up there (`/cr signup`, the only face of the tab for members): the answer, the spec (the class's only one,
+  or the last one picked, comes chosen) and soft reserves picked boss by boss (the picks listed on top) go by addon
+  message to an officer online, whose addon keeps them until their CR Sidekick takes them to the site; with no
+  officer online the signup waits and goes when one comes. Its state reads in plain words: not sent, sending,
+  accepted (by whom), not accepted, on the site. The raids come from an officer's addon too: officers' addons swap the
+  site's data between themselves when one has newer, and a member's addon may hand on an officer's data (marked so in
+  the view) when no officer is online; opening the window asks for fresh data (every 30 s at most). After a login or a reload, a coming raid the character has not answered
+  opens its signup by itself, once, never in combat or an instance (off in Settings → Raid).
+- **Craft** (`/cr craft [query]`, everyone) — the guild's craft orders: search the crafts catalog by name, in Russian
+  or English, or shift-click an item while the field is active; pick a recipe, a crafter (not yourself) and a note,
+  and **Order**. **My orders** and **Orders to me** show each order's state in plain words (not sent, with an officer,
+  awaits an answer, taken, done, declined, cancelled) with **Cancel**, **Take**, **Done** and **Decline** as the
+  site's status allows. In the game an order is always for the character you are on. Orders and answers go by addon
+  message to an officer with CR Sidekick online, whose addon keeps them until Sidekick takes them to the site; with
+  none online they wait. The chat says once a session how many orders await your answer, and when one of your
+  orders was taken, done or declined. See [docs/crafts.md](docs/crafts.md) (in Russian).
+- **Guild** (officers) — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
   calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
-- **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — combat logging, the
-  icon, invites (accept group invites from guild members; invite whoever whispers one of the keywords, `inv, инв, +` by
-  default, or writes one in guild chat when that is on; guild members only if wanted), the loot window and the raid
-  signup that opens by itself.
+- **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — everyone's cards:
+  combat logging with the minimap icon; invites (accept group invites from guild members; invite whoever whispers one
+  of the keywords, `inv, инв, +` by default, or writes one in guild chat when that is on; guild members only if
+  wanted; keyword invites are on by default for the guild master and officers only); the raid (the signup that opens
+  by itself, everyone's roll window). The officers' **Loot** card: the loot window opening with a boss's loot, hiding
+  the game's loot window while the loot is given out here, the roll length.
+
+The window's title bar shows a **Waits for /reload: N** pill, only while something does: raid edits, members'
+signups, craft orders and answers, awards and guild data for the site. Its tooltip lists them; a click reloads. It
+counts only what this computer's Sidekick takes, so a member without Sidekick never sees it. `/cr help` gives members
+five commands (`/cr`, `/cr signup`, `/cr craft`, `/cr rolls`, `/cr config`) and officers the loot and raid ones
+besides; `/cr awards` (once
+`/cr log`, which still works) prints the raid's awards.
 
 See [docs/raid.md](docs/raid.md) (in Russian).
 
@@ -116,27 +161,49 @@ See [docs/raid.md](docs/raid.md) (in Russian).
 
 The master looter gets a small loot window, separate from the main window. It opens by itself when the master looter
 opens a boss's loot in a guild raid (loot method Master Looter, you hand out the loot, the site has a raid for this
-instance within a day; the switches in Settings work as before) and with every roll (`/cr roll`). Each item worth
+instance within a day; Settings → Loot switches this off) and with every roll (`/cr roll`). Each item worth
 rolling (rare or better, or reserved) has a row: icon, link, under it the SR names, the HR note or "MS / OS", and
 reservers who are not in the raid, and a **Roll** button. Under the items, while a roll runs or its result waits: who
 rolled (best first), the result, and one button for what comes next (**Stop** while rolling, **Award** to the winner,
-**Reroll** on a tie) next to **Cancel**. The window closes with the game's loot window unless a roll or its result
-waits. `/cr loot` opens or closes it by hand, as does the **Loot window** button on the Loot tab. It remembers its
+**Reroll** on a tie) next to **Cancel**; when nobody rolled, a **Give to…** list of the group (the item's reservers
+first, as SR, then everyone else, as OS) awards the item. The window closes with the game's loot window unless a roll
+or its result waits. `/cr loot` opens or closes it by hand, as does the **Loot window** button on the Loot tab. It remembers its
 position.
+
+While the window is open with the loot, the game's own loot window goes see-through for the master looter and lets
+the mouse pass (Settings → Loot, on by default). It is not hidden, because hiding it closes the loot, and handing an
+item out (`GiveMasterLoot`) needs the loot open. The **eye** in the window's title brings the game's window back and
+makes it see-through again; the **More in the loot: N · game window** button (money, items not worth a roll) does the
+same. The game's window is itself again when the loot closes, when this window goes or with the setting off; another
+addon's loot window is left alone.
+
+### Everyone's roll window
+
+Every addon in the raid or party shows the drop in a roll window of its own (`RollGame.lua`, `RollUI.lua`;
+`/cr rolls` shows or hides it, Settings → Raid switches it off). It opens by itself only for news that concern the
+player: a drop with their reserve, rolls they have buttons in, an item they won or got; other news only refreshes it
+when it is open. The master looter's addon (the guild master's or an officer's)
+tells the group over addon messages what the boss dropped, when the rolls for an item open and how they ended, and who
+got it; only messages from an officer in your group count. The window lists the items with how each goes (HR, SR with
+the reservers and your own SR in gold, MS / OS) and how it went. While rolls run, a card shows the seconds, the +1
+and who rolled, with buttons: **MS** and **OS** when anyone rolls, **SR** for a reserver in an SR roll, **Reroll**
+for one of those tied, and **Pass**. A roll button runs the game's own `/roll` (1–100 for MS and SR, 1–99 for OS), so
+the number is the server's and the master looter's addon reads it from the chat as before, and whispers the choice
+to the master looter, whose loot window then lists who passed. The window goes by itself a while after the last rolls
+ended, unless it was opened by hand.
 
 **Officers only.** Only the guild master and officers (guild rank index 0 or 1, the site's `GUILD_OFFICER_RANK`) give
 loot out in Chain Reaction, and the site takes awards only from them. So the loot window, rolls, awards and undoing
-an award are theirs alone. A master looter of a lower rank, or one outside a guild, gets no window when they open a
-boss's loot, only one line in the chat, once a session, saying that the guild master and officers give the loot out.
-`/cr loot`, `/cr roll` and `/cr award` answer them with the same line. The Loot tab still shows them what the raid
-got, without the **Loot window** button and the undo marks. The Settings switches work as before.
+an award are theirs alone, as are the Loot and Guild tabs. A master looter of a lower rank, or one outside a guild,
+gets no window when they open a boss's loot, only one line in the chat, once a session, saying that the guild master
+and officers give the loot out. `/cr loot`, `/cr roll` and `/cr award` answer them with the same line. Members see
+the drops and the results in the roll window.
 
 ### Site raids and how changes travel
 
 WoW reads addon files only at login and `/reload`. `LootSync.lua`, which CR Sidekick rewrites about once a minute,
-therefore reaches the game only with a reload: a raid created on the site while you play shows after `/reload`, and
-the **Reload** button on the Raid tab does it. The list's head says from when the site's data is and how many raids
-have changes waiting.
+therefore reaches the game only with a reload: a raid created on the site while you play shows after `/reload`. The
+list's head says from when the site's data is; the title bar's pill counts the changes waiting and reloads.
 
 Changes made in the Raid tab (SR open or closed, finished, title, start, SR per character) are stored in
 `ChronicleCompanionForeverDB.loot.RaidEdits`, one record per raid (`Uid`, `Raid`, `Changed`, `By` and the changed
@@ -146,16 +213,14 @@ addon shows the raid with the changes laid over the site's data; it drops the re
 after 7 days if it never does. Reopening SR after the raid's automatic close time does not stick: the site closes it
 again, as on its own page. The upload needs CR Sidekick 0.26.0 or newer.
 
-Only the guild master and officers (guild rank index 0 or 1) change raids, as on the site. Anyone else sees the
-raids and their sign-ups, but the list has no **Close SR** / **Open SR** buttons, and the details' fields and buttons
-cannot be changed. The details say who may change the raid, and a change that gets through anyway is refused with a
-line in the chat. **Reload**, **Undo** for changes already waiting, "The loot is for this raid" and the invites work
-for everyone.
+Only the guild master and officers (guild rank index 0 or 1) change raids, as on the site; anyone else has no
+management face, and a change that gets through anyway is refused with a line in the chat. The details list what
+was changed here and is not on the site yet, with **Undo**.
 
 1.5.0 redraws the window in soft rounded cards with line icons, the tab's name beside the title and each card's
 hint in the tooltip of the small i in its header. The window and the combat log prompt stay where you drag them.
 WoW Forever's `LoggingCombat()` does not say whether logging runs, so the addon keeps that state from its own
-switches, `/combatlog` and `/clog`: the title bar's button no longer flips by itself or reports a refusal.
+switches, `/combatlog` and `/clog`: the title bar's switch no longer flips by itself or reports a refusal.
 
 1.6.0 reads the roster changes from the game's guild event log (the one the guild window shows) instead of the chat:
 ten seconds after login, every ten minutes and right after a roster message in the chat. Forever's names with
@@ -174,7 +239,9 @@ View and upload your logs at **[forever.chronicleclassic.com](https://forever.ch
 
 Every push and pull request runs the Lua tests (`tests/test_*.lua` under Lua 5.1). A version tag matching `v*`,
 such as `v1.2.0`, also packages the addon with the BigWigs packager and publishes the zip as a GitHub release; raise
-`## Version` in the TOC first. The fork has no CurseForge project, so its TOC carries no `X-Curse-Project-ID`: an
+`## Version` in the TOC first. Since 1.9.0 the release carries two zips (see the rename above): `ChainReactionCompanion.zip`
+and `ChronicleCompanionForever.zip`, the same addon in a folder under the old name (`.github/workflows/release.yml`).
+The fork has no CurseForge project, so its TOC carries no `X-Curse-Project-ID`: an
 addon manager then cannot mistake it for the upstream addon and replace it with an upstream update.
 
 ## License

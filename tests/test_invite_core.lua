@@ -16,6 +16,11 @@ assert(Core.Matches('+', kw) and Core.Matches(' + ', kw))
 assert(not Core.Matches('inv pls', kw) and not Core.Matches('sinv', kw) and not Core.Matches('++', kw))
 assert(not Core.Matches('', kw) and not Core.Matches(nil, kw) and not Core.Matches('inv', {}))
 
+-- Leads (the raid gathering): the keyword alone or leading the line before a space or a mark.
+assert(Core.Leads('+', kw) and Core.Leads('+ хил', kw) and Core.Leads('Инв пж', kw) and Core.Leads('inv, rogue', kw))
+assert(not Core.Leads('+1', kw) and not Core.Leads('++', kw) and not Core.Leads('sinv', kw) and not Core.Leads('invite me', kw))
+assert(not Core.Leads('', kw) and not Core.Leads(nil, kw) and not Core.Leads('+', {}))
+
 -- Plan: sign-up order, one per name; "no" never; "maybe" only when asked; the player and the group are counted as
 -- there; offline guild members are listed apart; names not in the roster are invited anyway.
 local signups = {

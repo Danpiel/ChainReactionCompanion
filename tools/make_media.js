@@ -228,6 +228,10 @@ const ICONS = {
 		seg(13, 19, 19, 13), seg(16, 16, 20, 20), seg(19, 21, 21, 19),
 	],
 	invite: [...person(9, 7.5, 16), seg(19.5, 8, 19.5, 14), seg(16.5, 11, 22.5, 11)],
+	craft: [ // a hammer: its head across the handle
+		line([[12.5, 3], [21, 11.5], [17.5, 15], [9, 6.5]], true),
+		seg(13.2, 10.8, 4.5, 19.5),
+	],
 };
 
 function drawIcon(name, parts, size = 32) {

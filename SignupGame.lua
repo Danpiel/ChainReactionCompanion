@@ -5,7 +5,11 @@
 -- site's data (LootSync.lua) answers by whisper, and the member's addon keeps what came for when nobody is online. An
 -- officer coming online says so in the guild channel, and what waits goes to it. An officer's own signup goes straight
 -- into its records. After a login or a reload, a coming raid the player has not answered opens its signup by itself
--- once the game is quiet (G.Prompt). The messages are CommCore.lua's, the rules SignupCore.lua's, the view
+-- once the game is quiet (G.Prompt). Each opening of the window asks for newer raids (G.Check). Officers' addons give
+-- each other the site's raids whole when one has newer ones (O, U): the master looter then has reserves that came
+-- after their own last /reload, even without a Sidekick of their own. With no officer online, a member's addon may
+-- pass on the raids an officer sent it (h, W), named as such in the view; an officer's always come first. The
+-- messages of the loot rolls (RollGame.lua) go the same way (G.On, G.Send). The messages are CommCore.lua's, the rules SignupCore.lua's, the view
 -- SignupUI.lua's. None of the client's addon message calls is verified on WoW Forever: each one is checked for
 -- existence and called under pcall.
 local ADDON_NAME, addon = ...
@@ -18,8 +22,12 @@ local GATHER = 2 -- seconds the answers to an ask are gathered before the raids 
 local ACK_WAIT = 20 -- seconds a signup waits for an acknowledgement before it goes again
 local RETRY_MAX = 300 -- the longest wait between two tries of a signup
 local ASK_IDLE = 300 -- seconds between asks of the guild while signups wait and no officer is known
-local ASK_OPEN = 60 -- seconds between asks when the view opens without raids from an officer
+local OPEN_EVERY = 30 -- seconds: an opening of the window asks for newer raids at most this often
 local REFRESH_EVERY = 10 -- "Ask again" works at most this often
+local PEER_MARGIN = 60 -- seconds another's data must be newer than this addon's before it is asked for
+local PEER_EVERY = 30 -- an officer's addon asks another's for the raids whole, and answers it, at most this often
+local RELAY_FRESH = 6 * 3600 -- a member's addon passes on raids an officer sent it at most this long ago
+local RELAY_EVERY = 60 -- and answers the same member at most this often
 local ANSWER_EVERY = 10 -- an officer's addon says hello to the same member at most this often
 local REPLY_EVERY = 3 -- and sends them the raids at most this often
 local DEBOUNCE = 2 -- seconds after a member's last change before the signup goes: a few clicks go as one
@@ -71,6 +79,12 @@ local roster, rosterAsked = {}, 0 -- the guild: folded name → { name, rank, le
 local officers = {}
 local unheard = {} -- hellos from senders not in the roster yet, read again when it comes
 local hellos, replies = {}, {} -- an officer's side: folded name → when it last said hello to them, sent them the raids
+-- Officers between themselves: the officers online with the site's raids (folded name → { sender, name, generated,
+-- seen }), when this addon last asked each for the raids whole and last sent them to each.
+local peers, peerAsked, peerReplies = {}, {}, {}
+-- A member's side, with no officer online: members whose raids are newer (folded name → { sender, name, generated,
+-- officer, at, seen }) and when this addon last offered its own to each.
+local relays, relayHellos = {}, {}
 local whispered = {} -- folded name → when the addon last whispered them
 local state = { asked = 0, refreshed = 0, replied = false, gathering = false, announced = false, opened = 0 }
 -- The signup that opens by itself: due (raids came that it may open for), prompted (it opened, or the player opened
@@ -156,6 +170,16 @@ local function officerEntry(sender)
 	return e and e.rank ~= nil and e.rank <= 1 and e or nil
 end
 
+-- RosterEntry is a guild member's entry by the player's roster ({ name, rank, level, class, online }; nil: not in it),
+-- RosterKnown says the roster has been read: the craft orders (CraftGame.lua) check their senders by it.
+function G.RosterEntry(name)
+	return entry(name)
+end
+
+function G.RosterKnown()
+	return next(roster) ~= nil
+end
+
 -- The player ------------------------------------------------------------------------------------------------------------
 
 local function myName()
@@ -185,9 +209,10 @@ function G.Member()
 end
 
 -- IsRelay says the player's addon takes members' signups: the guild master or an officer with the site's data
--- (LootSync.lua, so CR Sidekick runs on this computer), of the site's guild.
+-- (LootSync.lua, so CR Sidekick runs on this computer and uploads them), of the site's guild. Raids another officer's
+-- addon gave do not make one.
 function G.IsRelay()
-	local sync = Loot.SiteSync()
+	local sync = Loot.OwnSync()
 	if not sync or not Loot.IsOfficer() then return false end
 	local guild = safe(GetGuildInfo, "player")
 	return type(sync.guild) ~= "string" or sync.guild == "" or sync.guild == guild
@@ -233,15 +258,46 @@ local function recent(log, sender, every)
 	return false
 end
 
-local function onAsk(sender)
-	if not G.IsRelay() or recent(hellos, sender, ANSWER_EVERY) then return end
-	send(hello(), "WHISPER", sender)
+-- myGenerated is the time of the site's data this addon has (its own or another officer's), 0 without any.
+local function myGenerated()
+	local sync = Loot.SiteSync()
+	return sync and sync.generated or 0
+end
+
+-- relayable says the player's addon may pass its raids on to a member: raids an officer sent it directly within
+-- RELAY_FRESH, newer than the asker's (generated).
+local function relayable(m, generated)
+	return m ~= nil and m.Relay == nil and m.From ~= nil and (m.At or 0) >= now() - RELAY_FRESH and #m.Raids > 0
+		and (m.Generated or 0) > (generated or 0) + PEER_MARGIN
+end
+
+-- onAsk answers an ask: an officer's addon with Sidekick says hello. Any other answers only when its raids from an
+-- officer are newer than the asker's, a moment later at random, so a guild's answers do not come at once: the asker
+-- takes them only if no officer answers.
+local function onAsk(sender, msg)
+	if G.IsRelay() then
+		if recent(hellos, sender, ANSWER_EVERY) then return end
+		return send(hello(), "WHISPER", sender)
+	end
+	local m = G.Member()
+	if not entry(sender) or not relayable(m, msg.generated) or recent(relayHellos, sender, RELAY_EVERY) then return end
+	local function go() send(Comm.MemberHello(m.Generated, m.From, m.At), "WHISPER", sender) end
+	if not after(0.3 + math.random() * 1.5, go) then go() end
 end
 
 -- onRequest sends a member the coming raids and their own answer in each, leaving out the raids their addon has.
 -- Only to a guild member.
+-- relayRequest answers a member's request with the raids an officer sent this addon (no officer's addon: its own
+-- answers are not known here).
+local function relayRequest(sender, msg)
+	local m = G.Member()
+	if not entry(sender) or not relayable(m, 0) then return end
+	if outbox:Queued(sender) > 1 or recent(replies, sender, RELAY_EVERY) then return end
+	send(Comm.Relayed(m.Raids, msg.have, m.Generated, m.From, m.At), "WHISPER", sender)
+end
+
 local function onRequest(sender, msg)
-	if not G.IsRelay() then return end
+	if not G.IsRelay() then return relayRequest(sender, msg) end
 	if not entry(sender) then return G.AskRoster() end
 	if outbox:Queued(sender) > 1 or recent(replies, sender, REPLY_EVERY) then return end
 	local sync = Loot.EditedSync()
@@ -302,7 +358,8 @@ function G.Ask(gap)
 	if G.IsRelay() or not safe(IsInGuild) then return false end
 	if now() - state.asked < (gap or ASK_IDLE) then return false end
 	state.asked = now()
-	return send(Comm.Ask(), "GUILD")
+	local m = G.Member()
+	return send(Comm.Ask(m and m.Generated or 0), "GUILD")
 end
 
 -- Request asks the best officer online for the raids, naming those the player's addon has.
@@ -362,19 +419,92 @@ local function handedTo(m, sender)
 	return false
 end
 
--- onHello notes an officer online with the site's raids: what waits goes to it now, and the raids are asked for when
--- none came yet in this session, its data is newer, or it keeps one of the player's signups (back from a reload or a
--- crash, it may have lost it: its reply tells). Only an officer by the player's guild roster counts.
-local function onHello(sender, msg)
-	if G.IsRelay() then return end
-	if not officerEntry(sender) then
-		if not entry(sender) then
-			unheard[fold(sender)] = { sender = sender, msg = msg }
-			G.AskRoster()
-		end
+-- Officers between themselves ---------------------------------------------------------------------------------------
+
+-- PeerRequest asks the officer online with the newest site data for the raids whole, when theirs is newer than this
+-- addon's by PEER_MARGIN: the parts this addon has come back as their hashes only.
+function G.PeerRequest()
+	if not Loot.IsOfficer() then return false end
+	local best
+	for key, p in pairs(peers) do
+		local e = roster[key]
+		if not (e and not e.online) and (not best or p.generated > best.generated) then best = p end
+	end
+	if not best or best.generated <= myGenerated() + PEER_MARGIN then return false end
+	if recent(peerAsked, best.sender, PEER_EVERY) then return false end
+	local have, sync = {}, Loot.SiteSync()
+	for _, raid in ipairs(sync and sync.raids or {}) do have[raid.id] = Comm.PeerHashes(raid) end
+	return send(Comm.PeerRequest(have), "WHISPER", best.sender)
+end
+
+-- peerHeard notes another officer's hello: with newer data, the raids whole are asked for once the hellos of a moment
+-- are in.
+local function peerHeard(sender, generated)
+	peers[fold(sender)] = { sender = sender, name = Core.Name(sender), generated = generated or 0, seen = now() }
+	if (generated or 0) <= myGenerated() + PEER_MARGIN or state.peerGathering then return end
+	state.peerGathering = true
+	local function go()
+		state.peerGathering = false
+		G.PeerRequest()
+	end
+	if not after(GATHER, go) then go() end
+end
+
+-- AskPeers asks the guild channel which officers online have the site's raids (their addons say hello by whisper), at
+-- most every PEER_EVERY seconds: an officer's addon then takes newer raids from them.
+function G.AskPeers()
+	if not Loot.IsOfficer() or not safe(IsInGuild) or now() - (state.peerAsked or 0) < PEER_EVERY then return false end
+	state.peerAsked = now()
+	return send(Comm.Ask(myGenerated()), "GUILD")
+end
+
+-- onPeerRequest sends another officer the site's raids whole (those not done, and the last two days' done ones),
+-- leaving out the parts they have. Only an addon with Sidekick answers, only to an officer.
+local function onPeerRequest(sender, msg)
+	if not G.IsRelay() or not officerEntry(sender) then return end
+	if outbox:Queued(sender) > 1 or recent(peerReplies, sender, PEER_EVERY) then return end
+	local sync = Loot.SiteSync()
+	send(Comm.PeerReply(LootCore.PeerRaids(sync, now()), msg.have, sync.generated), "WHISPER", sender)
+end
+
+-- onPeerReply takes the raids another officer's addon sent, when newer than this addon's: the loot rolls and the
+-- members' raids go by them from now on (Loot.TakePeer). A part it named and this addon no longer has: everything
+-- again, once that addon answers again.
+local function onPeerReply(sender, msg)
+	if not Loot.IsOfficer() or not officerEntry(sender) then return end
+	if msg.missing then
+		local function again() send(Comm.PeerRequest({}), "WHISPER", sender) end
+		if not after(PEER_EVERY + 1, again) then again() end
 		return
 	end
+	if msg.generated <= myGenerated() then return end
+	local name = Core.Name(sender)
+	Loot.TakePeer({ generated = msg.generated, raids = msg.raids, from = name, at = now() })
+	Loot.Print(string.format(L.PEER_TOOK, name or "?", Loot.Date(msg.generated)))
+end
+
+-- onHello notes an officer online with the site's raids: what waits goes to it now, and the raids are asked for when
+-- none came yet in this session, its data is newer, or it keeps one of the player's signups (back from a reload or a
+-- crash, it may have lost it: its reply tells). Only an officer by the player's guild roster counts. An officer's
+-- addon also takes the raids whole from it when they are newer (peerHeard).
+local helloListeners = {}
+
+-- OnHello adds fn(sender), told of each hello from an officer's addon with Sidekick that a member's addon counts on:
+-- the craft orders waiting go to it too (CraftGame.lua).
+function G.OnHello(fn)
+	helloListeners[#helloListeners + 1] = fn
+end
+
+local function onHello(sender, msg)
+	if not entry(sender) then
+		unheard[fold(sender)] = { sender = sender, msg = msg }
+		return G.AskRoster()
+	end
+	if not officerEntry(sender) then return end
+	if Loot.IsOfficer() then peerHeard(sender, msg.generated) end
+	if G.IsRelay() then return end
 	heard(sender, msg.generated)
+	for _, fn in ipairs(helloListeners) do fn(sender) end
 	local m = G.Member()
 	if not m then return end
 	for _, p in pairs(m.Pending) do
@@ -385,8 +515,60 @@ local function onHello(sender, msg)
 	refresh()
 end
 
+-- A member's side, with no officer online ---------------------------------------------------------------------------
+
+-- RelayRequest asks the member with the newest raids for them, when no officer online answered: an officer's raids
+-- always come first.
+function G.RelayRequest()
+	if G.IsRelay() or G.Best() or state.replied then return false end
+	local m, best = G.Member(), nil
+	for _, r in pairs(relays) do
+		if now() - r.seen < 60 and (not best or r.generated > best.generated) then best = r end
+	end
+	if not m or not best or best.generated <= (m.Generated or 0) then return false end
+	local have = {}
+	for _, raid in ipairs(m.Raids) do
+		if type(raid.id) == "number" and type(raid.hash) == "string" then have[raid.id] = raid.hash end
+	end
+	return send(Comm.Request(have), "WHISPER", best.sender)
+end
+
+-- onMemberHello notes a member whose raids from an officer are newer than the player's; once the answers of a moment
+-- are in, and no officer answered, they are asked for.
+local function onMemberHello(sender, msg)
+	if G.IsRelay() or not entry(sender) then return end
+	local m = G.Member()
+	if not m or msg.generated <= (m.Generated or 0) then return end
+	relays[fold(sender)] = { sender = sender, name = Core.Name(sender), generated = msg.generated,
+		officer = msg.officer, at = msg.at, seen = now() }
+	if state.relayGathering then return end
+	state.relayGathering = true
+	local function go()
+		state.relayGathering = false
+		G.RelayRequest()
+	end
+	if not after(GATHER + 1, go) then go() end
+end
+
+-- onRelayed keeps the raids a member passed on, named in the view as theirs and the officer's they came from; never
+-- over an officer's of this session, and never older ones.
+local function onRelayed(sender, msg)
+	if not entry(sender) or state.replied or G.Best() then return end
+	local m = G.Member()
+	if not m or msg.generated <= (m.Generated or 0) then return end
+	if msg.missing then
+		local function again() send(Comm.Request({}), "WHISPER", sender) end
+		if not after(RELAY_EVERY + 1, again) then again() end
+		return
+	end
+	Core.TakeRelayed(m, msg, Core.Name(sender), now())
+	refresh()
+end
+
 local function onReply(sender, msg)
-	if G.IsRelay() or not officerEntry(sender) then return end
+	if G.IsRelay() then return end
+	if msg.kind == "W" then return onRelayed(sender, msg) end
+	if not officerEntry(sender) then return end
 	local m = G.Member()
 	if not m then return end
 	if msg.missing then
@@ -446,13 +628,27 @@ function G.View()
 	return {
 		raids = m and m.Raids or {}, member = m, from = m and m.From, at = m and m.At, generated = m and m.Generated,
 		officer = G.Best(), asking = not state.replied and state.asked > 0 and now() - state.asked < 30,
+		relayBy = m and m.Relay and m.Relay.by,
 	}
+end
+
+-- DefaultSpec is the spec a signup starts with: the class's only one, else the one this character picked last; nil
+-- when there is none to go by.
+function G.DefaultSpec()
+	local _, class = safe(UnitClass, "player")
+	local keys = Core.SPECS[class] or {}
+	if #keys == 1 then return keys[1] end
+	local m = G.Member()
+	for _, key in ipairs(keys) do
+		if m and key == m.LastSpec then return key end
+	end
 end
 
 -- Change changes the player's signup for a raid of the view (SignupCore.Edit: fields status, spec or item). An
 -- officer's addon with the site's data keeps it in its records at once; any other sends it to an officer DEBOUNCE
--- seconds after the last change, or keeps it until one is online. A spec chosen before an answer waits as a draft.
--- false and why when the change is not allowed.
+-- seconds after the last change, or keeps it until one is online. A spec chosen before an answer waits as a draft;
+-- an answer without a spec takes DefaultSpec's, and the spec picked is the next raid's default. false and why when
+-- the change is not allowed.
 function G.Change(id, fields)
 	local ok, why = G.CanSignUp()
 	if not ok then return false, why end
@@ -462,9 +658,14 @@ function G.Change(id, fields)
 	end
 	local m = view.member
 	if not raid or not m then return false, "raid" end
+	local cur = Core.Shown(m, raid)
+	if fields.status and fields.status ~= "no" and not fields.spec and not cur.spec then
+		fields = { status = fields.status, spec = G.DefaultSpec() }
+	end
 	local rec
-	rec, why = Core.Edit(Core.Shown(m, raid), raid, fields)
+	rec, why = Core.Edit(cur, raid, fields)
 	if not rec then return false, why end
+	if fields.spec then m.LastSpec = fields.spec end
 	rec.Raid, rec.At = id, now()
 	if view.relay and rec.Status then
 		local su = Core.Outgoing(rec, raid)
@@ -482,19 +683,28 @@ function G.Change(id, fields)
 	return true
 end
 
--- Opened is told the members' view is shown: without raids from an officer in this session, they are asked for. The
--- player has seen the raids then, so the signup no longer opens by itself in this session.
+-- Check asks for newer raids, at most every OPEN_EVERY seconds: an officer's addon asks the other officers (newer
+-- raids whole come from them, peerHeard), any other the best officer online (naming the raids it has, so only the
+-- changed ones come) or, with none known, the guild. The window's every opening calls it.
+function G.Check()
+	if now() - state.opened < OPEN_EVERY then return false end
+	state.opened = now()
+	local officer = Loot.IsOfficer()
+	if officer then G.AskPeers() end
+	if G.IsRelay() then return true end
+	if G.Best() then
+		G.Request()
+	elseif not officer then
+		G.Ask(0)
+	end
+	return true
+end
+
+-- Opened is told the members' view is shown: newer raids are asked for (Check). The player has seen the raids then, so
+-- the signup no longer opens by itself in this session.
 function G.Opened()
 	state.prompted = true
-	if G.IsRelay() or state.replied then return end
-	if G.Best() then
-		if now() - state.opened >= REFRESH_EVERY then
-			state.opened = now()
-			G.Request()
-		end
-	else
-		G.Ask(ASK_OPEN)
-	end
+	G.Check()
 end
 
 -- Refresh asks for the raids again ("Ask again"): of the best officer online, or of the guild when none is known.
@@ -574,9 +784,26 @@ end
 
 local CHANNELS = {
 	H = { GUILD = true, WHISPER = true }, A = { GUILD = true }, Q = { WHISPER = true }, R = { WHISPER = true },
-	S = { WHISPER = true }, K = { WHISPER = true }, N = { WHISPER = true },
+	S = { WHISPER = true }, K = { WHISPER = true }, N = { WHISPER = true }, h = { WHISPER = true },
+	W = { WHISPER = true }, O = { WHISPER = true }, U = { WHISPER = true },
 }
-local HANDLERS = { H = onHello, A = onAsk, Q = onRequest, R = onReply, S = onSignup, K = onAck, N = onRefuse }
+local HANDLERS = { H = onHello, A = onAsk, Q = onRequest, R = onReply, S = onSignup, K = onAck, N = onRefuse,
+	h = onMemberHello, W = onReply, O = onPeerRequest, U = onPeerReply }
+local PARSERS = {}
+
+-- On adds a kind of message another file reads (RollGame.lua): the channels it comes on, its handler (sender, msg,
+-- channel) and its parser (records → msg; Comm.Parse when nil).
+function G.On(kind, channels, handler, parse)
+	CHANNELS[kind], HANDLERS[kind], PARSERS[kind] = channels, handler, parse
+end
+
+-- Send queues a message for a channel ("GUILD", "RAID", "PARTY", "WHISPER" with target), paced with all the others.
+G.Send = send
+
+-- IsOfficerName says a guild member by the player's roster is the guild master or an officer.
+function G.IsOfficerName(name)
+	return officerEntry(name) ~= nil
+end
 
 -- OnMessage reads an addon message (CHAT_MSG_ADDON: prefix, text, channel, sender): a frame, and once a message is
 -- whole, what it says. Messages from the player, of another prefix, on a channel their kind does not use, or that the
@@ -590,12 +817,21 @@ function G.OnMessage(prefix, text, channel, sender)
 	local kind = records[1] and records[1][1]
 	if not HANDLERS[kind] or not CHANNELS[kind][channel] then return end
 	local msg
-	if kind == "R" then
+	if PARSERS[kind] then
+		msg = PARSERS[kind](records)
+	elseif kind == "R" or kind == "W" then
 		local m, kept = G.Member(), {}
 		for _, raid in ipairs(m and m.Raids or {}) do
 			if raid.id then kept[raid.id] = raid end
 		end
 		msg = Comm.ParseReply(records, kept)
+	elseif kind == "U" then
+		local kept, sync = {}, Loot.SiteSync()
+		for _, raid in ipairs(sync and sync.raids or {}) do
+			local h = Comm.PeerHashes(raid)
+			kept[raid.id] = { raid = raid, s = h.s, p = h.p }
+		end
+		msg = Comm.ParsePeer(records, kept)
 	else
 		msg = Comm.Parse(records)
 	end

@@ -9,13 +9,23 @@ local s = Options.DB(saved)
 assert(saved.settings == s and type(s.minimap) == 'table' and s.minimap.hide == nil)
 for k, v in pairs(Options.DEFAULTS) do assert(s[k] == v, k) end
 assert(s.AutoLog and s.LogRaid and s.LogDungeon and s.LogOther)
-assert(s.AcceptGuild and s.AutoInvite and s.InviteWhisper and not s.InviteGuild and not s.InviteGuildOnly)
+assert(s.AcceptGuild and s.InviteWhisper and not s.InviteGuild and not s.InviteGuildOnly)
+-- Keyword invites go by rank until set: on for the guild master and officers.
+assert(s.AutoInvite == nil and s.Version == Options.VERSION)
+assert(Options.AutoInvite(s, true) and not Options.AutoInvite(s, false))
+s.AutoInvite = false
+assert(not Options.AutoInvite(s, true) and Options.DB(saved).AutoInvite == false, "set, it stays")
 assert(s.Keywords == 'inv, инв, +' and not s.InviteMaybe)
 
 -- What the player set stays; broken values go back to the default; the 1.2 switch moves into LibDBIcon's table.
-saved = { minimapHidden = true, settings = { LogDungeon = false, Keywords = 'go', AutoInvite = 'yes', minimap = 5 } }
+-- Settings from before 2 had AutoInvite filled in with true for everyone: a true goes back to "by rank" once,
+-- a false (only ever the player's own) stays off.
+saved = { minimapHidden = true, settings = { LogDungeon = false, Keywords = 'go', AutoInvite = true, minimap = 5 } }
 s = Options.DB(saved)
-assert(s.LogDungeon == false and s.Keywords == 'go' and s.AutoInvite == true)
+assert(s.LogDungeon == false and s.Keywords == 'go' and s.AutoInvite == nil and s.Version == 2)
+assert(Options.DB({ settings = { AutoInvite = false } }).AutoInvite == false, "switched off before 2, it stays off")
+saved.settings.AutoInvite = 'yes'
+assert(Options.DB(saved).AutoInvite == nil, "a broken value")
 assert(s.minimap.hide == true and saved.minimapHidden == nil)
 saved = { minimapHidden = false, settings = { minimap = { minimapPos = 200, hide = true } } }
 s = Options.DB(saved)

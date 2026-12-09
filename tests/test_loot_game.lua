@@ -58,29 +58,29 @@ ChronicleLootSync = { version = 1, generated = clock - 60, raids = { {
 } } }
 
 local addon = {}
-assert(loadfile('Locale.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('Locale.lua'))('ChainReactionCompanion', addon)
 assert(addon.Locale == LOCALE)
-assert(loadfile('LootCore.lua'))('ChronicleCompanionForever', addon)
-assert(loadfile('LootGame.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('LootCore.lua'))('ChainReactionCompanion', addon)
+assert(loadfile('LootGame.lua'))('ChainReactionCompanion', addon)
 local Loot = addon.Loot
 local events = frames[#frames]
 local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
 assert(events.events.CHAT_MSG_SYSTEM and events.events.LOOT_OPENED)
 ChronicleCompanionForeverDB = { minimapHidden = true, collections = { scouting = {} } }
-fire('ADDON_LOADED', 'ChronicleCompanionForever')
+fire('ADDON_LOADED', 'ChainReactionCompanion')
 assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting)
 assert(Loot.Raid().id == 42)
 
 -- The master looter's loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
 -- the loot out, and the site's raid 42 is for this instance (Molten Core, 409), half an hour ago.
 local shown = 0
-addon.LootPopup = { Show = function() shown = shown + 1 end, Refresh = function() end, LootClosed = function() end }
+addon.LootPopup = { Show = function() shown = shown + 1 end, Refresh = function() end, LootClosed = function() end,
+	LootOpened = function() end, LootChanged = function() end }
 fire('LOOT_OPENED')
 assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 'Arcanist Boots')
 assert(shown == 1)
 
--- Not in another instance, nor without master loot, nor for another master looter; the leader alone opens it
--- only with OnlyGuildRaid off; AutoOpen off keeps it shut.
+-- Not in another instance, nor without master loot, nor for another master looter; AutoOpen off keeps it shut.
 local instanceInfo, lootMethod = GetInstanceInfo, C_PartyInfo.GetLootMethod
 function GetInstanceInfo() return "Onyxia's Lair", 'raid', 9, '', 40, 0, false, 249 end
 fire('LOOT_OPENED')
@@ -93,15 +93,13 @@ C_PartyInfo.GetLootMethod = function() return 2, nil, 2 end -- raid2 gives the l
 fire('LOOT_OPENED')
 assert(shown == 1)
 local st = ChronicleCompanionForeverDB.loot.Settings
-st.OnlyGuildRaid = false
-fire('LOOT_OPENED')
-assert(shown == 2) -- the leader
+C_PartyInfo.GetLootMethod = lootMethod
 st.AutoOpen = false
 fire('LOOT_OPENED')
-assert(shown == 2)
-st.AutoOpen, st.OnlyGuildRaid, C_PartyInfo.GetLootMethod = nil, nil, lootMethod
+assert(shown == 1)
+st.AutoOpen = nil
 fire('LOOT_OPENED')
-assert(shown == 3)
+assert(shown == 2)
 
 -- Only the guild master (rank 0) and officers (rank 1) give the loot out, as on the site. A master looter of a lower
 -- rank, or outside a guild, gets no window and one line in the chat, once a session; rolls, awards and undo are
@@ -116,9 +114,9 @@ assert(not Loot.IsOfficer() and not Loot.AutoOpens())
 local lines, said = #printed, #sent
 fire('LOOT_OPENED')
 fire('LOOT_READY')
-assert(shown == 3 and #printed == lines + 1 and printed[#printed] == officersOnly)
+assert(shown == 2 and #printed == lines + 1 and printed[#printed] == officersOnly)
 Loot.Start(Loot.items[1])
-assert(not Loot.session and not Loot.result and shown == 3)
+assert(not Loot.session and not Loot.result and shown == 2)
 assert(#printed == lines + 2 and printed[#printed] == officersOnly)
 Loot.Award(Loot.items[1], 'Тошка', 'sr', 0)
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
@@ -129,7 +127,7 @@ assert(#printed == lines + 6 and printed[#printed] == officersOnly)
 guildRank = nil
 assert(not Loot.IsOfficer())
 fire('LOOT_OPENED')
-assert(shown == 3 and #printed == lines + 6)
+assert(shown == 2 and #printed == lines + 6)
 guildRank = 1
 
 -- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
@@ -216,11 +214,19 @@ assert(ChronicleCompanionForeverDB.loot.ActiveRaid == nil)
 SlashCmdList.CRLOOT('time 20')
 assert(Loot.Seconds() == 20 and
 	printed[#printed] == tr('|cfff2c351CR loot:|r a roll lasts 20 s.', '|cfff2c351CR лут:|r ролл длится 20 с.'))
+-- The help by rank: a member's five lines, an officer's the loot and raid commands besides.
+guildRank = 2
+local lines = #printed
 SlashCmdList.CRLOOT('help')
-local help = table.concat(printed, '\n', #printed - 7, #printed)
-assert(help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
-assert(help:find('/cr invite', 1, true))
-assert(printed[#printed]:find('/cr config', 1, true))
+assert(#printed == lines + 5 and printed[#printed]:find('/cr config', 1, true), "a member's help")
+local memberHelp = table.concat(printed, '\n', lines + 1)
+assert(memberHelp:find('/cr craft', 1, true) and not memberHelp:find('/cr award', 1, true), "everyone's craft orders")
+guildRank = 1
+lines = #printed
+SlashCmdList.CRLOOT('help')
+local help = table.concat(printed, '\n', lines + 1)
+assert(#printed == lines + 11 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
+assert(help:find('/cr awards', 1, true) and printed[#printed]:find('/cr invite', 1, true))
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
 assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)
@@ -246,7 +252,7 @@ Loot.EditRaid(99, { Status = 'done' }) -- not in the site's data
 assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 1)
 ChronicleLootSync.uploaded = { raids = edit.Changed }
 assert(Loot.PendingEdits() == 0 and Loot.Raid().status == 'locked', 'taken by Sidekick: the site says')
-fire('ADDON_LOADED', 'ChronicleCompanionForever')
+fire('ADDON_LOADED', 'ChainReactionCompanion')
 assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 0, 'pruned at the next load')
 ChronicleLootSync.uploaded = nil
 

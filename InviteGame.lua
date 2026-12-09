@@ -1,5 +1,6 @@
 -- Group invites in the game: accepting invites from guild members, inviting whoever writes a keyword (whisper or,
--- if set, guild chat), and inviting a site raid's sign-ups from the Raid tab or /crl invite. The rules are
+-- if set, guild chat), inviting a site raid's sign-ups from the Raid tab or /crl invite, and the raid gathering (a
+-- call in guild chat, then keyword invites from there for some minutes). The rules are
 -- InviteCore.lua's, the settings Options.lua's, the texts Locale.lua's.
 local _, addon = ...
 local Core, Loot, Options, L = addon.InviteCore, addon.LootCore, addon.Options, addon.L
@@ -186,27 +187,120 @@ function Invite.InviteSignups(raid)
 	refresh()
 end
 
--- ConvertToRaid makes the player's party a raid.
-function Invite.ConvertToRaid()
-	if not inGroup() or inRaid() or not leader() then
-		say(L.INV_NOT_PARTY)
-		return
+-- The raid gathering ---------------------------------------------------------------------------------------------------
+
+-- A gathering calls the guild to a raid in guild chat and, for the minutes set (GatherMinutes), invites whoever
+-- answers there with a keyword ("+", "инв", "+ хил" too), whatever the keyword settings say. It closes by itself; the
+-- Raid tab's button and /cr gather open and close it. It lives in memory only: a /reload closes it.
+local gathering -- { ends = time, title, names = { folded name → true }, ticker }
+local GATHER_MIN, GATHER_MAX = 1, 120
+
+local function minutesOf(n)
+	n = tonumber(n)
+	if not n then return nil end
+	return math.max(GATHER_MIN, math.min(GATHER_MAX, math.floor(n)))
+end
+
+-- GatherMinutes is the gathering's length from the settings, 1–120 minutes.
+function Invite.GatherMinutes()
+	return minutesOf(Options.Get().GatherMinutes) or Options.DEFAULTS.GatherMinutes
+end
+
+-- Gathering is the open gathering, or nil; one past its end closes here.
+function Invite.Gathering()
+	if gathering and now() >= gathering.ends then Invite.StopGather() end
+	return gathering
+end
+
+-- GatherLeft is the seconds the open gathering has left, 0 with none open.
+function Invite.GatherLeft()
+	local g = Invite.Gathering()
+	return g and math.max(0, g.ends - now()) or 0
+end
+
+-- GatherInvited is how many the open gathering has invited.
+function Invite.GatherInvited()
+	local n = 0
+	for _ in pairs(gathering and gathering.names or {}) do n = n + 1 end
+	return n
+end
+
+local function sendChat(msg, channel)
+	if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then
+		return pcall(C_ChatInfo.SendChatMessage, msg, channel)
 	end
-	convertToRaid()
+	return pcall(SendChatMessage, msg, channel)
+end
+
+-- GatherText is the call in guild chat: the raid's title, if there is one, and the first three keywords.
+function Invite.GatherText(title, words)
+	local shown = {}
+	for i = 1, math.min(3, #words) do shown[i] = words[i] end
+	local asks = table.concat(shown, " / ")
+	if type(title) == "string" and title ~= "" then return string.format(L.GATHER_MSG, title, asks) end
+	return string.format(L.GATHER_MSG_ANY, asks)
+end
+
+-- Gather opens a gathering for a site raid (the one open in the Raid tab; by default the loot's, Loot.Raid; none
+-- will do) for minutes (the setting by default). Called with one open, it calls again and starts the time over.
+function Invite.Gather(raid, minutes)
+	if not safe(IsInGuild) then return say(L.GATHER_NO_GUILD) end
+	if not Invite.CanInvite() then return say(L.INV_NOT_LEADER) end
+	local words = Core.Keywords(Options.Get().Keywords)
+	if #words == 0 then return say(L.GATHER_NO_KEYWORDS) end
+	raid = raid or (addon.Loot and addon.Loot.Raid())
+	minutes = minutesOf(minutes) or Invite.GatherMinutes()
+	local title = raid and raid.title
+	local ok, err = sendChat(Invite.GatherText(title, words), "GUILD")
+	if not ok then return say(string.format(L.GATHER_FAILED, tostring(err))) end
+	local names = gathering and gathering.names or {}
+	if gathering and gathering.ticker then gathering.ticker:Cancel() end
+	gathering = { ends = now() + minutes * 60, title = title, names = names }
+	-- The ticker counts down on the Raid tab and closes the gathering on time even when nobody writes.
+	if C_Timer and type(C_Timer.NewTicker) == "function" then
+		gathering.ticker = C_Timer.NewTicker(1, function()
+			if Invite.Gathering() then refresh() end
+		end)
+	end
+	say(string.format(L.GATHER_STARTED, minutes, table.concat(words, ", ")))
+	refresh()
+end
+
+-- StopGather closes the open gathering (the Raid tab's button, /cr gather, the end of its time) and says how many it
+-- invited.
+function Invite.StopGather()
+	local g = gathering
+	if not g then return end
+	gathering = nil
+	if g.ticker then g.ticker:Cancel() end
+	local n = 0
+	for _ in pairs(g.names) do n = n + 1 end
+	say(string.format(L.GATHER_CLOSED, n))
+	refresh()
+end
+
+-- ToggleGather opens a gathering, or closes the open one.
+function Invite.ToggleGather(raid, minutes)
+	if Invite.Gathering() then Invite.StopGather() else Invite.Gather(raid, minutes) end
 end
 
 -- Keywords and accepting ---------------------------------------------------------------------------------------------
 
 local asked = {}
 
--- OnChat handles a whisper ("whisper") or guild chat line ("guild") that may ask for an invite.
+-- OnChat handles a whisper ("whisper") or guild chat line ("guild") that may ask for an invite. While a gathering is
+-- open, guild chat invites whatever the settings say, and the keyword may lead a longer line ("+ хил").
 function Invite.OnChat(channel, text, sender, guid)
 	local s = Options.Get()
-	if not s.AutoInvite then return end
-	if channel == "whisper" and not s.InviteWhisper or channel == "guild" and not s.InviteGuild then return end
+	local gather = channel == "guild" and Invite.Gathering() ~= nil
+	if not gather then
+		if not Options.AutoInvite(s, addon.Loot and addon.Loot.IsOfficer()) then return end
+		if channel == "whisper" and not s.InviteWhisper or channel == "guild" and not s.InviteGuild then return end
+	end
 	-- In combat in an instance the client may hide chat from addons: nothing to read then.
 	if secret(text) or secret(sender) or type(sender) ~= "string" or sender == "" then return end
-	if not Core.Matches(text, Core.Keywords(s.Keywords)) then return end
+	local words = Core.Keywords(s.Keywords)
+	if not (Core.Matches(text, words) or gather and Core.Leads(text, words)) then return end
 	local key = Loot.Fold(sender)
 	if key == me() or present()[key] then return end
 	if s.InviteGuildOnly and not isGuildMember(sender, guid) then return end
@@ -217,6 +311,7 @@ function Invite.OnChat(channel, text, sender, guid)
 		return
 	end
 	say(string.format(L.INV_KEYWORD, sender, text))
+	if gather then gathering.names[key] = true end
 	if not inRaid() and inGroup() and Core.Room(size(), false, pending()) == 0 then
 		-- A full party: the raid comes first, the invite with the next roster update.
 		table.insert(queue, sender)

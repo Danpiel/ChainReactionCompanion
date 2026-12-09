@@ -408,7 +408,7 @@ end
 -- officer no longer keeps it after an upload that came later (the site has answered it: it shows as the site has
 -- it), and one of a raid no longer coming. One whose officer lost it before any upload goes again.
 function S.Take(m, reply, from, now)
-	m.Raids, m.At, m.From = reply.raids, now, from
+	m.Raids, m.At, m.From, m.Relay = reply.raids, now, from, nil
 	m.Generated, m.Uploaded = reply.generated, reply.uploaded
 	local byID = {}
 	for _, raid in ipairs(reply.raids) do
@@ -434,6 +434,22 @@ function S.Take(m, reply, from, now)
 			end
 		end
 	end
+end
+
+-- TakeRelayed keeps the raids another member passed on (reply: CommCore.ParseReply's W; by: that member's name) when
+-- no officer is online: From and At are the officer they came from and when that member got them, Relay = { by, got }
+-- says they were passed on. The player's own answers stay as they were (the member passing them on does not know
+-- them), and nothing of the player's signups is settled by them.
+function S.TakeRelayed(m, reply, by, now)
+	local old = {}
+	for _, raid in ipairs(m.Raids) do old[raid.id] = raid end
+	for _, raid in ipairs(reply.raids) do
+		local o = old[raid.id]
+		raid.mine = o and o.mine or { reserves = {} }
+		raid.held, raid.heldBy = o and o.held, o and o.heldBy
+	end
+	m.Raids, m.Generated = reply.raids, reply.generated
+	m.From, m.At, m.Relay = reply.officer, reply.at, { by = by, got = now }
 end
 
 -- PruneMember drops the player's own signups nobody settled within MEMBER_KEEP.

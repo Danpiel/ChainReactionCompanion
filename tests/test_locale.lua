@@ -60,10 +60,10 @@ end
 -- Every key the addon's files use is in the table.
 local used = {}
 for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'LootUI.lua', 'LootPopup.lua', 'GuildCore.lua', 'GuildGame.lua', 'GuildUI.lua',
-	'MinimapButton.lua', 'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChronicleCompanionForever.lua', 'Style.lua',
+	'MinimapButton.lua', 'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChainReactionCompanion.lua', 'Style.lua',
 	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'RaidUI.lua', 'OptionsUI.lua', 'CommCore.lua',
-	'SignupCore.lua', 'SignupGame.lua', 'SignupUI.lua',
-	'CombatLogPrompt.lua' }) do
+	'SignupCore.lua', 'SignupGame.lua', 'SignupUI.lua', 'RollGame.lua', 'RollUI.lua',
+	'CraftCore.lua', 'CraftGame.lua', 'CraftUI.lua', 'CombatLogPrompt.lua' }) do
 	local fh = assert(io.open(file, 'rb'))
 	local src = fh:read('*a')
 	fh:close()

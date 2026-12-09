@@ -1,4 +1,4 @@
--- The player's settings of the addon (ChronicleCompanionForeverDB.settings), set in the Settings tab of the /crl
+-- The player's settings of the addon (ChronicleCompanionForeverDB.settings), set in the Settings tab of the /cr
 -- window: when combat logging switches itself on, the minimap icon, and group invites. The rules here run without
 -- the game, so tests load this file alone.
 local _, addon = ...
@@ -6,6 +6,7 @@ local Options = {}
 addon.Options = Options
 
 Options.DEFAULT_KEYWORDS = "inv, инв, +"
+Options.VERSION = 2 -- the settings' shape (settings.Version); 2 (1.9.0): AutoInvite goes by rank until set
 
 Options.DEFAULTS = {
 	AutoLog = true, -- switch combat logging on in instances of the kinds below
@@ -13,12 +14,13 @@ Options.DEFAULTS = {
 	LogDungeon = true,
 	LogOther = true, -- arenas, scenarios and other instanced content; never battlegrounds
 	AcceptGuild = true, -- accept group invites from guild members
-	AutoInvite = true, -- invite who sends one of the keywords
+	-- AutoInvite (invite who sends one of the keywords) has no default here: nil goes by rank (Options.AutoInvite).
 	InviteWhisper = true,
 	InviteGuild = false, -- in guild chat every addon user would invite: off unless wanted
 	InviteGuildOnly = false, -- only guild members
 	Keywords = Options.DEFAULT_KEYWORDS,
 	InviteMaybe = false, -- inviting the sign-ups takes in "maybe" too
+	GatherMinutes = 15, -- how long a raid gathering (InviteGame.lua) invites from guild chat
 }
 
 -- DB is the settings table in saved (ChronicleCompanionForeverDB), with every missing or broken value at its
@@ -30,6 +32,10 @@ function Options.DB(saved)
 	for k, v in pairs(Options.DEFAULTS) do
 		if type(s[k]) ~= type(v) then s[k] = v end
 	end
+	-- Before 2 the defaults filled AutoInvite with true for everyone: once, a true goes back to "by rank". A false
+	-- was always the player's own, so it stays.
+	if (tonumber(s.Version) or 1) < 2 and s.AutoInvite == true or type(s.AutoInvite) ~= "boolean" then s.AutoInvite = nil end
+	s.Version = Options.VERSION
 	if type(s.minimap) ~= "table" then s.minimap = {} end
 	if type(s.windows) ~= "table" then s.windows = {} end
 	if saved.minimapHidden ~= nil then
@@ -37,6 +43,12 @@ function Options.DB(saved)
 		saved.minimapHidden = nil
 	end
 	return s
+end
+
+-- AutoInvite says whether a keyword invites: as set, else on for the guild master and officers (officer) only.
+function Options.AutoInvite(s, officer)
+	if s.AutoInvite ~= nil then return s.AutoInvite end
+	return officer == true
 end
 
 -- Get is the live settings. Only after ADDON_LOADED: before it the saved table is not there yet.

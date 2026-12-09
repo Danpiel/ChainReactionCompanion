@@ -221,6 +221,9 @@ end }
 function GetNumLootItems() return 0 end
 function IsShiftKeyDown() return false end
 function IsModifiedClick() return false end
+-- The game's link into the chat: a shift-click on an item calls it (the Craft tab's search hooks it).
+local linked = {}
+function ChatEdit_InsertLink(link) linked[#linked + 1] = link return false end
 function GetItemInfo() end
 function GetItemIcon() end
 C_Item = { GetItemIconByID = function() end, GetItemInfo = function() end, GetItemNameByID = function() end }
@@ -235,7 +238,7 @@ Settings = {
 -- The addon ------------------------------------------------------------------------------------------------------------
 
 local addon = {}
-local fh = assert(io.open("ChronicleCompanionForever.toc", "rb"))
+local fh = assert(io.open("ChainReactionCompanion.toc", "rb"))
 for line in fh:lines() do
 	line = line:gsub("\r$", "")
 	if line ~= "" and not line:find("^#") then
@@ -249,7 +252,7 @@ for line in fh:lines() do
 			function icon:Show(name) self.objects[name].db.hide = false end
 			function icon:Hide(name) self.objects[name].db.hide = true end
 		else
-			assert(loadfile(file))("ChronicleCompanionForever", addon)
+			assert(loadfile(file))("ChainReactionCompanion", addon)
 		end
 	end
 end
@@ -261,7 +264,25 @@ ChronicleCompanionForeverDB = { minimapHidden = false }
 ChronicleLootSync = {
 	version = 1, generated = clock - 600, site = "https://cr.danpiel.net", guild = "Chain Reaction",
 	features = { loot = true, roster = true, bank = true, calendar = true },
-	uploaded = { awards = clock - 3600, roster = 0, bank = 0, calendar = 0 },
+	uploaded = { awards = clock - 3600, roster = 0, bank = 0, calendar = 0, orders = clock - 3600 },
+	-- The crafts catalog and the orders: the player asked Тошка for a cloak, Коля asked the player for one.
+	crafts = {
+		professions = { { id = 197, name = "Портняжное дело" } },
+		crafters = {
+			{ slug = "данпиэль-а", name = "Данпиэль", skills = { { profession = 197, skill = 300, max = 300 } } },
+			{ slug = "тошка-а", name = "Тошка", skills = { { profession = 197, skill = 260, max = 300 } } },
+		},
+		recipes = { { id = 99903, profession = 197, name = "Плащ из рунной ткани", nameEn = "Runecloth Cloak",
+			item = 13860, search = "плащ из рунной ткани runecloth cloak", crafters = { "данпиэль-а", "тошка-а" } } },
+	},
+	orders = {
+		{ id = 8, recipe = 99903, name = "Плащ из рунной ткани", profession = 197, crafter = "данпиэль-а",
+			crafterName = "Данпиэль", forSlug = "коля-в", forName = "Коля", note = "", status = "open", at = clock - 3600,
+			updated = clock - 3600 },
+		{ id = 7, recipe = 99903, name = "Плащ из рунной ткани", profession = 197, crafter = "тошка-а",
+			crafterName = "Тошка", forSlug = "данпиэль-а", forName = "Данпиэль", note = "к пятнице", status = "open",
+			at = clock - 7200, updated = clock - 7200 },
+	},
 	raids = { {
 		id = 42, title = "MC", zone = 2717, instance = 409, starts = clock + 1800, status = "open", sr = 1,
 		reserves = { { item = 18814, name = "Тошка", slug = "тошка-а" } }, hard = { { item = 17076, note = "" } },
@@ -279,7 +300,7 @@ ChronicleLootSync = {
 		description = "SR on the site", url = "https://cr.danpiel.net/raids/7",
 	} },
 }
-fire("ADDON_LOADED", "ChronicleCompanionForever")
+fire("ADDON_LOADED", "ChainReactionCompanion")
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 runTimers()
@@ -363,27 +384,27 @@ do
 	assert(logging)
 end
 
-for _, view in ipairs({ "loot", "raid", "guild", "options" }) do
+for _, view in ipairs({ "loot", "raid", "craft", "guild", "options" }) do
 	UI.Show(view)
 	UI.Refresh()
 	assert(UI.Frame():IsShown(), view)
 	runTimers()
 end
 
--- The title bar's button switches combat logging in the click, named after what the next click does; a stop there
+-- The title bar's icon switches combat logging in the click and shows whether it runs; a stop there
 -- holds in the instance.
 local logButton = UI.Frame().logButton
 UI.Show("loot")
-assert(logging and logButton:IsVisible() and logButton:GetText() == L.LOG_STOP)
+assert(logging and logButton:IsVisible() and logButton.logging)
 logButton.scripts.OnClick(logButton, "LeftButton")
-assert(not logging and logButton:GetText() == L.LOG_START)
+assert(not logging and not logButton.logging)
 assert(printed[#printed] == string.format(L.LOG_HELD, "Molten Core"))
 fire("PLAYER_REGEN_DISABLED")
 fire("ZONE_CHANGED_NEW_AREA")
 runTimers()
 assert(not logging, "a stop by the button holds in the instance")
 logButton.scripts.OnClick(logButton, "LeftButton")
-assert(logging and logButton:GetText() == L.LOG_STOP and printed[#printed] == L.LOG_STARTED)
+assert(logging and logButton.logging and printed[#printed] == L.LOG_STARTED)
 
 -- The Raid tab invites the sign-ups: online and not in the roster, never offline ones.
 UI.Show("raid")
@@ -428,14 +449,17 @@ fire("PARTY_INVITE_REQUEST", "Тошка", false, false, false, true, false, "Pl
 assert(accepted == 1)
 
 -- Click everything in every tab (the Settings tab twice, so its switches come back).
-local least = { loot = 5, raid = 4, guild = 3, options = 12 }
-for _, view in ipairs({ "loot", "raid", "guild", "options", "options" }) do
+local least = { loot = 5, raid = 4, craft = 9, guild = 3, options = 12 }
+for _, view in ipairs({ "loot", "raid", "craft", "guild", "options", "options" }) do
 	local n = clickAll(view)
 	assert(n >= least[view], view .. ": " .. n .. " clicks")
 	runTimers()
 	UI.Show(view)
 	UI.Refresh()
 end
+-- The Craft tab's clicks answered the orders: those answers wait for a reload no more.
+assert(#ChronicleCompanionForeverDB.loot.Orders > 0, "the Craft tab's answers are kept")
+ChronicleCompanionForeverDB.loot.Orders = {}
 local s = addon.Options.Get()
 for k, v in pairs(addon.Options.DEFAULTS) do assert(type(s[k]) == type(v), k) end
 -- With automatic logging off, the kinds of instance are greyed out (a disabled button takes no clicks).
@@ -474,9 +498,28 @@ edits[2]:SetText("500")
 edits[2].scripts.OnEditFocusLost(edits[2])
 assert(addon.Loot.Seconds() == 25)
 
+-- A member's Settings: everyone's cards, keyword invites off until set, no loot card.
+local function checksShown()
+	local out = {}
+	for _, w in ipairs(visible("Button")) do
+		if rawget(w, "label") then out[w.label:GetText()] = w end
+	end
+	return out
+end
+s.AutoInvite = nil
+function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+UI.Refresh()
+local shownChecks = checksShown()
+assert(#visible("EditBox") == 1 and shownChecks[L.OPT_AUTOSIGNUP] and shownChecks[L.OPT_ROLLWINDOW]
+	and shownChecks[L.OPT_ICON] and not shownChecks[L.OPT_AUTOOPEN], "the keywords; the raid card; no loot card")
+assert(not shownChecks[L.OPT_WHISPER]:IsEnabled(), "keyword invites are an officer's by default")
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+UI.Refresh()
+assert(#visible("EditBox") == 2 and checksShown()[L.OPT_AUTOOPEN] and shownChecks[L.OPT_WHISPER]:IsEnabled())
+
 -- /cr and /clog.
 assert(SLASH_CRLOOT1 == "/cr" and SLASH_CRLOOT2 == "/crl")
-for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "log", "auto", "auto" }) do
+for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "awards", "log", "auto", "auto" }) do
 	SlashCmdList.CRLOOT(cmd)
 end
 SlashCmdList.CHRONICLEFOREVER("minimap")
@@ -522,8 +565,8 @@ refuse = false
 runTimers()
 assert(logging, "the tries go on behind a closed prompt")
 
--- The Raid tab: the site's raids, closing a raid's reserves from the list, its details and the changes there. The
--- changes wait in the SavedVariables for a reload and show meanwhile; Undo drops them.
+-- The Raid tab: the site's raids, the invite button of one starting soon, its details and the changes there. The
+-- changes wait in the SavedVariables for a reload, which the title bar's pill counts and does; Undo drops them.
 local function button(label)
 	for _, w in ipairs(visible("Button")) do
 		if w:GetText() == label then return w end
@@ -536,48 +579,81 @@ end
 local loot = ChronicleCompanionForeverDB.loot
 UI.Show("raid")
 addon.RaidUI.Open(nil)
-assert(#loot.RaidEdits == 0)
-click(button(L.SR_CLOSE), "close SR")
-assert(#loot.RaidEdits == 1 and loot.RaidEdits[1].Raid == 42 and loot.RaidEdits[1].Status == "locked")
-assert(button(L.SR_OPEN) and not button(L.SR_CLOSE), "the row offers to open them again")
+assert(#loot.RaidEdits == 0 and not button(L.SR_CLOSE) and not button(L.SR_OPEN), "no SR buttons in the list")
+local soon = #addon.InviteCore.Plan(ChronicleLootSync.raids[1].signups, addon.Invite.Opts(true)).invite
+assert(soon > 0)
+local before = #invited
+click(button(string.format(L.INV_ROW, soon)), "the row's invites: the raid starts in half an hour")
+assert(#invited > before)
 addon.RaidUI.Open(42)
 assert(button(L.RAIDS_BACK) and UI.Frame().subtitle:GetText():find("MC", 1, true))
+assert(not UI.Frame().pill:IsShown() and not button(L.RAID_DISCARD), "nothing waits")
+click(button(L.SR_CLOSE), "close SR")
+assert(#loot.RaidEdits == 1 and loot.RaidEdits[1].Raid == 42 and loot.RaidEdits[1].Status == "locked")
+assert(not button(L.SR_CLOSE):IsEnabled() and button(L.SR_OPEN):IsEnabled(), "the state's buttons follow")
+assert(UI.Frame().pill:IsShown() and UI.Frame().pill:GetText() == string.format(L.RELOAD_PILL, 1), "the pill counts it")
 click(button("+"), "SR +")
 assert(loot.RaidEdits[1].SR == 2)
 local fields = visible("EditBox")
-assert(#fields == 2 and fields[1]:GetText() == "MC")
+assert(#fields == 3 and fields[1]:GetText() == "MC" and fields[3]:GetText() == "15", "the title, SR, the gathering's minutes")
 fields[1]:SetText("MC: Ragnaros")
 fields[1].scripts.OnEditFocusLost(fields[1])
 assert(loot.RaidEdits[1].Title == "MC: Ragnaros" and #loot.RaidEdits == 1)
 assert(addon.Loot.Raid().title == "MC: Ragnaros" and ChronicleLootSync.raids[1].title == "MC")
 click(button(L.RAID_DISCARD), "undo")
 assert(#loot.RaidEdits == 0 and addon.Loot.Raid().title == "MC")
-click(button(L.RAIDS_BACK), "back")
-assert(button(L.SR_CLOSE), "back in the list")
 
--- Only the guild master and officers change raids. A member sees the list without SR buttons and the details greyed
--- out; a change that gets through anyway (the title field losing focus) is refused with a line in the chat.
-function GetGuildInfo() return "Chain Reaction", "Member", 2 end
-UI.Refresh()
-assert(not button(L.SR_CLOSE) and not button(L.SR_OPEN), "no SR buttons for a member")
-addon.RaidUI.Open(42)
-for _, label in ipairs({ "-", "+", L.SR_OPEN, L.SR_CLOSE, L.RAID_FINISH }) do
-	local b = button(label)
-	assert(b and not b:IsEnabled(), label)
+-- The raid gathering: the call in guild chat, then invites for a keyword there ("+ хил" too, whatever the settings
+-- say: guild chat invites are off) until its minutes are up; the ticker closes it on time.
+local Invite = addon.Invite
+assert(not ChronicleCompanionForeverDB.settings.InviteGuild)
+ChronicleCompanionForeverDB.settings.Keywords = addon.Options.DEFAULT_KEYWORDS
+fields[3]:SetText("20")
+fields[3].scripts.OnEditFocusLost(fields[3])
+assert(ChronicleCompanionForeverDB.settings.GatherMinutes == 20)
+local said = #sent
+before = #invited
+click(button(L.GATHER_BUTTON), "gather")
+assert(#sent == said + 1 and sent[#sent].channel == "GUILD", "the call")
+assert(sent[#sent].msg == string.format(L.GATHER_MSG, "MC", "inv / инв / +"), sent[#sent].msg)
+assert(Invite.Gathering() and Invite.GatherLeft() == 1200)
+local function gatherButton()
+	for _, w in ipairs(visible("Button")) do
+		if w:GetText():find("20:00", 1, true) then return w end
+	end
 end
-local note = false
-for _, fs in ipairs(visible("FontString")) do
-	if fs:GetText():find(L.RAID_EDIT_OFFICERS, 1, true) then note = true end
-end
-assert(note, "the details say who changes the raid")
-fields = visible("EditBox")
-fields[1]:SetText("Onyxia")
-fields[1].scripts.OnEditFocusLost(fields[1])
-assert(#loot.RaidEdits == 0 and fields[1]:GetText() == "MC")
-assert(printed[#printed]:find(L.RAID_OFFICERS_ONLY, 1, true))
-function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+assert(gatherButton() and #visible("EditBox") == 2, "the button counts down; the minutes hide")
+fire("CHAT_MSG_GUILD", "+ хил", "Тошка-Forever")
+assert(#invited == before + 1 and invited[#invited] == "Тошка-Forever", "a keyword leading the line")
+fire("CHAT_MSG_GUILD", "+1", "Коля-Forever")
+fire("CHAT_MSG_GUILD", "инв", "Данпиэль-Forever")
+assert(#invited == before + 1, "not a keyword; not the player")
+assert(Invite.GatherInvited() == 1)
+clock = clock + 1200
+runTimers()
+assert(not Invite.Gathering() and printed[#printed]:find(string.format(L.GATHER_CLOSED, 1), 1, true), "closed on time")
+assert(button(L.GATHER_BUTTON), "the button opens it again")
+fire("CHAT_MSG_GUILD", "+", "Коля-Forever")
+assert(#invited == before + 1, "no guild chat invites after the gathering")
+SlashCmdList.CRLOOT("gather 5")
+assert(Invite.GatherLeft() == 300 and #sent == said + 2)
+SlashCmdList.CRLOOT("gather")
+assert(not Invite.Gathering(), "/cr gather closes the open one")
 click(button(L.RAIDS_BACK), "back")
-assert(button(L.SR_CLOSE), "an officer has them again")
+assert(button(L.SIGNUP_OPEN) and not button(L.RAIDS_BACK), "back in the list")
+
+-- Only the guild master and officers manage raids: a member's Raid tab is the signup, even one the management was
+-- open in, with no switch to it; a change that gets through anyway is refused with a line in the chat.
+function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+addon.RaidUI.Open(42)
+assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown() and not button(L.RAIDS_HEADER), "a member signs up")
+assert(not button(L.SR_CLOSE) and #visible("EditBox") == 0)
+addon.Loot.EditRaid(42, { Title = "Onyxia" })
+assert(#loot.RaidEdits == 0 and printed[#printed]:find(L.RAID_OFFICERS_ONLY, 1, true))
+function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+addon.RaidUI.SetMode("manage")
+addon.RaidUI.Open(nil)
+assert(button(L.SIGNUP_OPEN), "an officer manages again")
 
 -- The tab's other face, the members' signup. An officer's addon with Sidekick's data keeps the player's own signup for
 -- Sidekick at once; the management's head counts it and the raid's sign-ups mark it until the site has it.
@@ -595,15 +671,16 @@ end
 loot.Signups = {}
 assert(addon.RaidUI.Mode() == "manage")
 click(button(L.SIGNUP_OPEN), "sign up")
-assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown() and not button(L.SR_CLOSE))
-assert(button(L.RELOAD) and button(L.RAIDS_HEADER), "an officer's addon reloads; the management is a click away")
+assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown() and not button(L.SIGNUP_OPEN))
+assert(not button(L.SIGNUP_ASK) and button(L.RAIDS_HEADER), "an officer's addon has the raids; the management is a click away")
 assert(texts():find(string.format(L.SIGNUP_FROM_SITE, addon.Loot.Date(ChronicleLootSync.generated)), 1, true))
 addon.SignupUI.Open(42)
 assert(button(L.RAIDS_BACK) and UI.Frame().subtitle:GetText():find("MC", 1, true))
 assert(texts():find(L.SIGNUP_CANNOT.answer, 1, true), "no reserves before an answer")
 click(button(L.ANSWERS.maybe), "maybe")
 local own = Signups.Find(loot, 42, "Данпиэль")
-assert(own and own.Status == "maybe" and own.By == "Данпиэль" and own.Uid == "42:Данпиэль" and own.Spec == nil)
+assert(own and own.Status == "maybe" and own.By == "Данпиэль" and own.Uid == "42:Данпиэль" and own.Spec == "mage_dps",
+	"a mage's answer takes the class's only spec")
 click(button(L.SPECS.mage_dps), "spec")
 assert(Signups.Find(loot, 42, "Данпиэль").Spec == "mage_dps")
 click(itemRow(18814), "reserve")
@@ -618,8 +695,8 @@ assert(texts():find(string.format(L.ITEM, 17204), 1, true), "an item without a n
 click(button(L.RAIDS_BACK), "back")
 assert(texts():find(L.ANSWERS.maybe, 1, true) and texts():find(L.SIGNUP_STATES.saved, 1, true))
 click(button(L.RAIDS_HEADER), "the management")
-assert(addon.RaidUI.Mode() == "manage" and button(L.SR_CLOSE))
-assert(texts():find(string.format(L.RAIDS_SIGNUPS_PENDING, 1), 1, true))
+assert(addon.RaidUI.Mode() == "manage" and button(L.SIGNUP_OPEN))
+assert(UI.Frame().pill:IsShown() and UI.Frame().pill:GetText() == string.format(L.RELOAD_PILL, 1), "the pill counts it")
 addon.RaidUI.Open(42)
 local marked = false
 for _, fs in ipairs(visible("FontString")) do
@@ -648,32 +725,132 @@ function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
 loot.Signups = {}
 addon.RaidUI.SetMode("manage")
 
+-- The Craft tab: the search of the catalog (Enter, a shift-clicked item while the field is active, /cr craft), a
+-- recipe picked and ordered from the crafter chosen (not the player), the order in "My orders" until taken back, an
+-- order made to the player taken. An officer's addon with Sidekick keeps both at once; the pill counts them. A member
+-- with no officer online is told the orders go through one.
+do
+	local CraftCore = addon.CraftCore
+	assert(#loot.Orders == 0)
+	UI.Show("craft")
+	assert(UI.Frame().view == "craft" and UI.Frame().tabs.craft:IsShown() and not UI.Frame().pill:IsShown())
+	local shown = texts()
+	assert(shown:find(L.CRAFT_SEARCH_HINT, 1, true) and shown:find(string.format(L.CRAFT_FROM, "Тошка"), 1, true)
+		and shown:find(string.format(L.CRAFT_FOR, "Коля"), 1, true), "the hint, the player's order, the one to them")
+	local box = visible("EditBox")[1]
+	box:SetText("ПЛАЩ")
+	box.scripts.OnEnterPressed(box)
+	assert(texts():find(string.format(L.CRAFT_FOUND, 1), 1, true), "found by any case")
+	local row
+	for _, w in ipairs(visible("Button")) do
+		if rawget(w, "result") then row = w end
+	end
+	click(row, "the recipe found")
+	assert(button(L.CRAFT_ORDER) and button("Тошка 260") and not button("Данпиэль 300"), "the crafters but the player")
+	local note = visible("EditBox")[2]
+	note:SetText("к пятнице")
+	click(button(L.CRAFT_ORDER), "order")
+	local own = CraftCore.Find(loot, "o:Данпиэль:" .. clock)
+	assert(own and own.Crafter == "тошка-а" and own.Note == "к пятнице" and own.By == "Данпиэль" and own.Recipe == 99903)
+	assert(texts():find(string.format(L.CRAFT_ORDERED, "Плащ из рунной ткани", "Тошка"), 1, true))
+	assert(texts():find(L.CRAFT_STATE.saved, 1, true), "it waits for the reload")
+	assert(UI.Frame().pill:IsShown() and UI.Frame().pill:GetText() == string.format(L.RELOAD_PILL, 1), "the pill counts it")
+	click(button(L.CRAFT_CANCEL), "take it back")
+	assert(not CraftCore.Find(loot, "o:Данпиэль:" .. clock) and not UI.Frame().pill:IsShown())
+	click(button(L.CRAFT_ACCEPT), "take the order made to the player")
+	assert(CraftCore.Find(loot, "m:8:Данпиэль").Status == "accepted")
+	assert(not button(L.CRAFT_ACCEPT) and button(L.CRAFT_DECLINE), "taken: declining is left")
+	loot.Orders = {}
+	-- A shift-click on an item while the field is active searches by it; the chat gets the link as before.
+	box.HasFocus = function() return true end
+	local cloakLink = "|cff1eff00|Hitem:13860::::::::60:::::|h[Runecloth Cloak]|h|r"
+	ChatEdit_InsertLink(cloakLink)
+	box.HasFocus = nil
+	assert(linked[#linked] == cloakLink and box:GetText() == "Runecloth Cloak")
+	assert(addon.Craft.View().search.item == 13860 and texts():find(string.format(L.CRAFT_FOUND, 1), 1, true))
+	ChatEdit_InsertLink(cloakLink)
+	assert(addon.Craft.View().search.item == 13860 and box:GetText() == "Runecloth Cloak", "not without the field")
+	SlashCmdList.CRLOOT("craft рунной")
+	assert(UI.Frame().view == "craft" and box:GetText() == "рунной" and addon.Craft.View().search.text == "рунной")
+	-- A member searches through an officer with Sidekick; none is online here.
+	function GetGuildInfo() return "Chain Reaction", "Member", 2 end
+	SlashCmdList.CRLOOT("craft плащ")
+	assert(UI.Frame().tabs.craft:IsShown() and not UI.Frame().tabs.guild:IsShown())
+	assert(texts():find(L.CRAFT_NO_OFFICER, 1, true) and texts():find(L.CRAFT_UNKNOWN, 1, true))
+	function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
+	UI.Show("loot")
+end
+
 -- The master looter's loot window: it opens with a boss's loot in the guild's raid, runs the roll and goes when the
 -- loot is closed and nothing waits. /cr loot opens it by hand.
 local choker = "|cffa335ee|Hitem:18814::::::::60:::::|h[Choker of the Fire Lord]|h|r"
 function GetNumLootItems() return 1 end
 function GetLootSlotLink() return choker end
 function GetLootSlotInfo() return "icon", "Choker of the Fire Lord", 1, nil, 4 end
+local function plainFrame(children)
+	local fr = { alpha = 1, mouse = true, children = children or {} }
+	function fr:SetAlpha(a) self.alpha = a end
+	function fr:GetAlpha() return self.alpha end
+	function fr:EnableMouse(on) self.mouse = on end
+	function fr:IsMouseEnabled() return self.mouse end
+	function fr:GetChildren() return unpack(self.children) end
+	return fr
+end
+local slotButton = plainFrame()
+addon.Loot.DB().Settings.HideGameLoot = nil -- the Settings tab's clicks above turned it off
+LootFrame = plainFrame({ slotButton })
 fire("LOOT_OPENED")
 local popup = addon.LootPopup.Frame()
 assert(popup and popup:IsShown() and popup.rows[1]:IsShown() and not popup.rows[2]:IsShown())
+-- The master looter's game loot window is see-through and lets the mouse pass; the eye brings it back and hides it.
+assert(LootFrame.alpha == 0 and not LootFrame.mouse and not slotButton.mouse and addon.LootPopup.GameLootVeiled())
+assert(popup.eye:IsShown() and not popup.rest:IsShown(), "the eye; nothing beyond the rows")
+click(popup.eye, "the eye")
+assert(LootFrame.alpha == 1 and LootFrame.mouse and slotButton.mouse and not addon.LootPopup.GameLootVeiled())
+click(popup.eye, "the eye again")
+assert(LootFrame.alpha == 0 and not slotButton.mouse)
+function GetNumLootItems() return 3 end
+function GetLootSlotLink(slot) return slot == 1 and choker or nil end -- money and a grey item besides
+fire("LOOT_SLOT_CLEARED")
+assert(popup.rest:IsShown() and popup.rest:GetText():find("2", 1, true), "money and an item more")
+click(popup.rest, "the rest")
+assert(LootFrame.alpha == 1 and not popup.rest:IsShown())
+click(popup.eye, "hidden again")
+function GetNumLootItems() return 1 end
+function GetLootSlotLink() return choker end
+fire("LOOT_SLOT_CLEARED")
+assert(not popup.rest:IsShown() and LootFrame.alpha == 0)
 assert(popup.rows[1].link.text:GetText() == choker and popup.rows[1].info:GetText():find("Тошка", 1, true))
 assert(not popup.panel:IsShown())
 click(popup.rows[1].roll, "roll")
 assert(addon.Loot.session and popup.panel:IsShown() and popup.panel.next:GetText() == L.STOP)
 click(popup.panel.next, "stop")
 assert(addon.Loot.result and popup.panel.result:GetText() == L.NOBODY_ROLLED and not popup.panel.next:IsShown())
+assert(popup.panel.give:IsShown() and popup.panel.give:GetText():find(L.GIVE_TO:gsub("…", ""), 1, true), "nobody rolled: give it")
 fire("LOOT_CLOSED")
 assert(popup:IsShown(), "a result waits")
+assert(LootFrame.alpha == 1 and LootFrame.mouse and slotButton.mouse, "the game's window is itself again")
+-- The list of the group (reservers first, as SR): a pick awards the item; the player reserved nothing, so off spec.
+click(popup.panel.give, "give to")
+local choice
+for _, w in ipairs(visible("Button")) do
+	if rawget(w, "value") == "Данпиэль" then choice = w end
+end
+local awarded = #ChronicleCompanionForeverDB.loot.Awards
+click(choice, "the player in the list")
+local rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+assert(rec and rec.Name == "Данпиэль" and rec.Kind == "os" and rec.Item == 18814, "given as off spec")
+assert(not addon.Loot.result and not popup.panel.give:IsShown(), "given: the list goes")
 click(popup.panel.cancel, "cancel")
 assert(not popup:IsShown(), "nothing left: the window goes")
+table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
 SlashCmdList.CRLOOT("loot")
 assert(popup:IsShown() and popup.empty:GetText() == L.POPUP_EMPTY)
 SlashCmdList.CRLOOT("loot")
 assert(not popup:IsShown())
 
--- The loot window and the Loot tab's loot buttons are the guild master's and the officers' (rank 0 or 1). A member
--- who is master looter gets one line in the chat instead of the window, and the awards without undo marks.
+-- The loot window and the Loot tab are the guild master's and the officers' (rank 0 or 1). A member who is master
+-- looter gets one line in the chat instead of the window, and the window opens on the Raid tab: no Loot tab.
 ChronicleLootSync.raids[1].awards = { { uid = "site-1", item = 18814, name = "Тошка", slug = "тошка-а", kind = "sr",
 	at = clock - 60 } }
 UI.Show("loot")
@@ -688,16 +865,33 @@ assert(#printed == lines + 1, "once a session")
 SlashCmdList.CRLOOT("loot")
 assert(not popup:IsShown() and #printed == lines + 2, "/cr loot answers in the chat")
 UI.Show("loot")
-assert(not UI.Frame().popupButton:IsVisible() and UI.Frame().awards[1]:IsVisible() and not undo:IsVisible())
+assert(UI.Frame().view == "raid" and not UI.Frame().tabs.loot:IsShown() and not UI.Frame().tabs.guild:IsShown()
+	and UI.Frame().tabs.raid:IsShown() and UI.Frame().tabs.craft:IsShown() and UI.Frame().tabs.options:IsShown(),
+	"a member: Raid, Craft and Settings")
 function GetGuildInfo() return "Chain Reaction", "Guild Master", 0 end
-UI.Refresh()
-assert(UI.Frame().popupButton:IsVisible() and undo:IsVisible(), "the guild master has them")
+UI.Show("loot")
+assert(UI.Frame().view == "loot" and UI.Frame().tabs.guild:IsShown(), "the guild master has them")
+assert(UI.Frame().popupButton:IsVisible() and undo:IsVisible())
 fire("LOOT_OPENED")
 assert(popup:IsShown())
 function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
 ChronicleLootSync.raids[1].awards = {}
 fire("LOOT_CLOSED")
 function GetNumLootItems() return 0 end
+
+-- The old folder beside the new one: switched off, with a line in the chat; alone, nothing happens.
+local disabled = {}
+C_AddOns = {
+	GetAddOnInfo = function(name)
+		if name == "ChronicleCompanionForever" then return name, "Chain Reaction Companion", "", true, nil end
+		return name, nil, nil, false, "MISSING"
+	end,
+	DisableAddOn = function(name) disabled[#disabled + 1] = name end,
+}
+assert(addon.OldFolder() and disabled[1] == "ChronicleCompanionForever" and printed[#printed] == L.OLD_FOLDER)
+C_AddOns.GetAddOnInfo = function(name) return name, nil, nil, false, "MISSING" end
+assert(not addon.OldFolder() and #disabled == 1)
+C_AddOns = nil
 
 print("smoke tests passed (" .. LOCALE .. ")")
 if LOCALE == "enUS" then

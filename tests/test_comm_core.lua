@@ -258,4 +258,143 @@ cache[43] = nil
 assert(C.ParseReply(C.Decode(C.Reply(raids, { [42] = have[42], [43] = have[43] }, 1, 1)), cache).missing)
 assert(C.ParseReply(C.Decode('X,1'), {}) == nil)
 
+-- An ask carries the asker's data time; an old addon's bare "A" reads as 0.
+assert(C.Parse(C.Decode(C.Ask(1764870000))).generated == 1764870000)
+assert(C.Parse(C.Decode('A')).generated == 0)
+local mh = C.Parse(C.Decode(C.MemberHello(1764870000, 'Данпиэль', 1764869000)))
+assert(mh.kind == 'h' and mh.generated == 1764870000 and mh.officer == 'Данпиэль' and mh.at == 1764869000)
+assert(C.Parse(C.Decode('h,0,x,0')) == nil and C.Parse(C.Decode('h,5,,0')) == nil)
+
+-- A relayed reply: the raids' parts without anyone's answer, named by the officer they came from.
+local relayed = C.ParseReply(C.Decode(C.Relayed(raids, { [43] = have[43] }, 1764870000, 'Данпиэль', 1764869000)),
+	{ [43] = { id = 43, hash = have[43], title = 'Onyxia', items = {}, loot = {}, hard = {} } })
+assert(relayed.kind == 'W' and relayed.officer == 'Данпиэль' and relayed.at == 1764869000 and not relayed.missing)
+assert(#relayed.raids == #raids and relayed.raids[1].mine and #relayed.raids[1].mine.reserves == 0)
+for _, raid in ipairs(relayed.raids) do assert(raid.mine.status == nil and raid.held == nil, 'no answers relayed') end
+assert(C.ParseReply(C.Decode('W,1,,0'), {}) == nil, 'a relayed reply names its officer')
+
+-- The site's raids whole between officers: everything the first time, then only the part that changed.
+local full = {
+	id = 42, title = 'MC, четверг', zone = 2717, instance = 409, zoneName = 'Огненные Недра', starts = 1764956400,
+	status = 'open', sr = 2, locks = 1764950000, hard = { { item = 17076, note = 'танкам' } },
+	loot = { { boss = 'Ragnaros', items = { 17076, 18814 } } },
+	items = { [17076] = { name = "Bonereaver's Edge", quality = 5 }, [18814] = { name = 'Choker of the Fire Lord', quality = 4 } },
+	signups = { { name = 'Тошка', slug = 'toshka', status = 'yes', group = 1, role = 'healer', spec = 'priest_healer' },
+		{ name = 'Коля', slug = 'kolya', status = 'maybe', group = 0, role = 'dps', spec = 'druid_feralcat' } },
+	declined = { { name = 'Вася', slug = 'vasya' } },
+	reserves = { { item = 18814, name = 'Тошка', slug = 'toshka' }, { item = 18814, name = 'Коля', slug = 'kolya' } },
+	awards = { { uid = 'u-1', item = 18814, name = 'Коля', slug = 'kolya', kind = 'ms', at = 1764957000 } },
+}
+local function same(a, b, path)
+	assert(type(a) == type(b), path .. ': ' .. type(a) .. ' against ' .. type(b))
+	if type(a) ~= 'table' then return assert(a == b, path .. ': ' .. tostring(a) .. ' against ' .. tostring(b)) end
+	for k, v in pairs(a) do same(v, b[k], path .. '.' .. tostring(k)) end
+	for k in pairs(b) do assert(a[k] ~= nil, path .. '.' .. tostring(k) .. ' extra') end
+end
+local first = C.ParsePeer(C.Decode(C.PeerReply({ full }, {}, 1764870000)), {})
+assert(first.kind == 'U' and first.generated == 1764870000 and not first.missing and #first.raids == 1)
+same(first.raids[1], full, 'raid')
+local h = C.PeerHashes(full)
+assert(h.s:match('^%x+$') and h.p:match('^%x+$'))
+local req = C.Parse(C.Decode(C.PeerRequest({ [42] = h, [7] = { s = 'zz', p = '1' } })))
+assert(req.kind == 'O' and req.have[42].s == h.s and req.have[42].p == h.p and req.have[7] == nil)
+-- A new reserve: the static part (the loot list and its names) is not sent again.
+local changed = {}
+for k, v in pairs(full) do changed[k] = v end
+changed.reserves = { full.reserves[1], full.reserves[2], { item = 17076, name = 'Вася', slug = 'vasya' } }
+local wire = C.PeerReply({ changed }, { [42] = h }, 1764870600)
+assert(not wire:find('Bonereaver', 1, true) and wire:find('vasya', 1, true), wire)
+local kept = { [42] = { raid = full, s = h.s, p = h.p } }
+local second = C.ParsePeer(C.Decode(wire), kept)
+assert(not second.missing)
+same(second.raids[1], changed, 'changed raid')
+-- Nothing changed: hashes only. A part the asker no longer has: missing.
+assert(#C.PeerReply({ full }, { [42] = h }, 1) < 60)
+assert(C.ParsePeer(C.Decode(C.PeerReply({ full }, { [42] = h }, 1)), {}).missing)
+assert(C.ParsePeer(C.Decode('X,1'), {}) == nil)
+
+-- The loot rolls: a drop list, the rolls opened and ended, an award, a member's choice.
+local drop = C.ParseLootList(C.Decode(C.LootList(7, 'MC, четверг', {
+	{ id = 17076, mode = 'hr', names = {} }, { id = 18814, mode = 'sr', names = { 'Тошка', 'Коля' } },
+	{ id = 18815, mode = 'open', names = {} } })))
+assert(drop.id == 7 and drop.title == 'MC, четверг' and #drop.items == 3)
+assert(drop.items[1].mode == 'hr' and drop.items[2].names[2] == 'Коля' and drop.items[3].mode == 'open')
+local v = C.Parse(C.Decode(C.RollStart({ id = 5, item = 18814, mode = 'open', seconds = 12, eligible = {},
+	plus = { ['Тошка'] = 1, ['Коля'] = 0 } })))
+assert(v.kind == 'V' and v.id == 5 and v.item == 18814 and v.mode == 'open' and v.rollKind == nil and v.seconds == 12)
+assert(#v.eligible == 0 and v.plus['Тошка'] == 1 and v.plus['Коля'] == nil)
+v = C.Parse(C.Decode(C.RollStart({ id = 6, item = 1, mode = 'reroll', kind = 'os', seconds = 999, eligible = { 'А', 'Б' } })))
+assert(v.rollKind == 'os' and v.seconds == 120 and v.eligible[2] == 'Б')
+assert(C.Parse(C.Decode('V,1,2,steal,,5,,')) == nil)
+local e = C.Parse(C.Decode(C.RollEnd(5, 18814, 'tie', 'ms', 87, { 'Тошка', 'Коля' })))
+assert(e.kind == 'E' and e.id == 5 and e.outcome == 'tie' and e.rollKind == 'ms' and e.value == 87 and e.winners[2] == 'Коля')
+e = C.Parse(C.Decode(C.RollEnd(nil, 17076, 'hr')))
+assert(e.id == 0 and e.outcome == 'hr' and #e.winners == 0)
+local g = C.Parse(C.Decode(C.Given(18814, 'Коля', 'sr')))
+assert(g.kind == 'G' and g.item == 18814 and g.name == 'Коля' and g.rollKind == 'sr')
+local ch = C.Parse(C.Decode(C.Choice(5, 'pass')))
+assert(ch.kind == 'C' and ch.id == 5 and ch.choice == 'pass')
+assert(C.Parse(C.Decode('C,5,steal')) == nil)
+
+-- The craft orders: a search and its results, an order and an answer, their acknowledgement or refusal, the ask for
+-- the player's orders and its reply. Each comes back as it went; the short ones fit in one frame.
+local function craft(payload) return C.ParseCraft(C.Decode(payload)) end
+local f = craft(C.CraftSearch('плащ, рунный', 0))
+assert(f.kind == 'f' and f.text == 'плащ, рунный' and f.item == 0)
+f = craft(C.CraftSearch('', 13860))
+assert(f.text == '' and f.item == 13860)
+assert(craft(C.CraftSearch('', 0)) == nil, 'a search of nothing')
+local note = string.rep('ж', 100)
+local o = craft(C.CraftOrder({ Recipe = 99903, Crafter = 'danpiel-evergrowing', At = 1764870000, Note = note }))
+assert(o.kind == 'o' and o.recipe == 99903 and o.crafter == 'danpiel-evergrowing' and o.at == 1764870000 and o.note == note)
+assert(#C.Frames('zz', C.CraftOrder({ Recipe = 99903, Crafter = 'danpiel-evergrowing', At = 1764870000, Note = 'к пятнице' }))
+	== 1, 'an order with a short note is one frame')
+o = craft(C.CraftOrder({ Recipe = 1, Crafter = 'x', At = 2 }))
+assert(o.note == '')
+assert(craft('o,1,,2,') == nil and craft('o,x,y,2,') == nil, 'an order needs its recipe and crafter')
+local mv = craft(C.CraftMove({ Order = 42, Status = 'accepted', At = 1764870100 }))
+assert(mv.kind == 'm' and mv.order == 42 and mv.status == 'accepted' and mv.at == 1764870100)
+assert(craft('m,42,open,1') == nil and craft('m,42,steal,1') == nil, 'only the answers the site takes')
+local k = craft(C.CraftAck('o', 99903, 1764870000, 1764870005))
+assert(k.kind == 'k' and k.what == 'o' and k.ref == 99903 and k.at == 1764870000 and k.changed == 1764870005)
+assert(craft('k,o,1,2,') == nil and craft('k,x,1,2,3') == nil)
+local n = craft(C.CraftRefuse('m', 42, 1764870100, 'status'))
+assert(n.kind == 'n' and n.what == 'm' and n.ref == 42 and n.why == 'status')
+assert(craft('n,m,42,1,').why == 'bad')
+assert(craft(C.CraftAsk()).kind == 'j' and #C.Frames('zz', C.CraftAsk()) == 1)
+assert(craft('Z,1') == nil)
+-- The results: the recipes with their crafters (best first) and the professions named.
+local results = {}
+for i = 1, 20 do
+	results[i] = { id = 1000 + i, profession = 197, item = 13000 + i, name = 'Плащ, ' .. i, nameEn = 'Cloak ' .. i,
+		crafters = { { slug = 'danpiel-evergrowing', name = 'Danpiel', skill = 300 }, { slug = 'тошка-ф', name = 'Тошка', skill = 0 } } }
+end
+local y = C.ParseCraftFound(C.Decode(C.CraftFound('плащ', 0, 20, results, { [197] = 'Портняжное дело', [164] = 'Кузнечное дело' })))
+assert(y.kind == 'y' and y.text == 'плащ' and y.item == 0 and y.total == 20 and #y.results == C.CRAFT_RESULTS)
+assert(y.results[1].id == 1001 and y.results[1].name == 'Плащ, 1' and y.results[1].nameEn == 'Cloak 1' and y.results[1].item == 13001)
+assert(#y.results[3].crafters == 2 and y.results[3].crafters[1].name == 'Danpiel' and y.results[3].crafters[1].skill == 300)
+assert(y.results[3].crafters[2].slug == 'тошка-ф' and y.results[3].crafters[2].skill == 0)
+assert(y.professions[197] == 'Портняжное дело' and y.professions[164] == nil, 'only the professions named')
+local none = C.ParseCraftFound(C.Decode(C.CraftFound('ничего', 0, 0, {}, {})))
+assert(none.total == 0 and #none.results == 0)
+assert(C.ParseCraftFound(C.Decode('x,1')) == nil)
+-- The player's orders: the site's (id) and one an officer keeps (0), with the records not on the site yet.
+local z = C.ParseCraftOrders(C.Decode(C.CraftOrders({
+	{ id = 0, recipe = 99903, name = 'Плащ из рунной ткани', profession = 197, crafter = 'danpiel-evergrowing',
+		crafterName = 'Danpiel', forName = 'Тошка', note = 'к пятнице, если можно', status = 'open', at = 5, updated = 5,
+		held = { { Name = 'Тошка', Status = 'new', At = 5, Changed = 6 } } },
+	{ id = 42, recipe = 99904, name = 'Runecloth Bag', profession = 197, crafter = 'тошка-ф', crafterName = 'Тошка',
+		forName = 'Коля', note = '', status = 'open', at = 3, updated = 4,
+		held = { { Name = 'Тошка', Status = 'accepted', At = 7, Changed = 8 } } },
+}, 100, 200, { [197] = 'Портняжное дело' })))
+assert(z.kind == 'z' and z.uploaded == 100 and z.generated == 200 and #z.orders == 2)
+local o1, o2 = z.orders[1], z.orders[2]
+assert(o1.id == 0 and o1.recipe == 99903 and o1.name == 'Плащ из рунной ткани' and o1.crafterName == 'Danpiel')
+assert(o1.forName == 'Тошка' and o1.note == 'к пятнице, если можно' and o1.status == 'open' and o1.at == 5)
+assert(#o1.held == 1 and o1.held[1].Status == 'new' and o1.held[1].At == 5 and o1.held[1].Changed == 6)
+assert(o2.id == 42 and o2.crafter == 'тошка-ф' and o2.updated == 4 and o2.held[1].Status == 'accepted')
+assert(z.professions[197] == 'Портняжное дело')
+local empty = C.ParseCraftOrders(C.Decode(C.CraftOrders({}, 0, 0, {})))
+assert(empty and #empty.orders == 0 and empty.uploaded == 0)
+
 print('comm core tests passed')

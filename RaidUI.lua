@@ -1,19 +1,17 @@
--- The Raid tab of the /cr window: the site's raids, then one raid's details.
+-- The Raid tab of the /cr window. Everyone's face of it is the members' signup for the coming raids (SignupUI.lua).
+-- The guild master and officers (Loot.IsOfficer, as on the site; Loot.EditRaid refuses anyone else) also have the
+-- management of the site's raids here: they see it first when their addon has the site's data, and switch between
+-- the two faces with a button in the list's head.
 --
--- The list: every raid Sidekick brought (from three days back to two weeks ahead), soonest first, with its state, time,
--- zone, reserves and sign-ups, and a button that closes its soft reserves (or opens them again). A click on a raid
--- opens its details. The game reads the site's data only at login and /reload, and the changes made here reach the
--- site the same way (Sidekick takes them from the SavedVariables), so the list's head says how old the data is and how
--- many changes wait, with a button that reloads. Until the site has them, a raid shows the changes made here.
+-- The management's list: every raid Sidekick brought (from three days back to two weeks ahead), soonest first, with
+-- its state, time, zone, reserves and sign-ups; a raid starting within a few hours has a button that invites its
+-- sign-ups. A click on a raid opens its details. The game reads the site's data only at login and /reload, and the
+-- changes made here reach the site the same way (Sidekick takes them from the SavedVariables): the list's head says
+-- how old the data is, the window's title bar how much waits for a reload (LootUI.lua). Until the site has them, a
+-- raid shows the changes made here.
 --
--- The details: the raid's title, start and SR count to change, its state (SR open, SR closed, raid done), whether the
--- loot is for it; under them who signed up for it, and the invites (InviteGame.lua). LootUI.lua owns the window.
---
--- Only the guild master and officers change raids (Loot.IsOfficer, as on the site): for anyone else the list has no
--- SR buttons and the details cannot be edited; Loot.EditRaid refuses them too.
---
--- The tab has a second face, the members' signup for the coming raids (SignupUI.lua), which any rank uses: an officer
--- with the site's data sees the management first and switches with a button, anyone else sees the signup first.
+-- The details: the raid's title, start and SR count to change, its state (SR open, SR closed, raid done); under them
+-- who signed up for it, and the invites (InviteGame.lua). LootUI.lua owns the window.
 local _, addon = ...
 local Core, Invite, Options, L, Style = addon.InviteCore, addon.Invite, addon.Options, addon.L, addon.Style
 local LootCore = addon.LootCore
@@ -29,6 +27,7 @@ local STATE_COLOR = { me = "gold", group = "good", online = "text", offline = "d
 local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }
 local ROLE_ICONS = { tank = "tank", healer = "healer", dps = "dps" }
 local SR_MIN, SR_MAX, TITLE_MAX = 1, 3, 80 -- as the site takes them
+local INVITE_BEFORE, INVITE_AFTER = 3 * 3600, 4 * 3600 -- the list's invite button: from 3 h before the start to 4 h on
 local v
 local mode -- "manage" or "signup" once the player chose a face in this session; nil: UI.Mode decides
 
@@ -56,11 +55,12 @@ local function selected()
 	return v and v.raidID and LootCore.RaidByID(Loot().Sync(), v.raidID)
 end
 
--- Mode is the tab's face: the management of the site's raids ("manage") or the members' signup ("signup"). Until the
--- player picks one, an officer with the site's data manages and anyone else signs up.
+-- Mode is the tab's face: the management of the site's raids ("manage") or the members' signup ("signup"). Only the
+-- guild master and officers manage; until one picks a face, they manage when their addon has the site's data.
 function UI.Mode()
+	if not Loot().IsOfficer() then return "signup" end
 	if mode then return mode end
-	return Loot().IsOfficer() and Loot().SiteSync() ~= nil and "manage" or "signup"
+	return Loot().SiteSync() ~= nil and "manage" or "signup"
 end
 
 -- SetMode switches the tab's face for the rest of the session.
@@ -79,12 +79,6 @@ function UI.Open(id)
 	UI.SetMode("manage")
 end
 
--- toggleSR closes a raid's soft reserves, or opens them again.
-local function toggleSR(raid)
-	if not raid then return end
-	Loot().EditRaid(raid.id, { Status = raid.status == "open" and "locked" or "open" })
-end
-
 -- The list ---------------------------------------------------------------------------------------------------------------
 
 local function buildList(f)
@@ -95,11 +89,8 @@ local function buildList(f)
 	l.header = Style.Section(l, "raid", L.RAIDS_HEADER, f.top, 1)
 	Style.Info(l.header, L.RAIDS_HINT)
 	l.header.right:SetPoint("RIGHT", -22, 0)
-	l.data = text(l, "GameFontHighlightSmall", CW - 140, "muted")
+	l.data = text(l, "GameFontHighlightSmall", CW, "muted")
 	l.data:SetPoint("TOPLEFT", l.header, "BOTTOMLEFT", 0, -6)
-	l.data:SetSpacing(2)
-	l.reload = Style.Button(l, L.RELOAD, 132, function() Loot().Reload() end, nil, 24, "sync")
-	l.reload:SetPoint("TOPRIGHT", l.header, "BOTTOMRIGHT", 0, -6)
 
 	l.rows = {}
 	for i = 1, LIST_ROWS do
@@ -108,17 +99,19 @@ local function buildList(f)
 		row:SetPoint("TOPLEFT", l.data, "BOTTOMLEFT", -4, -12 - (i - 1) * ROW_H)
 		row.hover = Style.Round(row, row, Style.C.hover, 0.55, 8, "BACKGROUND", 2)
 		row.hover:SetShown(false)
-		row.title = text(row, "GameFontNormal", CW - 120)
+		row.title = text(row, "GameFontNormal", CW - 136)
 		row.title:SetPoint("TOPLEFT", 6, -4)
 		row.title:SetWordWrap(false)
-		row.when = text(row, "GameFontHighlightSmall", CW - 120)
+		row.when = text(row, "GameFontHighlightSmall", CW - 136)
 		row.when:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
 		row.when:SetWordWrap(false)
-		row.counts = text(row, "GameFontHighlightSmall", CW - 120, "dim")
+		row.counts = text(row, "GameFontHighlightSmall", CW - 136, "dim")
 		row.counts:SetPoint("TOPLEFT", row.when, "BOTTOMLEFT", 0, -2)
 		row.counts:SetWordWrap(false)
-		row.sr = Style.Button(row, L.SR_CLOSE, 108, function(self) toggleSR(self:GetParent().raid) end, nil, 24)
-		row.sr:SetPoint("RIGHT", -6, 0)
+		-- A raid starting soon invites its sign-ups from here (InviteGame.lua), as its details' button does.
+		row.invite = Style.Button(row, "", 124, function(self) Invite.InviteSignups(self:GetParent().raid) end, "primary",
+			24, "invite")
+		row.invite:SetPoint("RIGHT", -6, 0)
 		row:SetScript("OnEnter", function(self) self.hover:SetShown(true) end)
 		row:SetScript("OnLeave", function(self) self.hover:SetShown(false) end)
 		row:SetScript("OnClick", function(self) if self.raid then UI.Open(self.raid.id) end end)
@@ -129,15 +122,6 @@ local function buildList(f)
 	l.last = CreateFrame("Frame", nil, l)
 	l.last:SetSize(CW, 1)
 	Style.Card(l, l.header, l.last)
-
-	l.autoHeader = Style.Section(l, "bolt", L.AUTO_HEADER, l.last)
-	l.options = Style.Button(l.autoHeader, L.OPEN_OPTIONS, 108, function() addon.LootUI.SetView("options") end, nil, 20,
-		"options")
-	l.options:SetPoint("RIGHT", l.autoHeader, "RIGHT", 0, 0)
-	l.auto = text(l, "GameFontHighlightSmall", CW)
-	l.auto:SetPoint("TOPLEFT", l.autoHeader, "BOTTOMLEFT", 0, -6)
-	l.auto:SetSpacing(3)
-	Style.Card(l, l.autoHeader, l.auto)
 end
 
 -- The details ------------------------------------------------------------------------------------------------------------
@@ -220,20 +204,10 @@ local function buildDetail(f)
 		"done")
 	d.done:SetPoint("LEFT", d.lock, "RIGHT", 6, 0)
 
-	d.loot = Style.Button(d, L.RAID_LOOT_FOR, 196, function()
-		local db = Loot().DB()
-		db.ActiveRaid = db.ActiveRaid ~= v.raidID and v.raidID or nil
-		Loot().Refresh()
-	end, nil, 24, "loot")
-	d.loot:SetPoint("TOPLEFT", d.open, "BOTTOMLEFT", 0, -8)
-	d.lootNote = text(d, "GameFontHighlightSmall", CW - 206, "dim")
-	d.lootNote:SetPoint("LEFT", d.loot, "RIGHT", 10, 0)
-
-	-- The changes made here and the reload that sends them (and brings the site's newest data).
-	d.pending = text(d, "GameFontHighlightSmall", CW, "warn")
-	d.pending:SetPoint("TOPLEFT", d.loot, "BOTTOMLEFT", 0, -10)
-	d.reload = Style.Button(d, L.RELOAD, 132, function() Loot().Reload() end, "primary", 22, "sync")
-	d.reload:SetPoint("TOPRIGHT", d.pending, "BOTTOMLEFT", CW, -6)
+	-- The changes made here that the site does not have yet, and the button that drops them (the window's title bar
+	-- reloads to send them).
+	d.pending = text(d, "GameFontHighlightSmall", CW - 106, "warn")
+	d.pending:SetPoint("TOPLEFT", d.open, "BOTTOMLEFT", 0, -14)
 	d.discard = Style.Button(d, L.RAID_DISCARD, 96, function()
 		local raid = selected()
 		if raid and raid.edit then
@@ -244,10 +218,9 @@ local function buildDetail(f)
 			Loot().Refresh()
 		end
 	end, nil, 22, "close")
-	d.discard:SetPoint("RIGHT", d.reload, "LEFT", -6, 0)
+	d.discard:SetPoint("TOPRIGHT", d.open, "BOTTOMLEFT", CW, -8)
 	d.last = CreateFrame("Frame", nil, d)
 	d.last:SetSize(CW, 1)
-	d.last:SetPoint("TOPLEFT", d.pending, "BOTTOMLEFT", 0, -32)
 	Style.Card(d, d.header, d.last)
 
 	-- Who signed up, and the invites.
@@ -258,11 +231,26 @@ local function buildDetail(f)
 	d.summary:SetPoint("TOPLEFT", d.listHeader, "BOTTOMLEFT", 0, -6)
 	d.invite = Style.Button(d, L.INV_BUTTON, 236, function() Invite.InviteSignups(selected()) end, "primary", 26, "invite")
 	d.invite:SetPoint("TOPLEFT", d.summary, "BOTTOMLEFT", 0, -8)
-	d.convert = Style.Button(d, L.INV_CONVERT, 140, function() Invite.ConvertToRaid() end, nil, 26, "raid")
-	d.convert:SetPoint("LEFT", d.invite, "RIGHT", 6, 0)
+	-- The raid gathering (InviteGame.lua): the call in guild chat, then keyword invites from there for the minutes set.
+	d.gather = Style.Button(d, L.GATHER_BUTTON, 236, function() Invite.ToggleGather(selected()) end, nil, 26, "guild")
+	d.gather:SetPoint("TOPLEFT", d.invite, "BOTTOMLEFT", 0, -6)
+	d.gatherFor = text(d, "GameFontHighlightSmall", nil, "muted")
+	d.gatherFor:SetPoint("LEFT", d.gather, "RIGHT", 10, 0)
+	d.minutes = Style.Edit(d, 40, function(t)
+		local n = tonumber(t)
+		if n and n >= 1 and n <= 120 then Options.Get().GatherMinutes = math.floor(n) end
+		UI.Refresh()
+	end, function() return tostring(Invite.GatherMinutes()) end)
+	d.minutes:SetNumeric(true)
+	d.minutes:SetMaxLetters(3)
+	d.minutes:SetJustifyH("CENTER")
+	d.minutes:SetPoint("LEFT", d.gatherFor, "RIGHT", 6, 0)
+	d.minutesLabel = text(d, "GameFontHighlightSmall", nil, "muted")
+	d.minutesLabel:SetPoint("LEFT", d.minutes, "RIGHT", 6, 0)
+	d.minutesLabel:SetText(L.GATHER_MIN)
 	d.maybe = Style.Check(d, L.INV_MAYBE, function() return Options.Get().InviteMaybe end,
 		function(on) Options.Get().InviteMaybe = on; UI.Refresh() end, 260)
-	d.maybe:SetPoint("TOPLEFT", d.invite, "BOTTOMLEFT", 0, -8)
+	d.maybe:SetPoint("TOPLEFT", d.gather, "BOTTOMLEFT", 0, -8)
 	d.names = {}
 	for i = 1, ROWS * 2 do
 		local fs = text(d, "GameFontHighlightSmall", COLW - 8)
@@ -282,7 +270,7 @@ local function build(f)
 	v:Hide()
 	buildList(f)
 	buildDetail(f)
-	-- The switch to the members' signup sits in the list's head, left of the raids' count. It is made after the
+	-- The switch to the officer's own signup sits in the list's head, left of the raids' count. It is made after the
 	-- management's own buttons, and the signup's view after it.
 	local l = v.list
 	l.signup = Style.Button(l.header, L.SIGNUP_OPEN, 112, function() UI.SetMode("signup") end, nil, 20, "invite")
@@ -302,43 +290,25 @@ end
 
 -- Refresh ----------------------------------------------------------------------------------------------------------------
 
-local function autoText(s)
-	local lines = {}
-	if s.AutoInvite and (s.InviteWhisper or s.InviteGuild) then
-		local where = {}
-		if s.InviteWhisper then where[#where + 1] = L.CHANNELS.whisper end
-		if s.InviteGuild then where[#where + 1] = L.CHANNELS.guild end
-		local words = Core.Keywords(s.Keywords)
-		lines[1] = Style.Inline("check", 12, "good") .. " " .. string.format(L.AUTO_INVITE_ON,
-			#words > 0 and Style.Color("gold", table.concat(words, ", ")) or "—", table.concat(where, ", "),
-			s.InviteGuildOnly and L.GUILD_ONLY or "")
-	else
-		lines[1] = Style.Inline("close", 12, "dim") .. " " .. Style.Color("muted", L.AUTO_INVITE_OFF)
-	end
-	lines[2] = s.AcceptGuild and (Style.Inline("check", 12, "good") .. " " .. L.AUTO_ACCEPT_ON)
-		or (Style.Inline("close", 12, "dim") .. " " .. Style.Color("muted", L.AUTO_ACCEPT_OFF))
-	return table.concat(lines, "\n")
-end
-
--- dataText is the list head's line: how old the site's data is, and the changes that wait for a reload.
+-- dataText is the list head's line: how old the site's data is (what waits for a reload, the title bar says).
 local function dataText(sync)
-	local loot = Loot()
 	if not sync then return L.NO_SITE_DATA_UI end
-	local s = string.format(L.RAIDS_DATA, sync.generated and loot.Date(sync.generated) or "?")
-	local n, signups = loot.PendingEdits(), loot.PendingSignups()
-	if n > 0 then s = s .. "\n" .. Style.Color("warn", string.format(L.RAIDS_PENDING, n)) end
-	if signups > 0 then s = s .. "\n" .. Style.Color("warn", string.format(L.RAIDS_SIGNUPS_PENDING, signups)) end
-	return s
+	return string.format(L.RAIDS_DATA, sync.generated and Loot().Date(sync.generated) or "?")
 end
 
-local function srButton(b, raid, officer)
-	if raid.status == "done" or not officer then
+-- inviteButton offers a raid's invites in its list row while it starts within a few hours and someone is left to
+-- invite: online and not in the group (InviteCore.Plan, "maybe" too when the setting says so).
+local function inviteButton(b, raid, t)
+	local starts = tonumber(raid.starts) or 0
+	local soon = raid.status ~= "done" and starts - t <= INVITE_BEFORE and t - starts <= INVITE_AFTER
+	local n = soon and type(raid.signups) == "table"
+		and #Core.Plan(raid.signups, Invite.Opts(Options.Get().InviteMaybe)).invite or 0
+	if n == 0 then
 		b:Hide()
 		return
 	end
-	b:SetText(raid.status == "open" and L.SR_CLOSE or L.SR_OPEN)
-	b:SetIcon(raid.status == "open" and "close" or "undo")
-	b:SetLook(raid.status == "open" and "primary" or nil)
+	b:SetText(string.format(L.INV_ROW, n))
+	b:SetEnabled(Invite.CanInvite())
 	b:Show()
 end
 
@@ -359,7 +329,7 @@ local function refreshList(sync)
 	l.data:SetText(dataText(sync))
 	local raids = LootCore.SortedRaids(sync)
 	l.header.right:SetText(#raids > 0 and tostring(#raids) or "")
-	local forLoot, officer = loot.Raid(), loot.IsOfficer()
+	local forLoot, t = loot.Raid(), loot.Safe(time) or 0
 	local prev = l.data
 	for i, row in ipairs(l.rows) do
 		local raid = raids[i]
@@ -373,7 +343,7 @@ local function refreshList(sync)
 				Style.Color("gold", L.RAIDS_FOR_LOOT) or ""))
 			row.counts:SetText(string.format(L.RAIDS_COUNTS, raid.sr or 0, reserves, reservers, signed)
 				.. (raid.edit and Style.Color("warn", L.RAIDS_WAITS) or ""))
-			srButton(row.sr, raid, officer)
+			inviteButton(row.invite, raid, t)
 			row:Show()
 			prev = row
 		else
@@ -390,7 +360,6 @@ local function refreshList(sync)
 	end
 	l.last:ClearAllPoints()
 	l.last:SetPoint("TOPLEFT", l.empty, "BOTTOMLEFT", 0, -4)
-	l.auto:SetText(autoText(Options.Get()))
 end
 
 local function refreshDetail(raid)
@@ -403,32 +372,25 @@ local function refreshDetail(raid)
 		loot.Date(raid.starts or 0), reserves, reservers, hard, signed))
 	if not v.title:HasFocus() then v.title:SetText(raid.title or "") end
 	if not v.starts:HasFocus() then v.starts:SetText(when(raid.starts)) end
-	-- The guild master and officers change the raid; the others see it as it is.
-	local officer = loot.IsOfficer()
-	v.title:EnableMouse(officer)
-	v.starts:EnableMouse(officer)
 	d.srValue:SetText(tostring(raid.sr or 0))
-	d.srLess:SetEnabled(officer and (raid.sr or 0) > SR_MIN)
-	d.srMore:SetEnabled(officer and (raid.sr or 0) < SR_MAX)
-	d.open:SetEnabled(officer and raid.status ~= "open")
-	d.lock:SetEnabled(officer and raid.status ~= "locked")
-	d.done:SetEnabled(officer and raid.status ~= "done")
+	d.srLess:SetEnabled((raid.sr or 0) > SR_MIN)
+	d.srMore:SetEnabled((raid.sr or 0) < SR_MAX)
+	d.open:SetEnabled(raid.status ~= "open")
+	d.lock:SetEnabled(raid.status ~= "locked")
+	d.done:SetEnabled(raid.status ~= "done")
 
-	local db, forLoot = loot.DB(), loot.Raid()
-	d.loot:SetText(db.ActiveRaid == raid.id and L.RAID_LOOT_AUTO or L.RAID_LOOT_FOR)
-	if forLoot and forLoot.id == raid.id then
-		d.lootNote:SetText(Style.Color("good", db.ActiveRaid == raid.id and L.RAID_LOOT_CHOSEN or L.RAID_LOOT_BYTIME))
-	else
-		d.lootNote:SetText(forLoot and string.format(L.RAID_LOOT_OTHER, forLoot.title or "?") or L.RAID_LOOT_NONE)
-	end
+	-- The changes made here that the site does not have yet; without any, the card ends under the state's buttons.
+	d.last:ClearAllPoints()
 	if raid.edit then
 		local fields = {}
 		for _, k in ipairs(LootCore.EDIT_FIELDS) do
 			if raid.edit[k] ~= nil then fields[#fields + 1] = L.RAID_FIELDS[k] end
 		end
 		d.pending:SetText(string.format(L.RAID_PENDING, table.concat(fields, ", ")))
+		d.last:SetPoint("TOPLEFT", d.open, "BOTTOMLEFT", 0, -34)
 	else
-		d.pending:SetText(Style.Color("dim", officer and L.RAID_SAVED or L.RAID_EDIT_OFFICERS))
+		d.pending:SetText("")
+		d.last:SetPoint("TOPLEFT", d.open, "BOTTOMLEFT", 0, -2)
 	end
 	d.discard:SetShown(raid.edit ~= nil)
 
@@ -476,8 +438,22 @@ local function refreshDetail(raid)
 	local n = plan and #plan.invite or 0
 	d.invite:SetText(n > 0 and string.format(L.INV_BUTTON_N, n) or L.INV_BUTTON)
 	d.invite:SetEnabled(n > 0 and Invite.CanInvite())
-	local party = loot.Safe(IsInGroup) and not loot.Safe(IsInRaid) and loot.Safe(UnitIsGroupLeader, "player")
-	d.convert:SetEnabled(party and true or false)
+	-- The gathering: while open, the button closes it and counts down; the minutes are set while it is closed.
+	local g = Invite.Gathering()
+	if g then
+		local left = Invite.GatherLeft()
+		d.gather:SetText(string.format(L.GATHER_STOP, math.floor(left / 60), left % 60))
+		d.gather:SetIcon("stop")
+		d.gatherFor:SetText(string.format(L.GATHER_INVITED, Invite.GatherInvited()))
+	else
+		d.gather:SetText(L.GATHER_BUTTON)
+		d.gather:SetIcon("guild")
+		d.gatherFor:SetText(L.GATHER_FOR)
+		if not d.minutes:HasFocus() then d.minutes:SetText(tostring(Invite.GatherMinutes())) end
+	end
+	d.minutes:SetShown(not g)
+	d.minutesLabel:SetShown(not g)
+	d.gather:SetEnabled(g ~= nil or Invite.CanInvite())
 end
 
 function UI.Refresh()

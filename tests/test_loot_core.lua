@@ -156,7 +156,7 @@ assert(select(2, s:Add('В', 1, 1, 100)) == 'closed')
 
 -- Texts, in the locale under test.
 assert(Core.StartText('[X]', { mode = 'hr', note = 'банк' }, 12) ==
-	tr('[X] — hard reserve (банк), no roll.', '[X] — жёсткий резерв (банк), не роллится.'))
+	tr('[X] — hard reserve (банк), no roll.', '[X] — хард-резерв (банк), не роллится.'))
 assert(Core.StartText('[X]', { mode = 'sr', winner = 'Тошка', absent = {} }, 12) ==
 	tr('[X] — SR: Тошка, no roll.', '[X] — SR: Тошка, без ролла.'))
 assert(Core.StartText('[X]', { mode = 'sr', eligible = { 'А', 'Б' }, absent = {} }, 12) ==
@@ -241,6 +241,33 @@ do
 		assert(Core.ParseWhen(bad, base, d, t) == nil, bad)
 	end
 end
+
+-- A member passes with their addon: shown as passed unless they rolled; the first choice counts.
+local ps = Core.NewSession({ item = { id = 9 }, mode = 'open' })
+assert(ps:Choose('Тошка', 'pass') and not ps:Choose('ТОШКА', 'ms'))
+assert(ps:Choose('Коля', 'pass'))
+ps:Add('Коля', 50, 1, 100)
+local passed = ps:Passed()
+assert(#passed == 1 and passed[1] == 'Тошка')
+ps.closed = true
+assert(not ps:Choose('Вася', 'pass'))
+assert(table.concat(Core.SortedNames({ b = 'Вася', a = 'Афоня' }), ',') == 'Афоня,Вася')
+
+-- Another officer's raids: over this computer's when newer, keeping its uploads; never over newer ones.
+local own = { version = 1, generated = 100, guild = 'Chain Reaction', uploaded = { signups = 90 }, events = { 1 },
+	raids = { { id = 1, title = 'old MC' }, { id = 2, title = 'BWL', status = 'done' } } }
+local peer = { generated = 200, from = 'Данпиэль', at = 205, raids = { { id = 1, title = 'MC' }, { id = 3, title = 'Ony' } } }
+local merged = Core.Merge(own, peer)
+assert(merged.generated == 200 and merged.uploaded.signups == 90 and merged.events[1] == 1 and merged.guild == 'Chain Reaction')
+assert(#merged.raids == 3 and merged.raids[1].title == 'MC' and merged.raids[2].id == 3 and merged.raids[3].id == 2)
+assert(merged.peer.from == 'Данпиэль' and own.raids[1].title == 'old MC', 'own data untouched')
+assert(Core.Merge(own, { generated = 100, raids = {} }) == own and Core.Merge(own, nil) == own)
+local alone = Core.Merge(nil, peer)
+assert(alone.version == 1 and #alone.raids == 2 and alone.uploaded and alone.features.loot)
+assert(Core.Sync(alone) == alone)
+local pr = Core.PeerRaids({ raids = { { id = 1, status = 'open', starts = 0 }, { id = 2, status = 'done', starts = 1000 },
+	{ id = 3, status = 'done', starts = 1000 + 3 * 86400 } } }, 1000 + 3 * 86400)
+assert(#pr == 2 and pr[1].id == 1 and pr[2].id == 3)
 
 print('loot core tests passed (' .. LOCALE .. ')')
 -- The same tests on a Russian client.

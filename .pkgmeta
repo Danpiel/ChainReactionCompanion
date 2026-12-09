@@ -1,4 +1,4 @@
-package-as: ChronicleCompanionForever
+package-as: ChainReactionCompanion
 
 ignore:
   - .github

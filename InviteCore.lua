@@ -35,6 +35,21 @@ function Core.Matches(msg, keywords)
 	return false
 end
 
+-- Leads says the message's first word (trimmed, any case) is one of the keywords: the raid gathering takes "+ хил" or
+-- "инв пж" too, the keyword then a space or a mark; "inv" alone as well, "sinv" or "+1" not.
+function Core.Leads(msg, keywords)
+	if type(msg) ~= "string" then return false end
+	msg = Loot.Lower(trim(msg))
+	for _, k in ipairs(keywords) do
+		if msg == k then return true end
+		if msg:sub(1, #k) == k then
+			local after = msg:sub(#k + 1, #k + 1)
+			if after:match("[%s%p]") and not (k:match("%p$") and after:match("%p")) then return true end
+		end
+	end
+	return false
+end
+
 -- Plan sorts a raid's sign-ups for inviting. opts: maybe (take "maybe" too), me (the player's folded name),
 -- present (folded names in the group), online (folded name → true/false from the guild roster; a name not in the
 -- roster is unknown and invited anyway). Returns { invite = { names }, offline = { names }, present = n, yes = n,

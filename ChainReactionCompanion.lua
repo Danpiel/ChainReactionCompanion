@@ -1,4 +1,4 @@
-local _, addon = ...
+local ADDON_NAME, addon = ...
 local L = addon.L
 
 local ADVANCED_COMBAT_LOGGING_CVAR = "advancedCombatLogging"
@@ -342,5 +342,35 @@ frame:SetScript("OnEvent", function(_, event, isInitialLogin, isReloadingUi)
 end)
 
 addon.ShouldLogCombat = shouldLogCombat
+
+-- The old folder -------------------------------------------------------------------------------------------------------
+
+-- The addon was ChronicleCompanionForever before 1.9.0. Unpacked beside the new folder, the old one would run the addon
+-- twice (both read ChronicleCompanionForeverDB). The copy under the new name switches the old one off for the next
+-- login and says in the chat to delete it and /reload. CR Sidekick moves the old folder away by itself.
+local OLD_FOLDER = "ChronicleCompanionForever"
+
+local function installed(name)
+	local get = C_AddOns and C_AddOns.GetAddOnInfo or GetAddOnInfo
+	if type(get) ~= "function" then return false end
+	local ok, found, _, _, _, reason = pcall(get, name)
+	return ok and found ~= nil and reason ~= "MISSING"
+end
+
+-- OldFolder switches the old folder off when it is installed beside this one; true when it is.
+function addon.OldFolder()
+	if ADDON_NAME == OLD_FOLDER or not installed(OLD_FOLDER) then return false end
+	local disable = C_AddOns and C_AddOns.DisableAddOn or DisableAddOn
+	if type(disable) == "function" then pcall(disable, OLD_FOLDER) end
+	say(L.OLD_FOLDER)
+	return true
+end
+
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function()
+	-- A few seconds after login, so the line is not lost among the other addons' greetings.
+	if C_Timer then C_Timer.After(8, addon.OldFolder) else addon.OldFolder() end
+end)
 -- ReconcileLogging applies changed settings at once (the Settings tab calls it).
 addon.ReconcileLogging = reconcileCombatLogging

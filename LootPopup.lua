@@ -1,9 +1,11 @@
 -- The master looter's loot window: small and plain. It opens by itself when the master looter opens a boss's loot in
 -- a guild raid (LootGame.lua, Loot.AutoOpens), and with every roll. One row per item worth a roll: its icon and link,
 -- its reserves (SR, HR) under the name and a Roll button. Under the items, while a roll runs or its result waits:
--- who rolled, the result, and one button for what comes next (Stop, Award, Reroll) beside Cancel. It closes with the
--- game's loot window unless a roll or a result waits. /cr loot shows or hides it; it stays where it is dragged
--- (settings.windows.loot). The main window's Loot tab shows what the raid got. The window, its rolls and awards are
+-- who rolled, the result, and one button for what comes next (Stop, Award, Reroll; when nobody rolled, a list of the
+-- group to give the item to) beside Cancel. It closes with the
+-- game's loot window unless a roll or a result waits. While it is open with the loot, the game's own loot window goes
+-- see-through for the master looter (Settings.HideGameLoot; the eye in the title brings it back). /cr loot shows or
+-- hides it; it stays where it is dragged (settings.windows.loot). The main window's Loot tab shows what the raid got. The window, its rolls and awards are
 -- the guild master's and the officers' (Loot.IsOfficer, guild rank 0 or 1, as on the site).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
@@ -56,6 +58,103 @@ local function onNext()
 	end
 end
 
+-- isReserver says name reserved the item in the raid the loot is for: given without a roll, it goes as SR.
+local function isReserver(item, name)
+	for _, res in ipairs(Core.Reserves(Loot.Raid(), item.id)) do
+		if Core.Fold(res.name) == Core.Fold(name) then return true end
+	end
+	return false
+end
+
+-- giveChoices are whom the item can go to when nobody rolled: the group, its reservers first (SR), then everyone
+-- else (OS).
+local function giveChoices()
+	local r = Loot.result
+	if not r or not r.item then return {} end
+	local first, rest = {}, {}
+	for _, name in pairs(Loot.Present()) do
+		local sr = isReserver(r.item, name)
+		local list = sr and first or rest
+		list[#list + 1] = { value = name, label = name, sub = Core.KIND_NAMES[sr and "sr" or "os"] }
+	end
+	local function byName(a, b) return a.label < b.label end
+	table.sort(first, byName)
+	table.sort(rest, byName)
+	for _, c in ipairs(rest) do first[#first + 1] = c end
+	return first
+end
+
+local function give(name)
+	local r = Loot.result
+	if r and r.item and name then Loot.Award(r.item, name, isReserver(r.item, name) and "sr" or "os", 0) end
+end
+
+-- The game's loot window -------------------------------------------------------------------------------------------
+
+-- While the master looter gives the loot out here, the game's own loot window only gets in the way. Hiding it would
+-- close the loot (its OnHide calls CloseLoot, and GiveMasterLoot needs the loot open), so it goes see-through and lets
+-- the mouse pass, it and every child, and comes back as it was when the loot closes, when this window goes, with the
+-- eye in this window's title, or with the setting (Settings.HideGameLoot) off. Another addon's loot window is left be.
+local veiled -- { alpha, mouse = { frame → true } } while the game's window is see-through
+local lootOpen, byHand = false, false -- byHand: the player brought the game's window back for this loot
+
+local function gameLoot()
+	local lf = LootFrame
+	if type(lf) == "table" and type(lf.SetAlpha) == "function" then return lf end
+end
+
+local function each(frame, fn)
+	fn(frame)
+	if type(frame.GetChildren) ~= "function" then return end
+	for _, child in ipairs({ frame:GetChildren() }) do each(child, fn) end
+end
+
+-- veil makes the game's window see-through; again, it catches the children made since (its list of slots refills).
+local function veil()
+	local lf = gameLoot()
+	if not lf then return end
+	if not veiled then
+		veiled = { alpha = lf.GetAlpha and lf:GetAlpha() or 1, mouse = {} }
+		lf:SetAlpha(0)
+	end
+	local mouse = veiled.mouse
+	each(lf, function(fr)
+		if type(fr.IsMouseEnabled) == "function" and fr:IsMouseEnabled() then
+			mouse[fr] = true
+			fr:EnableMouse(false)
+		end
+	end)
+end
+
+local function unveil()
+	local lf, v = gameLoot(), veiled
+	veiled = nil
+	if not lf or not v then return end
+	lf:SetAlpha(v.alpha or 1)
+	for fr in pairs(v.mouse) do fr:EnableMouse(true) end
+end
+
+local function hideGameLoot()
+	return Loot.DB().Settings.HideGameLoot ~= false and Loot.IsMasterLooter()
+end
+
+-- GameLootVeiled says whether the game's loot window is see-through now.
+function P.GameLootVeiled()
+	return veiled ~= nil
+end
+
+-- ToggleGameLoot brings the game's loot window back, or makes it see-through again (the eye in the title).
+function P.ToggleGameLoot()
+	if veiled then
+		byHand = true
+		unveil()
+	elseif lootOpen then
+		byHand = false
+		veil()
+	end
+	P.Refresh()
+end
+
 local function create()
 	f = CreateFrame("Frame", "ChronicleLootPopup", UIParent)
 	f:SetSize(W, 160)
@@ -63,6 +162,15 @@ local function create()
 	Style.Place(f, windows().loot, { "TOPLEFT", 380, -170 })
 	f:Hide()
 	f:SetScript("OnShow", function() P.Refresh() end)
+	-- Without this window the game's loot window is the only way to the loot: it comes back.
+	f:SetScript("OnHide", function() unveil() end)
+	f.eye = Style.IconButton(f.bar, "loot", 24, function() P.ToggleGameLoot() end, "gold", 13)
+	f.eye:SetPoint("RIGHT", f.close, "LEFT", -2, 0)
+	Style.Tooltip(f.eye, function(_, tip)
+		tip:SetText(veiled and L.POPUP_GAME_SHOW or L.POPUP_GAME_HIDE)
+	end)
+	-- What the loot holds beyond the rows (money, the items not worth a roll) is in the game's window.
+	f.rest = Style.Button(f, "", W - 2 * PAD, function() P.ToggleGameLoot() end, nil, 22, "loot")
 
 	f.empty = text(f, "GameFontHighlightSmall", W - 2 * PAD, "dim")
 	f.empty:SetPoint("TOPLEFT", PAD, -54)
@@ -107,6 +215,10 @@ local function create()
 	end
 	p.result = text(p, "GameFontNormal", W - 2 * PAD - 20, "gold")
 	p.next = Style.Button(p, L.STOP, 196, onNext, "primary", 26)
+	-- Nobody rolled: the item goes to whom the master looter picks from the group. The button keeps its label.
+	p.give = Style.Dropdown(p, 196, giveChoices, function() return nil end, give, 26)
+	function p.give:Refresh() self:SetText(L.GIVE_TO) end
+	p.give:Refresh()
 	p.cancel = Style.Button(p, L.CANCEL, 96, Loot.Cancel, nil, 26, "close")
 	p.cancel:SetPoint("LEFT", p.next, "RIGHT", 6, 0)
 end
@@ -157,6 +269,18 @@ function P.Refresh()
 		end
 	end
 
+	f.eye:SetShown(lootOpen and gameLoot() ~= nil)
+	local rest = lootOpen and veiled and math.max(0, (Loot.Safe(GetNumLootItems) or 0) - #items) or 0
+	f.rest:ClearAllPoints()
+	if rest > 0 then
+		f.rest:SetPoint("TOPLEFT", PAD, y - 2)
+		f.rest:SetText(string.format(L.POPUP_GAME_REST, rest))
+		f.rest:Show()
+		y = y - 28
+	else
+		f.rest:Hide()
+	end
+
 	local p = f.panel
 	local item = (s and s.item) or (r and r.item)
 	if not item and #items == 0 and not f.manual then
@@ -186,6 +310,9 @@ function P.Refresh()
 		end
 	end
 	if #lines == 0 then lines[1] = Style.Color("dim", busy and L.POPUP_NO_ROLLS or "") end
+	-- Who passed with their addon's button (RollGame.lua): they will not roll.
+	local passed = s and s:Passed() or {}
+	if #passed > 0 then lines[#lines + 1] = Style.Color("dim", string.format(L.POPUP_PASSED, Core.List(passed, 6))) end
 	local shown = 0
 	for i, fs in ipairs(p.lines) do
 		local line = lines[i]
@@ -197,6 +324,7 @@ function P.Refresh()
 	p.result:ClearAllPoints()
 	p.result:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -8)
 	local one = r and not r.tie and r.winners and #r.winners == 1
+	local nobody = r and #(r.winners or {}) == 0
 	if r then
 		if #(r.winners or {}) == 0 then
 			p.result:SetText(L.NOBODY_ROLLED)
@@ -226,9 +354,14 @@ function P.Refresh()
 	else
 		p.next:Hide()
 	end
+	p.give:ClearAllPoints()
+	p.give:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
+	p.give:SetShown(nobody and not busy and true or false)
 	p.cancel:ClearAllPoints()
 	if p.next:IsShown() then
 		p.cancel:SetPoint("LEFT", p.next, "RIGHT", 6, 0)
+	elseif p.give:IsShown() then
+		p.cancel:SetPoint("LEFT", p.give, "RIGHT", 6, 0)
 	else
 		p.cancel:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
 	end
@@ -258,9 +391,38 @@ function P.Toggle()
 	if f and f:IsShown() then f:Hide() else P.Show(true) end
 end
 
--- LootClosed follows the game's loot window closing: the window goes too, unless a roll or its result waits.
+-- LootOpened follows the master looter opening the loot with this window shown: the game's loot window goes
+-- see-through, now and once more on the next frame (the game fills its slots in its own handler of the event).
+function P.LootOpened()
+	lootOpen, byHand = true, false
+	if f and f:IsShown() and hideGameLoot() then
+		veil()
+		if C_Timer and type(C_Timer.After) == "function" then
+			C_Timer.After(0, function()
+				if lootOpen and veiled then veil() end
+			end)
+		end
+	end
+	P.Refresh()
+end
+
+-- LootChanged follows a slot of the loot emptied: the game's window may have made new children to veil.
+function P.LootChanged()
+	if lootOpen and veiled then veil() end
+end
+
+-- LootClosed follows the game's loot window closing: the game's window is itself again, and this one goes too, unless
+-- a roll or its result waits.
 function P.LootClosed()
+	lootOpen = false
+	unveil()
 	if f and f:IsShown() and not Loot.session and not Loot.result then f:Hide() end
+end
+
+-- SettingChanged follows the setting: off, the game's window comes back at once.
+function P.SettingChanged()
+	if not hideGameLoot() then unveil() elseif lootOpen and not byHand and f and f:IsShown() then veil() end
+	P.Refresh()
 end
 
 -- Frame is the window, nil before it is first shown.

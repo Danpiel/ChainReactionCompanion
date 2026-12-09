@@ -3,11 +3,13 @@
 -- gold for what matters. The shapes and icons are the addon's own white textures (Media/Soft, Media/Icons, drawn by
 -- tools/make_media.js), tinted where used; no Blizzard templates, so the windows look the same with any UI skin.
 -- Every window and widget of the addon comes from here.
-local _, addon = ...
+local ADDON_NAME, addon = ...
 local Style = {}
 addon.Style = Style
 
-local MEDIA = "Interface\\AddOns\\ChronicleCompanionForever\\Media\\"
+-- The textures are under the addon's own folder, whatever its name (ChainReactionCompanion; before 1.9.0
+-- ChronicleCompanionForever).
+local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 Style.ICON = MEDIA .. "Guild"
 Style.ICON_REC = MEDIA .. "GuildRec"
@@ -356,19 +358,114 @@ function Style.Button(parent, label, w, onClick, kind, height, icon, iconAfter)
 	return b
 end
 
--- IconButton is a round button showing only an icon, muted until the mouse is over it (then hoverColor, "text" by
--- default, on a soft round ground).
+-- Dropdown is a button that opens a list under it to pick one value: items() gives the choices at each opening
+-- ({ { value, label, short (the button's text; label when nil), sub (a dim note on the right) }, … }), current() the
+-- value picked, pick(value) takes a choice. Refresh shows the current value's text on the button. A second click, a
+-- click elsewhere, Escape or hiding the button closes the list.
+local menus = 0
+function Style.Dropdown(parent, w, items, current, pick, height)
+	local b = Style.Button(parent, "", w, nil, nil, height or 20, "chevron", true)
+	menus = menus + 1
+	local list = CreateFrame("Frame", "ChronicleMenu" .. menus, UIParent)
+	list:SetFrameStrata("FULLSCREEN_DIALOG")
+	list:SetClampedToScreen(true)
+	list:EnableMouse(true)
+	list:Hide()
+	Style.Shadow(list, 0.5)
+	list.ground = Style.Panel(list, list, C.bg, C.edge, 8, "BACKGROUND", 0)
+	if UISpecialFrames then table.insert(UISpecialFrames, list:GetName()) end
+	-- A click anywhere else closes the list.
+	local catcher = CreateFrame("Button", nil, UIParent)
+	catcher:SetAllPoints(UIParent)
+	catcher:SetFrameStrata("FULLSCREEN")
+	catcher:Hide()
+	catcher:SetScript("OnClick", function() list:Hide() end)
+	list:SetScript("OnHide", function() catcher:Hide() end)
+	b:HookScript("OnHide", function() list:Hide() end)
+
+	local ROW, rows = 22, {}
+	local function row(i)
+		if rows[i] then return rows[i] end
+		local r = CreateFrame("Button", nil, list)
+		r:SetHeight(ROW)
+		r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * ROW)
+		r:SetPoint("TOPRIGHT", -6, -6 - (i - 1) * ROW)
+		r.hl = Style.Fill(r, C.hover, 1, "BACKGROUND")
+		r.hl:Hide()
+		r.mark = Style.Icon(r, "check", 11, "gold")
+		r.mark:SetPoint("LEFT", 5, 0)
+		r.text = Style.Text(r, "GameFontHighlightSmall", nil, "text")
+		r.text:SetPoint("LEFT", 22, 0)
+		r.text:SetWordWrap(false)
+		r.sub = Style.Text(r, "GameFontHighlightSmall", nil, "dim")
+		r.sub:SetPoint("RIGHT", -6, 0)
+		r.sub:SetJustifyH("RIGHT")
+		r:SetScript("OnEnter", function(self) self.hl:Show() end)
+		r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+		r:SetScript("OnClick", function(self)
+			list:Hide()
+			pick(self.value)
+			b:Refresh()
+		end)
+		rows[i] = r
+		return r
+	end
+	local function open()
+		local all, cur = items(), current()
+		local lw = math.max(w, 280)
+		list:SetWidth(lw)
+		for i, it in ipairs(all) do
+			local r = row(i)
+			r.value = it.value
+			r.sub:SetText(it.sub or "")
+			r.text:SetWidth(math.max(40, lw - 12 - 28 - width(r.sub) - 8))
+			r.text:SetText(it.label or "")
+			r.mark:SetShown(it.value == cur)
+			r:Show()
+		end
+		for i = #all + 1, #rows do rows[i]:Hide() end
+		list:SetHeight(12 + #all * ROW)
+		list:ClearAllPoints()
+		list:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -4)
+		catcher:Show()
+		list:Show()
+	end
+	b:SetScript("OnClick", function()
+		if list:IsShown() then list:Hide() else open() end
+	end)
+	function b:Refresh()
+		local cur, text = current(), nil
+		for _, it in ipairs(items()) do
+			if it.value == cur then text = it.short or it.label end
+		end
+		self:SetText(text or "")
+	end
+	b.list = list
+	return b
+end
+
+-- IconButton is a round button showing only an icon, muted (or its tint, SetTint) until the mouse is over it (then
+-- hoverColor, "text" by default, on a soft round ground).
 function Style.IconButton(parent, icon, size, onClick, hoverColor, iconSize)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(size, size)
 	b.ground = Style.Round(b, b, C.hover, 1, math.floor(size / 2), "BACKGROUND", 0)
 	b.icon = Style.Icon(b, icon, iconSize or math.floor(size * 0.55), "muted", "ARTWORK")
 	b.icon:SetPoint("CENTER")
+	local tint
 	local function paint(self)
 		local on = self:IsEnabled()
 		local over = on and self:IsMouseOver()
 		self.ground:SetShown(over)
-		self.icon:SetVertexColor(rgb(over and C[hoverColor or "text"] or C.muted, on and 1 or 0.4))
+		self.icon:SetVertexColor(rgb(over and C[hoverColor or "text"] or C[tint or "muted"], on and 1 or 0.4))
+	end
+	-- SetIcon changes the icon; SetTint keeps it in a palette colour instead of muted (nil: muted again).
+	function b:SetIcon(name)
+		self.icon:SetTexture(Style.IconPath(name))
+	end
+	function b:SetTint(color)
+		tint = color
+		paint(self)
 	end
 	b:SetScript("OnEnter", paint)
 	b:SetScript("OnLeave", paint)
@@ -390,13 +487,18 @@ function Style.Tab(parent, label, w, onClick, icon)
 	fs:SetWordWrap(false)
 	t:SetFontString(fs)
 	t.icon = Style.Icon(t, icon or "dot", 15, "muted", "OVERLAY")
+	-- layout centres the icon and the label together; a label too long for both keeps the tab alone, without the icon.
 	local function layout(self)
-		local tw = math.min(width(fs), self:GetWidth() - 30)
-		local x = math.floor((self:GetWidth() - tw - 21) / 2 + 0.5)
+		local w, full = self:GetWidth(), width(fs)
+		local roomy = full <= w - 30
+		self.icon:SetShown(roomy)
+		local iw = roomy and 21 or 0
+		local tw = math.min(full, w - (roomy and 30 or 10))
+		local x = math.floor((w - tw - iw) / 2 + 0.5)
 		self.icon:ClearAllPoints()
 		self.icon:SetPoint("LEFT", self, "LEFT", x, 0)
 		fs:ClearAllPoints()
-		fs:SetPoint("LEFT", self, "LEFT", x + 21, 0)
+		fs:SetPoint("LEFT", self, "LEFT", x + iw, 0)
 		fs:SetWidth(tw + 1)
 	end
 	local function paint(self)

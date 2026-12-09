@@ -168,13 +168,13 @@ ChronicleLootSync = { version = 1, site = 'https://cr.danpiel.net', guild = 'Cha
 
 local addon, refreshed, shown = {}, 0, nil
 addon.LootUI = { Refresh = function() refreshed = refreshed + 1 end, Show = function(view) shown = view end }
-assert(loadfile('Locale.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('Locale.lua'))('ChainReactionCompanion', addon)
 assert(addon.Locale == LOCALE)
-assert(loadfile('LootCore.lua'))('ChronicleCompanionForever', addon)
-assert(loadfile('LootGame.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('LootCore.lua'))('ChainReactionCompanion', addon)
+assert(loadfile('LootGame.lua'))('ChainReactionCompanion', addon)
 local lootFrame = frames[#frames]
-assert(loadfile('GuildCore.lua'))('ChronicleCompanionForever', addon)
-assert(loadfile('GuildGame.lua'))('ChronicleCompanionForever', addon)
+assert(loadfile('GuildCore.lua'))('ChainReactionCompanion', addon)
+assert(loadfile('GuildGame.lua'))('ChainReactionCompanion', addon)
 local Guild = addon.Guild
 local events = frames[#frames]
 local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
@@ -188,8 +188,8 @@ end
 ChronicleCompanionForeverDB = { minimapHidden = true, loot = { Version = 1, Awards = {} }, collections = { scouting = {} } }
 fire('CHAT_MSG_SYSTEM', 'Тошка has joined the guild.')
 assert(ChronicleCompanionForeverDB.guild == nil)
-lootFrame.scripts.OnEvent(lootFrame, 'ADDON_LOADED', 'ChronicleCompanionForever')
-fire('ADDON_LOADED', 'ChronicleCompanionForever')
+lootFrame.scripts.OnEvent(lootFrame, 'ADDON_LOADED', 'ChainReactionCompanion')
+fire('ADDON_LOADED', 'ChainReactionCompanion')
 local db = ChronicleCompanionForeverDB.guild
 assert(db.Version == 1 and db.Counter == 0 and #db.Roster == 0 and #db.BankLog == 0)
 assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting and ChronicleCompanionForeverDB.minimapHidden)
@@ -490,7 +490,7 @@ QueryGuildEventLog, GetNumGuildEvents, GetGuildEventInfo = nil, nil, nil -- the 
 
 -- Pruning at load: 60 days on.
 clock = clock + 61 * 86400
-fire('ADDON_LOADED', 'ChronicleCompanionForever')
+fire('ADDON_LOADED', 'ChainReactionCompanion')
 assert(#db.Roster == 0 and #db.BankLog == 0 and next(db.Added) == nil and db.Bank and db.Calendar)
 
 -- /crl guild opens the window's guild view.

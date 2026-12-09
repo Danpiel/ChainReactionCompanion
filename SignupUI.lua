@@ -1,7 +1,8 @@
 -- The members' view of the Raid tab, for any guild rank: the guild's coming raids and the player's signup in each — the
--- answer (coming, maybe, cannot come), the spec among the class's, the soft reserves picked boss by boss from the
--- raid's loot list — and how the signup stands (waiting for an officer online, handed to one, on the site). A click on
--- a raid opens its signup. The raids come from an officer's addon online, or from the site's data when this is an
+-- answer (coming, maybe, cannot come), the spec among the class's (the class's only one, or the last one picked, comes
+-- chosen), the soft reserves picked boss by boss from the raid's loot list, the picks on top — and how the signup
+-- stands, in plain words: not sent, sending, accepted (by whom), not accepted, on the site. A click on a raid opens its
+-- signup. The raids come from an officer's addon online, or from the site's data when this is an
 -- officer's addon with CR Sidekick (SignupGame.lua). RaidUI.lua shows this view or the officers' management of the
 -- site's raids; LootUI.lua owns the window.
 local _, addon = ...
@@ -93,13 +94,10 @@ local function buildList()
 	l.status = text(l, "GameFontHighlightSmall", CW - 140)
 	l.status:SetPoint("TOPLEFT", l.header, "BOTTOMLEFT", 0, -6)
 	l.status:SetSpacing(2)
+	-- Ask the officers online again (a member's addon; an officer's with the site's data has the raids itself).
 	l.action = Style.Button(l, L.SIGNUP_ASK, 132, function()
-		if Signup().IsRelay() then
-			Loot().Reload()
-		else
-			Signup().Refresh()
-			UI.Refresh()
-		end
+		Signup().Refresh()
+		UI.Refresh()
 	end, nil, 24, "sync")
 	l.action:SetPoint("TOPRIGHT", l.header, "BOTTOMRIGHT", 0, -6)
 
@@ -131,7 +129,7 @@ local function buildList()
 	l.last = CreateFrame("Frame", nil, l)
 	l.last:SetSize(CW, 1)
 	Style.Card(l, l.header, l.last)
-	-- The officers' management of the site's raids, last: the view's other buttons come first.
+	-- The officers' management of the site's raids (theirs only), last: the view's other buttons come first.
 	l.manage = Style.Button(l.header, L.RAIDS_HEADER, 112, function() addon.RaidUI.SetMode("manage") end, nil, 20, "raid")
 	l.manage:SetPoint("RIGHT", l.header, "RIGHT", -22, 0)
 end
@@ -301,26 +299,33 @@ local function answerLine(raid, shown, view)
 		parts[#parts + 1] = string.format(L.SIGNUP_SR, #shown.reserves, raid.sr)
 	end
 	local state = stateOf(shown, view)
-	if state ~= "none" then parts[#parts + 1] = Style.Color(STATE_COLOR[state] or "muted", L.SIGNUP_STATES[state]) end
+	if state ~= "none" then
+		local word = L.SIGNUP_STATES[state]
+		if state == "handed" then
+			word = string.format("%s (%s)", word, shown.rec and shown.rec.Officer or shown.officer or "?")
+		end
+		parts[#parts + 1] = Style.Color(STATE_COLOR[state] or "muted", word)
+	end
 	return table.concat(parts, " · ")
 end
 
--- statusText is the list head: where the raids come from and how old they are, whether an officer is online to
--- take a signup, and why the player cannot sign up, if so.
+-- statusText is the list head: where the raids come from and how old they are, that no officer is online to take a
+-- signup (only then), and why the player cannot sign up, if so.
 local function statusText(view)
 	local lines = {}
 	if view.relay then
 		lines[1] = string.format(L.SIGNUP_FROM_SITE, when(view.generated))
-		lines[2] = view.pending > 0 and Style.Color("warn", string.format(L.SIGNUP_RELOAD, view.pending))
-			or Style.Color("dim", L.SIGNUP_RELAY)
+		lines[2] = Style.Color("dim", L.SIGNUP_RELAY)
 	else
-		if view.at then
+		if view.at and view.relayBy then
+			lines[1] = Style.Color("warn", string.format(L.SIGNUP_FROM_RELAY, view.relayBy, view.from or "?", when(view.at),
+				when(view.generated)))
+		elseif view.at then
 			lines[1] = string.format(L.SIGNUP_FROM_OFFICER, view.from or "?", when(view.at), when(view.generated))
 		else
 			lines[1] = view.asking and L.SIGNUP_ASKING or L.SIGNUP_NO_DATA
 		end
-		lines[2] = view.officer and Style.Color("good", string.format(L.SIGNUP_OFFICER_ON, view.officer.name or "?"))
-			or Style.Color("warn", L.SIGNUP_OFFICER_OFF)
+		if not view.officer then lines[2] = Style.Color("warn", L.SIGNUP_OFFICER_OFF) end
 	end
 	local can, why = Signup().CanSignUp()
 	if not can then lines[#lines + 1] = Style.Color("bad", L.SIGNUP_CANNOT[why]) end
@@ -330,10 +335,9 @@ end
 local function refreshList(view)
 	local l = v.list
 	l.status:SetText(statusText(view))
-	l.action:SetText(view.relay and L.RELOAD or L.SIGNUP_ASK)
+	l.action:SetShown(not view.relay)
 	l.header.right:SetText("")
-	local officer = Loot().IsOfficer() or Loot().SiteSync() ~= nil
-	l.manage:SetShown(officer)
+	l.manage:SetShown(Loot().IsOfficer())
 	local prev
 	for i, row in ipairs(l.rows) do
 		local raid = view.raids[i]
@@ -387,25 +391,20 @@ local function stateText(shown, view)
 	return Style.Color(color, s)
 end
 
--- lootRows are the loot list's rows: a boss, then its items; the player's picks the list does not have come last.
+-- lootRows are the loot list's rows: the player's picks first, then each boss and its items (the picks among them
+-- too, ticked); the second value says whether the raid has a loot list.
 local function lootRows(raid, picked)
-	local rows, listed = {}, {}
-	for _, b in ipairs(type(raid.loot) == "table" and raid.loot or {}) do
+	local rows = {}
+	if #picked > 0 then
+		rows[1] = { boss = L.SIGNUP_MINE }
+		for _, id in ipairs(picked) do rows[#rows + 1] = { item = id } end
+	end
+	local list = type(raid.loot) == "table" and raid.loot or {}
+	for _, b in ipairs(list) do
 		rows[#rows + 1] = { boss = b.boss or "" }
-		for _, id in ipairs(type(b.items) == "table" and b.items or {}) do
-			rows[#rows + 1] = { item = id }
-			listed[id] = true
-		end
+		for _, id in ipairs(type(b.items) == "table" and b.items or {}) do rows[#rows + 1] = { item = id } end
 	end
-	local other = false
-	for _, id in ipairs(picked) do
-		if not listed[id] then
-			if not other then rows[#rows + 1] = { boss = L.SIGNUP_OFF_LIST } end
-			other = true
-			rows[#rows + 1] = { item = id }
-		end
-	end
-	return rows
+	return rows, #list > 0
 end
 
 local function paintBox(row, on, enabled)
@@ -440,6 +439,8 @@ local function refreshDetail(view, raid)
 		b:SetEnabled(can)
 	end
 
+	-- The spec: the one chosen, else the one an answer will take (SignupGame.DefaultSpec).
+	local spec = shown.spec or (shown.status ~= "no" and Signup().DefaultSpec()) or nil
 	local keys = specs()
 	local n = math.min(#keys, MAX_SPECS)
 	local w = n > 0 and math.min(SPEC_W, math.floor((CW - 6 * (n - 1)) / n)) or 0
@@ -452,7 +453,7 @@ local function refreshDetail(view, raid)
 			b:SetPoint("LEFT", d.specRow, "LEFT", (i - 1) * (w + 6), 0)
 			b:SetText(L.SPECS[key])
 			b:SetIcon(ROLE_ICONS[Core.RoleOf(key)] or "dps")
-			b:SetLook(shown.spec == key and "primary" or nil)
+			b:SetLook(spec == key and "primary" or nil)
 			b:SetEnabled(can)
 			b:Show()
 		else
@@ -467,7 +468,7 @@ local function refreshDetail(view, raid)
 	local coming = shown.status == "yes" or shown.status == "maybe"
 	local open = can and raid.status == "open" and coming
 	d.lootHeader.right:SetText(string.format(L.SIGNUP_PICKED, #shown.reserves, raid.sr or 0))
-	local rows = lootRows(raid, shown.reserves)
+	local rows, listed = lootRows(raid, shown.reserves)
 	local note
 	if hint and L.SIGNUP_CANNOT[hint] then
 		note = Style.Color("warn", L.SIGNUP_CANNOT[hint])
@@ -477,7 +478,7 @@ local function refreshDetail(view, raid)
 		note = L.SIGNUP_CANNOT.closed
 	elseif not coming then
 		note = L.SIGNUP_CANNOT.answer
-	elseif #rows == 0 then
+	elseif not listed then
 		note = L.SIGNUP_NO_LOOT
 	else
 		note = string.format(L.SIGNUP_PICK, raid.sr or 0)

@@ -577,3 +577,74 @@ function Core.AwardText(link, name, kind, plusAfter)
 	end
 	return string.format("%s → %s (%s).", link, name, KIND_NAMES[kind] or kind)
 end
+
+-- A member's choice in a roll (their addon's buttons, RollGame.lua): ms, os, sr and reroll come with a /roll line,
+-- which decides; pass comes alone. Choose keeps the first choice of each name; Passed lists those who passed and did
+-- not roll.
+function Session:Choose(name, choice)
+	local key = Core.Fold(name)
+	if key == "" or self.closed then return false end
+	self.choices = self.choices or {}
+	if self.choices[key] then return false end
+	self.choices[key] = { name = name, choice = choice }
+	return true
+end
+
+function Session:Passed()
+	local out = {}
+	for key, c in pairs(self.choices or {}) do
+		if c.choice == "pass" and not self.by[key] then out[#out + 1] = c.name end
+	end
+	table.sort(out)
+	return out
+end
+
+-- SortedNames are the names of a folded name → name map, sorted.
+function Core.SortedNames(map)
+	local out = {}
+	for _, name in pairs(map or {}) do out[#out + 1] = name end
+	table.sort(out)
+	return out
+end
+
+-- The site's data from another officer ------------------------------------------------------------------------------
+-- An officer's addon may take the site's raids from another officer's (SignupGame.lua, U): newer than its own
+-- LootSync.lua, or without one. peer = { generated, raids, from, at }.
+
+-- Merge is the site's data with peer's raids over own's: own when it is as new or newer; else own's other parts (its
+-- uploads, features, events: they are this computer's Sidekick's) with peer's raids in place of own's of the same id
+-- and own's others after them, .generated peer's and .peer telling where they came from.
+function Core.Merge(own, peer)
+	if type(peer) ~= "table" or type(peer.raids) ~= "table" then return own end
+	if own and (own.generated or 0) >= (peer.generated or 0) then return own end
+	local out = {}
+	for k, v in pairs(own or {}) do out[k] = v end
+	out.version = 1
+	if type(out.uploaded) ~= "table" then out.uploaded = {} end
+	if type(out.features) ~= "table" then out.features = { loot = true } end
+	out.guild = out.guild or peer.guild
+	out.generated = peer.generated or 0
+	out.peer = { from = peer.from, at = peer.at, generated = peer.generated }
+	local raids, ids = {}, {}
+	for _, r in ipairs(peer.raids) do
+		if type(r) == "table" and type(r.id) == "number" and not ids[r.id] then
+			ids[r.id] = true
+			raids[#raids + 1] = r
+		end
+	end
+	for _, r in ipairs(own and own.raids or {}) do
+		if not ids[r.id] then raids[#raids + 1] = r end
+	end
+	out.raids = raids
+	return out
+end
+
+-- PeerRaids are the raids an officer's addon gives another's: those not done, and the done ones of the last two days
+-- (their awards count the +1 of a raid still going on).
+function Core.PeerRaids(sync, now)
+	local out = {}
+	for _, r in ipairs(sync and sync.raids or {}) do
+		if r.status ~= "done" or (r.starts or 0) >= now - 2 * 86400 then out[#out + 1] = r end
+	end
+	return out
+end

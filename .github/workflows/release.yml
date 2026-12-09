@@ -1,8 +1,8 @@
 name: Test and release
 
-# The Chain Reaction fork Danpiel/ChronicleCompanionForever. Every push and pull request runs the Lua tests; a v*
-# tag also packages the addon with the BigWigs packager and publishes the zip as a GitHub release. There is no
-# CurseForge upload: the fork has no project there.
+# Chain Reaction Companion (Danpiel/ChainReactionCompanion; Danpiel/ChronicleCompanionForever before 1.9.0). Every
+# push and pull request runs the Lua tests; a v* tag also packages the addon with the BigWigs packager and publishes
+# the zip as a GitHub release. There is no CurseForge upload: the fork has no project there.
 
 on:
   push:
@@ -49,9 +49,9 @@ jobs:
       - name: Check the tag against the TOC version
         run: |
           version="${GITHUB_REF_NAME#v}"
-          toc_version=$(tr -d '\r' < ChronicleCompanionForever.toc | awk -F': *' '/^## Version:/ { print $2; exit }')
+          toc_version=$(tr -d '\r' < ChainReactionCompanion.toc | awk -F': *' '/^## Version:/ { print $2; exit }')
           if [[ $version != "$toc_version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match ## Version: $toc_version in ChronicleCompanionForever.toc"
+            echo "::error::Tag $GITHUB_REF_NAME does not match ## Version: $toc_version in ChainReactionCompanion.toc"
             exit 1
           fi
 
@@ -63,12 +63,21 @@ jobs:
         env:
           GH_API_TOKEN: ${{ github.token }}
 
-      # The same zip under a name of its own, so a link to releases/latest/download/ChronicleCompanionForever.zip
-      # (the guild's page has one) is always the newest addon.
-      - name: Publish the zip under a stable name
+      # The same zip under a name of its own, so a link to releases/latest/download/ChainReactionCompanion.zip (the
+      # guild's downloads page has one) is always the newest addon. Beside it, for the move from the old name, the same
+      # addon in a folder under that name, ChronicleCompanionForever.zip: CR Sidekick 0.27.0 and older install only
+      # that folder, and old links point at that zip. Style.lua finds its textures under either folder name.
+      - name: Publish the zips under stable names
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip=$(ls .release/ChronicleCompanionForever-*.zip | head -n 1)
-          cp "$zip" ChronicleCompanionForever.zip
-          gh release upload "$GITHUB_REF_NAME" ChronicleCompanionForever.zip --clobber
+          zip=$(ls .release/ChainReactionCompanion-*.zip | head -n 1)
+          cp "$zip" ChainReactionCompanion.zip
+          rm -rf legacy && mkdir legacy
+          unzip -q "$zip" -d legacy
+          old=legacy/ChronicleCompanionForever
+          mv legacy/ChainReactionCompanion "$old"
+          mv "$old/ChainReactionCompanion.toc" "$old/ChronicleCompanionForever.toc"
+          sed -i '/^## IconTexture:/s/ChainReactionCompanion/ChronicleCompanionForever/' "$old/ChronicleCompanionForever.toc"
+          (cd legacy && zip -qrX ../ChronicleCompanionForever.zip ChronicleCompanionForever)
+          gh release upload "$GITHUB_REF_NAME" ChainReactionCompanion.zip ChronicleCompanionForever.zip --clobber

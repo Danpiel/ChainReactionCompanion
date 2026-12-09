@@ -54,7 +54,7 @@ local function loadAddon(saved)
 	objects, registered, shown, frames, tickers = {}, {}, {}, {}, {}
 	local addon = {}
 	for _, file in ipairs({ "Locale.lua", "Style.lua", "Options.lua", "SyncStatus.lua", "MinimapButton.lua" }) do
-		assert(loadfile(file))("ChronicleCompanionForever", addon)
+		assert(loadfile(file))("ChainReactionCompanion", addon)
 	end
 	assert(addon.Locale == LOCALE)
 	addon.LootUI = {
@@ -112,7 +112,7 @@ assert(ui.toggled == 1)
 broker.OnClick(nil, "RightButton")
 assert(ui.view == "options" and ui.toggled == 1)
 
--- Shift-click switches combat logging through addon.Logging (ChronicleCompanionForever.lua, not loaded here), in the
+-- Shift-click switches combat logging through addon.Logging (ChainReactionCompanion.lua, not loaded here), in the
 -- click itself; shift-right-click is still the settings. /clog start and stop go there too; /clog alone tells the
 -- state, and why it stays off where the player stopped it.
 local switched, held = {}, nil

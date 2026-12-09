@@ -1,9 +1,11 @@
--- The Chain Reaction window (/cr): a soft window (Style.lua) with four tabs on a segmented strip. Loot, here: the
--- site's raid the loot is for, and what the raid got and who it went to. The rolls themselves are in the master
--- looter's small loot window (LootPopup.lua). Raid (RaidUI.lua): the site's raids, each one's details, changes and
--- sign-ups. Guild (GuildUI.lua): the sync with the site, its events for the calendar, the roster. Settings
--- (OptionsUI.lua). The title bar holds the button that starts and stops combat logging. The window stays where the
--- player drags it (settings.windows.main).
+-- The Chain Reaction window (/cr): a soft window (Style.lua) with tabs on a segmented strip. Loot, here: the site's
+-- raid the loot is for, and what the raid got and who it went to. The rolls themselves are in the master looter's
+-- small loot window (LootPopup.lua). Raid (RaidUI.lua): the site's raids, each one's details, changes and sign-ups,
+-- and the members' signup. Craft (CraftUI.lua): the craft orders, everyone's. Guild (GuildUI.lua): the sync with the
+-- site, its events for the calendar, the roster. Settings (OptionsUI.lua). Loot and Guild are the guild master's and
+-- the officers' (UI.Tabs): a member needs no CR Sidekick and sees the Raid tab's signup, the Craft tab and the
+-- Settings. The title bar holds what waits for a reload (a click
+-- reloads) and the combat log's switch. The window stays where the player drags it (settings.windows.main).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local UI = {}
@@ -12,9 +14,13 @@ addon.LootUI = UI
 local W, H, CW = Style.W, Style.H, Style.CW
 local AWARD_ROWS, AWARD_H = 18, 24
 UI.W, UI.H = W, H
-local TABS = { "loot", "raid", "guild", "options" }
-local TAB_LABELS = { loot = L.TAB_LOOT, raid = L.TAB_RAID, guild = L.TAB_GUILD, options = L.TAB_OPTIONS }
-local TAB_ICONS = { loot = "loot", raid = "raid", guild = "guild", options = "options" }
+-- The tabs by rank: the guild master and officers have all five; anyone else the Raid tab, the Craft tab and the
+-- Settings. A member sees the drops and the rolls in the roll window (RollUI.lua).
+local OFFICER_TABS = { "loot", "raid", "craft", "guild", "options" }
+local MEMBER_TABS = { "raid", "craft", "options" }
+local TAB_LABELS = { loot = L.TAB_LOOT, raid = L.TAB_RAID, craft = L.TAB_CRAFT, guild = L.TAB_GUILD,
+	options = L.TAB_OPTIONS }
+local TAB_ICONS = { loot = "loot", raid = "raid", craft = "craft", guild = "guild", options = "options" }
 local f -- the window, made when first shown
 
 local function text(parent, font, width, color)
@@ -34,22 +40,56 @@ local function linkTooltip(owner)
 	end)
 end
 
--- NextRaid chooses the next of the site's raids: chosen by itself → each raid of the site → by itself.
-function UI.NextRaid()
-	local sync, db = Loot.Sync(), Loot.DB()
-	if not sync or #sync.raids == 0 then return end
-	local next
-	for i, r in ipairs(sync.raids) do
-		if r.id == db.ActiveRaid then next = sync.raids[i + 1] end
+-- RaidChoices are the raid picker's choices: by itself (by the instance and the time), then the site's raids, the
+-- latest first (at most 15), each with its start.
+function UI.RaidChoices()
+	local out = { { value = 0, label = L.RAID_PICK_AUTO, short = L.RAID_PICK_AUTO_SHORT } }
+	local raids = addon.LootCore.SortedRaids(Loot.Sync())
+	for i = #raids, math.max(1, #raids - 14), -1 do
+		local r = raids[i]
+		out[#out + 1] = { value = r.id, label = r.title or "?", short = r.title or "?",
+			sub = Loot.Date(r.starts or 0) .. " · " .. (L.RAID_STATUS[r.status] or r.status or "?") }
 	end
-	if db.ActiveRaid == nil then next = sync.raids[1] end
-	db.ActiveRaid = next and next.id or nil
+	return out
+end
+
+-- PickRaid sets the raid the loot is for (0: by itself).
+function UI.PickRaid(id)
+	Loot.DB().ActiveRaid = id ~= 0 and id or nil
 	UI.Refresh()
 end
 
 -- The views of the tabs other than Loot: each has Attach(f, shown) and Refresh().
 local function views()
-	return { raid = addon.RaidUI, guild = addon.GuildUI, options = addon.OptionsUI }
+	return { raid = addon.RaidUI, craft = addon.CraftUI, guild = addon.GuildUI, options = addon.OptionsUI }
+end
+
+-- Tabs are the window's tabs for the player's rank (Loot.IsOfficer), those this build has.
+function UI.Tabs()
+	local out = {}
+	for _, name in ipairs(Loot.IsOfficer() and OFFICER_TABS or MEMBER_TABS) do
+		if name == "loot" or views()[name] then out[#out + 1] = name end
+	end
+	return out
+end
+
+-- Allowed says the player's rank has the view's tab.
+function UI.Allowed(view)
+	for _, name in ipairs(UI.Tabs()) do
+		if name == view then return true end
+	end
+	return false
+end
+
+-- Waiting is what waits for a reload, for the title bar's pill: raid changes, sign-ups taken here, the loot given
+-- out and the guild's data for the site, and craft orders and answers taken here. Only with this computer's CR
+-- Sidekick (Loot.OwnSync): it takes them from the SavedVariables, which the game writes at a reload or logout, and
+-- brings the site's newest the same way.
+function UI.Waiting()
+	if not Loot.OwnSync() then return 0, 0, 0, 0 end
+	local sync = addon.SyncStatus and addon.SyncStatus.Now().pending or 0
+	local orders = addon.Craft and addon.Craft.Pending() or 0
+	return Loot.PendingEdits(), Loot.PendingSignups(), sync, orders
 end
 
 local function windows()
@@ -62,27 +102,50 @@ local function create()
 	Style.Window(f, "Chain Reaction", { moved = function(frame) windows().main = Style.Position(frame) end })
 	Style.Place(f, windows().main, { "CENTER", 260, 40 })
 	f:Hide()
-	f:SetScript("OnShow", UI.Refresh)
+	f:SetScript("OnShow", function()
+		UI.Refresh()
+		-- Each opening asks for newer raids (at most every half minute): of an officer online, of the other officers
+		-- for an officer, of a member when no officer is online.
+		if addon.Signup then addon.Signup.Check() end
+	end)
 
 	-- Combat logging at hand in every tab, left of the close button: the click itself switches it (addon.Logging), so
-	-- it works where the game refused the addon's own call.
-	f.logButton = Style.Button(f.bar, L.LOG_START, 160, function()
+	-- it works where the game refused the addon's own call. Red with a stop mark while the log is written.
+	f.logButton = Style.IconButton(f.bar, "record", 26, function()
 		if addon.Logging then addon.Logging.Toggle() end
-	end, nil, 26, "record")
-	f.logButton:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
+	end, "bad", 14)
+	f.logButton:SetPoint("RIGHT", f.close, "LEFT", -2, 0)
+	Style.Tooltip(f.logButton, function(self, tt)
+		tt:AddLine(self.logging and L.LOG_ON_TT or L.LOG_OFF_TT)
+		tt:AddLine(self.logging and L.LOG_STOP or L.LOG_START, 0.7, 0.7, 0.7)
+	end)
 
-	-- The tabs: a segmented strip under the title bar.
+	-- What waits for a reload (UI.Waiting), with the reload a click away; hidden while nothing waits.
+	f.pill = Style.Button(f.bar, "", 132, function() Loot.Reload() end, "primary", 22, "sync")
+	f.pill:SetPoint("RIGHT", f.logButton, "LEFT", -6, 0)
+	f.pill:Hide()
+	Style.Tooltip(f.pill, function(_, tt)
+		local edits, signups, sync, orders = UI.Waiting()
+		tt:AddLine(L.RELOAD_TT_HEAD)
+		if edits > 0 then tt:AddLine(string.format(L.RELOAD_TT_EDITS, edits), 1, 1, 1) end
+		if signups > 0 then tt:AddLine(string.format(L.RELOAD_TT_SIGNUPS, signups), 1, 1, 1) end
+		if orders > 0 then tt:AddLine(string.format(L.RELOAD_TT_ORDERS, orders), 1, 1, 1) end
+		if sync > 0 then tt:AddLine(string.format(L.RELOAD_TT_SYNC, sync), 1, 1, 1) end
+		tt:AddLine(L.RELOAD_TT_HINT, 0.7, 0.7, 0.7, true)
+	end)
+	f.subtitle:SetJustifyH("LEFT")
+
+	-- The tabs: a segmented strip under the title bar, laid out for the player's rank (layoutTabs).
 	local track = CreateFrame("Frame", nil, f)
 	track:SetPoint("TOPLEFT", Style.MARGIN, -44)
 	track:SetPoint("TOPRIGHT", -Style.MARGIN, -44)
 	track:SetHeight(32)
 	Style.Round(f, track, Style.C.panel, 1, 9, "BACKGROUND", -4)
+	f.track = track
 	f.tabs = {}
-	local tw = math.floor((W - 2 * Style.MARGIN - 6 - 3 * 3) / 4)
-	for i, name in ipairs(TABS) do
-		local tab = Style.Tab(track, TAB_LABELS[name], tw, function() UI.SetView(name) end, TAB_ICONS[name])
-		tab:SetPoint("LEFT", track, "LEFT", 3 + (i - 1) * (tw + 3), 0)
-		f.tabs[name] = tab
+	for _, name in ipairs(OFFICER_TABS) do
+		f.tabs[name] = Style.Tab(track, TAB_LABELS[name], 100, function() UI.SetView(name) end, TAB_ICONS[name])
+		f.tabs[name]:Hide()
 	end
 	-- Every view starts its first card at f.top.
 	f.top = CreateFrame("Frame", nil, f)
@@ -95,7 +158,8 @@ local function create()
 
 	-- The site's raid.
 	f.raidHeader = Style.Section(v, "raid", L.SITE_RAID, f.top, 1)
-	f.raidButton = Style.Button(f.raidHeader, L.RAID_BUTTON, 76, UI.NextRaid, nil, 20, "chevron", true)
+	f.raidButton = Style.Dropdown(f.raidHeader, 170, UI.RaidChoices, function() return Loot.DB().ActiveRaid or 0 end,
+		UI.PickRaid, 20)
 	f.raidButton:SetPoint("RIGHT", f.raidHeader, "RIGHT", 0, 0)
 	f.popupButton = Style.Button(f.raidHeader, L.POPUP_OPEN, 116, function()
 		if addon.LootPopup then addon.LootPopup.Show(true) end
@@ -124,16 +188,16 @@ local function create()
 		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		Style.Round(row, row.icon, Style.C.edge, 1, 3, "BORDER", 0, -1)
 		row.link = CreateFrame("Button", nil, row)
-		row.link:SetSize(172, 20)
+		row.link:SetSize(164, 20)
 		row.link:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
-		row.link.text = text(row.link, "GameFontHighlightSmall", 172)
+		row.link.text = text(row.link, "GameFontHighlightSmall", 164)
 		row.link.text:SetPoint("LEFT")
 		row.link.text:SetWordWrap(false)
 		linkTooltip(row.link)
 		row.who = text(row, "GameFontHighlightSmall", 112)
 		row.who:SetPoint("LEFT", row.link, "RIGHT", 4, 0)
 		row.who:SetWordWrap(false)
-		row.kind = text(row, "GameFontHighlightSmall", 46)
+		row.kind = text(row, "GameFontHighlightSmall", 54)
 		row.kind:SetPoint("LEFT", row.who, "RIGHT", 4, 0)
 		row.kind:SetWordWrap(false)
 		row.at = text(row, "GameFontHighlightSmall", 36, "dim")
@@ -178,9 +242,7 @@ local function refreshLoot()
 	local sync, raid = Loot.Sync(), Loot.Raid()
 	f.raid:SetText(UI.RaidText(sync, raid))
 	f.raidButton:SetShown(sync ~= nil and #sync.raids > 0)
-	-- The loot window and the undo marks are the guild master's and the officers' (Loot.IsOfficer).
-	local officer = Loot.IsOfficer()
-	f.popupButton:SetShown(officer)
+	f.raidButton:Refresh()
 
 	local awards = Loot.Awards()
 	local plus, rows, who = {}, {}, {}
@@ -194,7 +256,7 @@ local function refreshLoot()
 	for _ in pairs(who) do people = people + 1 end
 	f.awardsHeader:SetText(raid and L.AWARDED_HEADER or L.AWARDED_NO_RAID)
 	f.awardsHeader.right:SetText(#rows > 0 and string.format(L.AWARDED_COUNT, #rows, people) or "")
-	f.awardsEmpty:SetText(#rows == 0 and (officer and L.AWARDED_EMPTY or L.AWARDED_EMPTY_MEMBER) or "")
+	f.awardsEmpty:SetText(#rows == 0 and L.AWARDED_EMPTY or "")
 
 	local most = math.max(0, #rows - AWARD_ROWS)
 	if f.awardsFollow ~= false or (f.awardsOffset or 0) >= most then
@@ -213,10 +275,9 @@ local function refreshLoot()
 			row.who:SetText(Style.Color("dim", "→ ") .. Style.Color("text", a.name or "?"))
 			row.kind:SetText(Style.Color(a.kind == "sr" and "info" or a.kind == "ms" and "gold" or "muted",
 				Core.KIND_NAMES[a.kind] or a.kind or "?") .. (x.plus and Style.Color("dim", " +" .. x.plus) or "")
-				.. (a.site and L.SITE_TAG or ""))
+				.. (a.site and (" " .. Style.Inline("sync", 10, "dim")) or "")) -- given out on the site
 			row.at:SetText(Loot.Date(a.at or 0):sub(-5))
 			row.undo.uid = a.uid
-			row.undo:SetShown(officer)
 			row:Show()
 		else
 			row:Hide()
@@ -241,22 +302,52 @@ function UI.RaidText(sync, raid)
 end
 
 
--- RefreshLog names the window's logging button after what a click on it does; while the log is written the button
--- turns red with a stop mark.
+-- RefreshLog shows the combat log's state on the title bar's switch: red with a stop mark while the log is written.
 function UI.RefreshLog()
 	if not f then return end
-	local on = addon.Logging and addon.Logging.IsLogging()
-	if f.logOn == on then return end
-	f.logOn = on
-	f.logButton:SetText(on and L.LOG_STOP or L.LOG_START)
-	f.logButton:SetLook(on and "recording" or nil)
-	f.logButton:SetIcon(on and "stop" or "record", "bad")
+	local on = addon.Logging and addon.Logging.IsLogging() and true or false
+	if f.logButton.logging == on then return end
+	f.logButton.logging = on
+	f.logButton:SetIcon(on and "stop" or "record")
+	f.logButton:SetTint(on and "bad" or nil)
 end
 if addon.Logging then addon.Logging.OnChange(UI.RefreshLog) end
 
+-- refreshPill shows what waits for a reload; the subtitle gives way to it.
+local function refreshPill()
+	local edits, signups, sync, orders = UI.Waiting()
+	local n = edits + signups + sync + orders
+	f.pill:SetShown(n > 0)
+	if n > 0 then f.pill:SetText(string.format(L.RELOAD_PILL, n)) end
+	f.subtitle:SetPoint("RIGHT", n > 0 and f.pill or f.logButton, "LEFT", -8, 0)
+end
+
+-- layoutTabs lays the strip out for the player's tabs, which may change with the rank (the guild's data comes after
+-- login).
+local function layoutTabs()
+	local names = UI.Tabs()
+	local key = table.concat(names, ",")
+	if f.tabsKey == key then return end
+	f.tabsKey = key
+	local n = #names
+	local tw = math.floor((W - 2 * Style.MARGIN - 6 - (n - 1) * 3) / n)
+	for _, tab in pairs(f.tabs) do tab:Hide() end
+	for i, name in ipairs(names) do
+		local tab = f.tabs[name]
+		tab:SetWidth(tw)
+		tab:ClearAllPoints()
+		tab:SetPoint("LEFT", f.track, "LEFT", 3 + (i - 1) * (tw + 3), 0)
+		tab:SetText(TAB_LABELS[name])
+		tab:Show()
+	end
+end
+
 function UI.Refresh()
 	if not f or not f:IsShown() then return end
+	layoutTabs()
+	if not UI.Allowed(f.view) then return UI.SetView(UI.Tabs()[1]) end
 	UI.RefreshLog()
+	refreshPill()
 	if f.view == "loot" then
 		refreshLoot()
 	else
@@ -265,25 +356,25 @@ function UI.Refresh()
 	end
 end
 
--- SetView switches the window to a tab: "loot", "raid", "guild" or "options".
+-- SetView switches the window to a tab: "loot", "raid", "craft", "guild" or "options"; one the player's rank does not
+-- have gives the first of theirs.
 function UI.SetView(view)
 	if not f then create() end
-	if view ~= "loot" and not views()[view] then view = "loot" end
+	if not UI.Allowed(view) then view = UI.Tabs()[1] end
 	f.view = view
 	f.lootView:SetShown(view == "loot")
 	for name, mod in pairs(views()) do mod.Attach(f, name == view) end
-	for name, tab in pairs(f.tabs) do
-		tab:SetActive(name == view)
-		tab:SetShown(name == "loot" or views()[name] ~= nil)
-	end
+	layoutTabs()
+	for name, tab in pairs(f.tabs) do tab:SetActive(name == view) end
 	f.subtitle:SetText(TAB_LABELS[view])
 	UI.Refresh()
 end
 
--- Show opens the window in a view: the one shown last (Loot at first) unless view names one.
+-- Show opens the window in a view: the one shown last (at first the rank's first: Loot for officers, Raid for the
+-- others) unless view names one.
 function UI.Show(view)
 	if not f then create() end
-	UI.SetView(view or f.view or "loot")
+	UI.SetView(view or f.view or UI.Tabs()[1])
 	f:Show()
 	UI.Refresh()
 end

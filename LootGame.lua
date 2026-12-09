@@ -54,9 +54,29 @@ function Loot.DB()
 	return Core.DB(ChronicleCompanionForeverDB)
 end
 
--- SiteSync is the site's data as Sidekick wrote it (LootSync.lua, read at login or /reload); nil without it.
-function Loot.SiteSync()
+-- OwnSync is the site's data as this computer's Sidekick wrote it (LootSync.lua, read at login or /reload); nil
+-- without it. Only with it does the addon keep members' signups and raid edits: Sidekick uploads them.
+function Loot.OwnSync()
 	return Core.Sync(_G.ChronicleLootSync)
+end
+
+-- SiteSync is the site's data: OwnSync, or the raids another officer's addon gave when they are newer
+-- (LootCore.Merge, Loot.TakePeer); nil with neither.
+function Loot.SiteSync()
+	local own, peer = Loot.OwnSync(), Loot.peer
+	if not peer then return own end
+	local m = Loot.merged
+	if not m or m.own ~= own or m.peer ~= peer then
+		m = { own = own, peer = peer, sync = Core.Merge(own, peer) }
+		Loot.merged = m
+	end
+	return m.sync
+end
+
+-- TakePeer takes the site's raids another officer's addon gave (SignupGame.lua): { generated, raids, from, at }.
+function Loot.TakePeer(peer)
+	Loot.peer, Loot.merged = peer, nil
+	refresh()
 end
 
 -- EditedSync is the site's data with the raid edits made here that have not reached the site yet
@@ -80,6 +100,7 @@ function Loot.EditRaid(id, fields)
 	local sync = Loot.SiteSync()
 	local raid = Core.RaidByID(sync, id)
 	if not raid or not Loot.Allowed(L.RAID_OFFICERS_ONLY) then return end
+	if not Loot.OwnSync() then return say(L.RAID_NEED_SIDEKICK) end
 	local me = safe(UnitName, "player")
 	Core.EditRaid(Loot.DB(), sync, raid, fields, safe(UnitGUID, "player") or me or "?",
 		type(me) == "string" and not secret(me) and me or "", now())
@@ -223,6 +244,7 @@ local function finish()
 	local res = s:Result()
 	Loot.result = { item = s.item, kind = res.kind, winners = res.winners, roll = res.roll, tie = res.tie, session = s }
 	Loot.Announce(Core.ResultText(s.item.link, res))
+	if addon.Roll then addon.Roll.Ended(s, res) end
 	refresh()
 end
 Loot.Finish = finish
@@ -258,13 +280,17 @@ function Loot.Start(item)
 	local present, plus = Loot.Present(), Loot.Plus()
 	local plan = Core.Plan(raid, item.id, present)
 	Loot.Announce(Core.StartText(item.link, plan, seconds, Core.PlusLine(plus, present)), true)
+	local Roll = addon.Roll
 	if plan.mode == "hr" then
 		Loot.session, Loot.result = nil, nil
+		if Roll then Roll.Ended(nil, nil, item, "hr") end
 	elseif plan.winner then
 		Loot.session = nil
 		Loot.result = { item = item, kind = "sr", winners = { plan.winner }, roll = 0 }
+		if Roll then Roll.Ended(nil, { kind = "sr", winners = { plan.winner }, roll = 0 }, item) end
 	else
 		run(Core.NewSession({ item = item, mode = plan.mode, eligible = plan.eligible, plus = plus, ends = now() + seconds }))
+		if Roll then Roll.Opened(Loot.session, seconds, plan.eligible, plus, present) end
 	end
 	if addon.LootPopup then addon.LootPopup.Show() end
 	refresh()
@@ -278,6 +304,7 @@ function Loot.Reroll()
 	local s = r.session:Reroll(now() + seconds)
 	Loot.Announce(Core.StartText(r.item.link, { mode = "reroll", kind = s.kind, eligible = r.winners }, seconds), true)
 	run(s)
+	if addon.Roll then addon.Roll.Opened(s, seconds, r.winners, s.plus, Loot.Present()) end
 end
 
 function Loot.Stop()
@@ -286,10 +313,22 @@ end
 
 function Loot.Cancel()
 	stopTicker()
-	local item = Loot.session and not Loot.session.closed and Loot.session.item
+	local s = Loot.session
+	local item = s and not s.closed and s.item
 	Loot.session, Loot.result = nil, nil
-	if item then Loot.Announce(string.format(L.ROLL_CANCELLED, item.link)) end
+	if item then
+		Loot.Announce(string.format(L.ROLL_CANCELLED, item.link))
+		if addon.Roll then addon.Roll.Ended(s, nil, item, "cancel") end
+	end
 	refresh()
+end
+
+-- OnChoice takes a member's choice in the rolls under way (their addon's buttons, RollGame.lua): pass is shown in the
+-- window, the others come with their /roll line.
+function Loot.OnChoice(name, roll, choice)
+	local s = Loot.session
+	if not s or s.closed or s.id ~= roll or not Loot.Present()[Core.Fold(name)] then return end
+	if s:Choose(name, choice) then refresh() end
 end
 
 function Loot.OnRoll(line)
@@ -341,6 +380,7 @@ function Loot.Award(item, name, kind, roll)
 	Loot.Announce(Core.AwardText(item.link, name, kind, plus))
 	if not given then say(string.format(L.TRADE_MANUALLY, item.link, why)) end
 	if not raid then say(L.AWARD_NO_RAID) end
+	if addon.Roll then addon.Roll.Given(item, name, kind) end
 	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
 	refresh()
 end
@@ -388,15 +428,11 @@ function Loot.ScanLoot()
 	return out
 end
 
--- wanted says whether the settings ask for the loot window with a boss's loot here. By default only where it is
--- needed: the loot method is master loot, the player gives the loot out, and the guild's site has a raid for this
--- instance now (LootCore.GuildRaid). With OnlyGuildRaid off, for the master looter or the group's leader in any group.
+-- wanted says whether the loot window belongs open with a boss's loot here: with the setting on (AutoOpen), only where
+-- it is needed: the loot method is master loot, the player gives the loot out, and the guild's site has a raid for
+-- this instance now (LootCore.GuildRaid). /cr loot opens it anywhere.
 local function wanted()
-	local st = Loot.DB().Settings
-	if st.AutoOpen == false then return false end
-	if st.OnlyGuildRaid == false then
-		return Loot.IsMasterLooter() or safe(UnitIsGroupLeader, "player") == true
-	end
+	if Loot.DB().Settings.AutoOpen == false then return false end
 	return Loot.IsMasterLooter() and Core.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, Loot.Instance(), now()) ~= nil
 end
 
@@ -413,6 +449,8 @@ local function lootOpened()
 	if #items > 0 and addon.LootPopup and wanted() then
 		if Loot.IsOfficer() then
 			addon.LootPopup.Show()
+			addon.LootPopup.LootOpened()
+			if addon.Roll then addon.Roll.Dropped(items) end
 		elseif not Loot.toldOfficersOnly then
 			Loot.toldOfficersOnly = true
 			say(L.OFFICERS_ONLY)
@@ -497,7 +535,7 @@ local function slash(msg)
 		say(raid and string.format(L.RAID_CURRENT, raid.title or "?", dateOf(raid.starts), db.ActiveRaid and L.CHOSEN or L.AUTO)
 			or L.RAID_NONE)
 		refresh()
-	elseif cmd == "log" then
+	elseif cmd == "awards" or cmd == "log" then -- /cr log: its name before 1.9.0
 		local awards = Loot.Awards()
 		if #awards == 0 then say(L.LOG_EMPTY) end
 		local plus = {}
@@ -517,20 +555,41 @@ local function slash(msg)
 		say(st.AutoOpen and L.AUTO_ON or L.AUTO_OFF)
 	elseif cmd == "loot" then
 		if addon.LootPopup then addon.LootPopup.Toggle() end
+	elseif cmd == "rolls" then
+		if addon.RollUI then addon.RollUI.Toggle() end
 	elseif cmd == "raids" then
 		if addon.LootUI then addon.LootUI.Show("raid") end
 		if addon.RaidUI then addon.RaidUI.SetMode("manage") end
 	elseif cmd == "signup" or cmd == "sr" then
 		if addon.LootUI then addon.LootUI.Show("raid") end
 		if addon.RaidUI then addon.RaidUI.SetMode("signup") end
+	elseif cmd == "craft" then
+		-- /cr craft opens the Craft tab, /cr craft <query> searches the catalog too.
+		if addon.LootUI then addon.LootUI.Show("craft") end
+		if rest ~= "" and addon.CraftUI then addon.CraftUI.Search(rest) end
 	elseif cmd == "guild" then
 		if addon.LootUI then addon.LootUI.Show("guild") end
 	elseif cmd == "invite" then
 		if addon.Invite then addon.Invite.InviteSignups() end
+	elseif cmd == "gather" then
+		-- /cr gather opens or closes the raid gathering, /cr gather 20 opens it for 20 minutes, /cr gather stop closes.
+		local inv = addon.Invite
+		if not inv then return end
+		if rest == "stop" then
+			inv.StopGather()
+		elseif tonumber(rest) then
+			inv.Gather(nil, tonumber(rest))
+		else
+			inv.ToggleGather()
+		end
 	elseif cmd == "config" or cmd == "options" or cmd == "settings" then
 		if addon.LootUI then addon.LootUI.Show("options") end
 	else
+		-- The help: everyone's few commands, then the loot and raid ones of the guild master and officers.
 		for _, line in ipairs(L.HELP) do say(line) end
+		if Loot.IsOfficer() then
+			for _, line in ipairs(L.HELP_OFFICER) do say(line) end
+		end
 	end
 end
 
@@ -554,7 +613,11 @@ local handlers = {
 	CHAT_MSG_SYSTEM = Loot.OnRoll,
 	LOOT_OPENED = lootOpened,
 	LOOT_READY = lootOpened,
-	LOOT_SLOT_CLEARED = function() Loot.ScanLoot() refresh() end,
+	LOOT_SLOT_CLEARED = function()
+		Loot.ScanLoot()
+		if addon.LootPopup then addon.LootPopup.LootChanged() end
+		refresh()
+	end,
 	LOOT_CLOSED = function()
 		Loot.items = {}
 		if addon.LootPopup then addon.LootPopup.LootClosed() end

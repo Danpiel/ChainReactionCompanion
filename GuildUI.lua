@@ -187,7 +187,7 @@ function UI.Refresh()
 	if site and not st.known then
 		v.note:SetText(Style.Inline("info", 12, "dim") .. " " .. L.SYNC_OLD)
 	elseif st.pending > 0 then
-		v.note:SetText(Style.Inline("clock", 12, "warn") .. " " .. L.SYNC_RELOAD)
+		v.note:SetText(Style.Inline("clock", 12, "warn") .. " " .. string.format(L.SYNC_WAITING, st.pending))
 	else
 		v.note:SetText(Style.Inline("done", 12, "good") .. " " .. Style.Color("dim", L.SYNC_ALL_DONE))
 	end

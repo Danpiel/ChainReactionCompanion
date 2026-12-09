@@ -1,4 +1,4 @@
--- ChronicleCompanionForever.lua against a mocked client: combat logging switches on in the instance kinds the
+-- ChainReactionCompanion.lua against a mocked client: combat logging switches on in the instance kinds the
 -- settings name (Options.lua) and off on leaving, but only where the addon switched it on itself. Where the switch
 -- does not take, the watcher keeps trying and the prompt comes due; a stop by hand holds until the player leaves.
 local state = {
@@ -85,10 +85,13 @@ local function load(withOptions)
 	frames = {}
 	LoggingCombat = rawLoggingCombat -- one addon's hook at a time
 	local addon = {}
-	assert(loadfile("Locale.lua"))("ChronicleCompanionForever", addon)
-	if withOptions then assert(loadfile("Options.lua"))("ChronicleCompanionForever", addon) end
-	assert(loadfile("ChronicleCompanionForever.lua"))("ChronicleCompanionForever", addon)
-	return addon, frames[#frames]
+	assert(loadfile("Locale.lua"))("ChainReactionCompanion", addon)
+	if withOptions then assert(loadfile("Options.lua"))("ChainReactionCompanion", addon) end
+	assert(loadfile("ChainReactionCompanion.lua"))("ChainReactionCompanion", addon)
+	-- The logging's frame; the file has another one, for the old folder at login.
+	for _, f in ipairs(frames) do
+		if f.events.PLAYER_ENTERING_WORLD then return addon, f end
+	end
 end
 
 local function resetCalls()

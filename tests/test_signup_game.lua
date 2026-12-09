@@ -150,7 +150,7 @@ local function newClient(name, opts)
 	for _, file in ipairs(FILES) do
 		local chunk = assert(loadfile(file))
 		setfenv(chunk, env)
-		chunk('ChronicleCompanionForever', c.addon)
+		chunk('ChainReactionCompanion', c.addon)
 	end
 	c.G, c.L = c.addon.Signup, c.addon.L
 	-- The window as the signup that opens by itself drives it: the tab shown (c.window, nil while closed), the Raid
@@ -181,7 +181,7 @@ local function newClient(name, opts)
 end
 
 local function login(c)
-	c.fire('ADDON_LOADED', 'ChronicleCompanionForever')
+	c.fire('ADDON_LOADED', 'ChainReactionCompanion')
 	online[c.name] = c
 	c.fire('PLAYER_LOGIN')
 end
