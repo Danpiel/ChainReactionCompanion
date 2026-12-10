@@ -10,6 +10,7 @@ local Loot = addon.LootCore
 
 S.LEVEL = 60 -- the raids' level: a character below it cannot sign up
 S.SR_MAX = 3 -- reserves per character at most, as the site takes them
+S.SR_COOLDOWN = 300 -- taking a reserve back or swapping one waits this long after the last change, as on the site
 S.KEEP = 7 * 86400 -- a record Sidekick never took is dropped after this long, as the raid edits are
 S.MEMBER_KEEP = 14 * 86400 -- a member's own signup no officer settled is dropped after this long
 S.ANSWERS = { "yes", "maybe", "no" }
@@ -84,6 +85,8 @@ end
 -- One record per raid and character, as the contract has it: { Uid = "<raid>:<name>", Raid, Name, Status, Spec,
 -- Reserves, At, Changed, By }. Spec and Reserves are absent when the member left them as they were; At is when the
 -- member made the signup (their addon's clock), Changed when this addon last changed the record, By the officer.
+-- SRAt, this addon's own (Sidekick does not send it), is the member's last change of the reserves it knows of
+-- (Cooldown).
 -- CR Sidekick uploads them after a /reload or logout and says so in LootSync.lua (uploaded.signups).
 
 function S.Records(db)
@@ -122,7 +125,7 @@ function S.Put(db, su, by, now)
 	end
 	local rec = {
 		Uid = su.Raid .. ":" .. su.Name, Raid = su.Raid, Name = su.Name, Status = su.Status, Spec = su.Spec,
-		Reserves = copy(su.Reserves), At = su.At or now, Changed = now, By = by or "",
+		Reserves = copy(su.Reserves), At = su.At or now, Changed = now, By = by or "", SRAt = su.SRAt,
 	}
 	local recs = S.Records(db)
 	if i then recs[i] = rec else recs[#recs + 1] = rec end
@@ -239,10 +242,62 @@ function S.WithSignups(sync, db)
 	return out
 end
 
+-- The cooldown between changes -----------------------------------------------------------------------------------------
+-- A member changes the soft reserves they hold in a raid at most once every SR_COOLDOWN seconds: an item goes into a
+-- free reserve at any time, but taking one back or swapping it waits SR_COOLDOWN after the character's last change of
+-- its reserves, wherever that was made (the site sends it as signups[].srChanged). The member's addon shows the time
+-- left and refuses a change too early (Edit); the officer's addon refuses such a signup (Cooldown); the site checks
+-- it once more. An answer of "no" gives the reserves back at any time, as on the site.
+
+-- Removes says the set of reserves after gives back an item of the set before.
+function S.Removes(before, after)
+	local kept = {}
+	for _, item in ipairs(list(after)) do kept[item] = true end
+	for _, item in ipairs(list(before)) do
+		if not kept[item] then return true end
+	end
+	return false
+end
+
+-- Wait is how many seconds are left at the time at before a reserve may be given back or swapped, the last change
+-- having been at last (0 or nil: none); 0 when it may now.
+function S.Wait(last, at)
+	if type(last) ~= "number" or last <= 0 or type(at) ~= "number" then return 0 end
+	return math.max(0, last + S.SR_COOLDOWN - at)
+end
+
+-- LastChange is when the player last changed their reserves in a raid of the view, as far as this addon knows: the
+-- site's time (mine.srChanged), the record an officer keeps for them (held.SRAt) and their own changes in the game
+-- (m.SRAt, by raid id). 0 for none.
+function S.LastChange(m, raid)
+	local last = raid.mine and raid.mine.srChanged or 0
+	if raid.held and type(raid.held.SRAt) == "number" then last = math.max(last, raid.held.SRAt) end
+	local own = m and type(m.SRAt) == "table" and m.SRAt[raid.id]
+	if type(own) == "number" then last = math.max(last, own) end
+	return last
+end
+
+-- Cooldown checks a member's signup (Check's) on the officer's addon: the seconds the member still had to wait when
+-- they made it (0: none), against the site's raid (without the records laid over it) and this addon's record for
+-- them (db; pending, by sync). A signup that keeps the reserves or only fills free ones never waits. It sets su.SRAt,
+-- the last change the record keeps: the signup's time when it changes the reserves, else the record's before.
+function S.Cooldown(su, raid, db, sync)
+	local held = S.Find(db, su.Raid, su.Name)
+	if held and not S.Pending(held, sync) then held = nil end
+	local answer = S.Answer(raid, su.Name)
+	local before = held and held.Reserves or answer.reserves
+	su.SRAt = held and held.SRAt or nil
+	if not su.Reserves or raid.status ~= "open" or su.Status == "no" or S.SameSet(before, su.Reserves) then return 0 end
+	local last = math.max(answer.srChanged or 0, held and held.SRAt or 0)
+	local wait = S.Removes(before, su.Reserves) and S.Wait(last, su.At) or 0
+	if wait == 0 then su.SRAt = su.At end
+	return wait
+end
+
 -- What a member is told -----------------------------------------------------------------------------------------------
 
 -- Answer is how the site's raid has a character: { status = "yes"|"maybe"|"no"|nil, spec = key or nil, reserves =
--- { items } }.
+-- { items }, srChanged = when the character last changed its reserves itself, or nil }.
 function S.Answer(raid, name)
 	local key = Loot.Fold(name)
 	local out = { reserves = {} }
@@ -251,6 +306,7 @@ function S.Answer(raid, name)
 		if Loot.Fold(su.name) == key and (su.status == "yes" or su.status == "maybe") then
 			out.status = su.status
 			out.spec = type(su.spec) == "string" and su.spec ~= "" and su.spec or nil
+			out.srChanged = type(su.srChanged) == "number" and su.srChanged > 0 and su.srChanged or nil
 			break
 		end
 	end
@@ -320,6 +376,7 @@ end
 -- Reserves, At, State, Officer, Changed, Handed, Why, Next, Sent, To, Tries }. State is "draft" (no answer chosen,
 -- not sent), "pending" (to send, or sent and not acknowledged), "handed" (an officer keeps it: Officer, Changed by
 -- the officer's clock) or "refused" (Why). Prompted lists the raids whose signup opened by itself (at the end).
+-- SRAt (raid id → time) is when the player last changed their reserves in the game, for the cooldown (LastChange).
 
 function S.Member(saved, char)
 	if type(saved.signup) ~= "table" then saved.signup = {} end
@@ -355,10 +412,11 @@ function S.Shown(m, raid)
 end
 
 -- Edit is the player's signup for a raid after one change, from what is shown: fields status (an answer), spec (a
--- key) or item (an item id to take or give back). A "no" gives every reserve back. nil and why when the change is not
--- allowed: "closed" (the raid's reserves are not open), "answer" (no "yes" or "maybe" to pick for), "hard" (a hard
--- reserve), "full" (the raid's SR picked already).
-function S.Edit(shown, raid, fields)
+-- key) or item (an item id to take or give back). A "no" gives every reserve back. wait is the seconds left of the
+-- cooldown between changes (Wait; nil or 0: none). nil and why when the change is not allowed: "closed" (the raid's
+-- reserves are not open), "answer" (no "yes" or "maybe" to pick for), "hard" (a hard reserve), "full" (the raid's SR
+-- picked already), "cooldown" (giving a reserve back before the cooldown is over; a free one is filled at any time).
+function S.Edit(shown, raid, fields, wait)
 	local rec = { Status = shown.status, Spec = shown.spec, Reserves = copy(shown.reserves) or {} }
 	if fields.status then
 		rec.Status = fields.status
@@ -374,6 +432,7 @@ function S.Edit(shown, raid, fields)
 			if item == fields.item then at = i end
 		end
 		if at then
+			if (wait or 0) > 0 then return nil, "cooldown" end
 			table.remove(rec.Reserves, at)
 		elseif #rec.Reserves >= (raid.sr or 0) then
 			return nil, "full"
@@ -452,10 +511,15 @@ function S.TakeRelayed(m, reply, by, now)
 	m.From, m.At, m.Relay = reply.officer, reply.at, { by = by, got = now }
 end
 
--- PruneMember drops the player's own signups nobody settled within MEMBER_KEEP.
+-- PruneMember drops the player's own signups nobody settled within MEMBER_KEEP, and their changes of reserves as old.
 function S.PruneMember(m, now)
 	for id, p in pairs(m.Pending) do
 		if type(p) ~= "table" or (p.At or 0) < now - S.MEMBER_KEEP then m.Pending[id] = nil end
+	end
+	if type(m.SRAt) == "table" then
+		for id, at in pairs(m.SRAt) do
+			if type(at) ~= "number" or at < now - S.MEMBER_KEEP then m.SRAt[id] = nil end
+		end
 	end
 end
 

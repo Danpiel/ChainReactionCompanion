@@ -306,14 +306,17 @@ local function onRequest(sender, msg)
 end
 
 -- onSignup keeps a member's signup for Sidekick. The character is the message's sender, never a name in the message,
--- and must be in the guild roster; the raid must be in the site's data and not done. The member's addon is told
+-- and must be in the guild roster; the raid must be in the site's data and not done; a signup giving a reserve back
+-- must come after the cooldown since the member's last change (SignupCore.Cooldown). The member's addon is told
 -- either way. Without a roster yet nothing is said: their addon tries again.
 local function onSignup(sender, msg)
 	if not G.IsRelay() then return end
 	local e = entry(sender)
 	if not e and next(roster) == nil then return G.AskRoster() end
 	local name = Core.Name(sender)
-	local su, why = Core.Check(msg, name, e, Loot.EditedSync())
+	local sync = Loot.EditedSync()
+	local su, why = Core.Check(msg, name, e, sync)
+	if su and Core.Cooldown(su, LootCore.RaidByID(sync, su.Raid), Loot.DB(), sync) > 0 then su, why = nil, "cooldown" end
 	if not su then
 		send(Comm.Refuse(msg.raid, msg.at, why), "WHISPER", sender)
 		return
@@ -663,14 +666,21 @@ function G.Change(id, fields)
 		fields = { status = fields.status, spec = G.DefaultSpec() }
 	end
 	local rec
-	rec, why = Core.Edit(cur, raid, fields)
+	rec, why = Core.Edit(cur, raid, fields, G.Wait(m, raid))
 	if not rec then return false, why end
 	if fields.spec then m.LastSpec = fields.spec end
 	rec.Raid, rec.At = id, now()
+	-- A change of the reserves starts the cooldown before the next one (SignupCore.LastChange); a "no" does not.
+	local changed = rec.Status ~= "no" and raid.status == "open" and not Core.SameSet(cur.reserves, rec.Reserves)
+	if changed then
+		if type(m.SRAt) ~= "table" then m.SRAt = {} end
+		m.SRAt[id] = rec.At
+	end
 	if view.relay and rec.Status then
 		local su = Core.Outgoing(rec, raid)
 		su.Name = myName()
 		if not su.Name then return false, "raid" end
+		su.SRAt = changed and rec.At or cur.rec and cur.rec.SRAt or nil
 		m.Pending[id] = nil
 		Core.Put(Loot.DB(), su, su.Name, now())
 	else
@@ -681,6 +691,12 @@ function G.Change(id, fields)
 	end
 	refresh()
 	return true
+end
+
+-- Wait is how many seconds the player still waits before giving back or swapping a reserve in a raid of the view
+-- (SignupCore.Wait after LastChange); 0 when they may now.
+function G.Wait(m, raid)
+	return Core.Wait(Core.LastChange(m, raid), now())
 end
 
 -- Check asks for newer raids, at most every OPEN_EVERY seconds: an officer's addon asks the other officers (newer

@@ -203,8 +203,9 @@ local raids = { {
 	loot = { { boss = 'Magmadar', items = { 18203, 17065 } }, { boss = 'С нескольких боссов', items = { 18264 } } },
 	items = { [18203] = { name = 'Eskhandar\'s Right Claw', quality = 4 }, [17065] = { name = 'Medallion of Steadfast Might', quality = 4 },
 		[17076] = { name = 'Bonereaver\'s Edge', quality = 5 } },
-	mine = { status = 'yes', spec = 'warrior_dps', reserves = { 18203 } },
-	held = { Status = 'maybe', Spec = 'warrior_protection', Reserves = { 17065, 18264 }, At = 1764000000, Changed = 1764000100 },
+	mine = { status = 'yes', spec = 'warrior_dps', reserves = { 18203 }, srChanged = 1764990500 },
+	held = { Status = 'maybe', Spec = 'warrior_protection', Reserves = { 17065, 18264 }, At = 1764000000, Changed = 1764000100,
+		SRAt = 1763999000 },
 }, {
 	id = 43, title = 'Onyxia', zoneName = '', starts = 1765100000, status = 'locked', sr = 1, locks = 0, hard = {}, loot = {},
 	items = {}, mine = { reserves = {} },
@@ -224,8 +225,13 @@ assert(a.items[18264] == nil, 'an item the officer has no name for comes without
 assert(a.mine.status == 'yes' and a.mine.spec == 'warrior_dps' and #a.mine.reserves == 1 and a.mine.reserves[1] == 18203)
 assert(a.held.Status == 'maybe' and a.held.Spec == 'warrior_protection' and a.held.At == 1764000000)
 assert(a.held.Changed == 1764000100 and #a.held.Reserves == 2)
+assert(a.mine.srChanged == 1764990500 and a.held.SRAt == 1763999000, 'the last changes of the reserves come along')
 local b = got.raids[2]
 assert(b.id == 43 and b.status == 'locked' and b.mine.status == nil and b.mine.spec == nil and #b.mine.reserves == 0)
+assert(b.mine.srChanged == 0)
+-- A reply of an officer's older addon has no last change: none.
+local old = C.ParseReply(C.Decode('R,1,0;F,9,ab;T,t,z,1,open,1,0;M,9,yes,mage_dps,5;P,9,yes,-,5:6,10,11'), {})
+assert(old.raids[1].mine.srChanged == 0 and old.raids[1].mine.reserves[1] == 5 and old.raids[1].held.SRAt == nil)
 assert(b.held == nil and #b.loot == 0)
 -- The reply comes whole through frames.
 local inbox2 = C.NewInbox()
@@ -279,8 +285,9 @@ local full = {
 	status = 'open', sr = 2, locks = 1764950000, hard = { { item = 17076, note = 'танкам' } },
 	loot = { { boss = 'Ragnaros', items = { 17076, 18814 } } },
 	items = { [17076] = { name = "Bonereaver's Edge", quality = 5 }, [18814] = { name = 'Choker of the Fire Lord', quality = 4 } },
-	signups = { { name = 'Тошка', slug = 'toshka', status = 'yes', group = 1, role = 'healer', spec = 'priest_healer' },
-		{ name = 'Коля', slug = 'kolya', status = 'maybe', group = 0, role = 'dps', spec = 'druid_feralcat' } },
+	signups = { { name = 'Тошка', slug = 'toshka', status = 'yes', group = 1, role = 'healer', spec = 'priest_healer',
+		srChanged = 1764860000 }, { name = 'Коля', slug = 'kolya', status = 'maybe', group = 0, role = 'dps', spec = 'druid_feralcat',
+		srChanged = 0 } },
 	declined = { { name = 'Вася', slug = 'vasya' } },
 	reserves = { { item = 18814, name = 'Тошка', slug = 'toshka' }, { item = 18814, name = 'Коля', slug = 'kolya' } },
 	awards = { { uid = 'u-1', item = 18814, name = 'Коля', slug = 'kolya', kind = 'ms', at = 1764957000 } },

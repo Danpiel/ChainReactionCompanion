@@ -556,11 +556,11 @@ function C.Reply(raids, have, generated, uploaded)
 			parts[#parts + 1] = part
 		end
 		local m = raid.mine or {}
-		parts[#parts + 1] = C.Encode({ { "M", raid.id, m.status or "", m.spec or "", m.reserves or {} } })
+		parts[#parts + 1] = C.Encode({ { "M", raid.id, m.status or "", m.spec or "", m.reserves or {}, m.srChanged or 0 } })
 		local p = raid.held
 		if p then
 			parts[#parts + 1] = C.Encode({ { "P", raid.id, p.Status, p.Spec or "-", p.Reserves or "-", p.At or 0,
-				p.Changed or 0 } })
+				p.Changed or 0, p.SRAt or 0 } })
 		end
 	end
 	return table.concat(parts, ";")
@@ -637,13 +637,16 @@ function C.ParseReply(records, cache)
 			if item then cur.items[item] = { name = C.Text(r[4]) or "", quality = C.Number(r[3]) } end
 		elseif k == "M" then
 			local raid = byID[C.Number(r[2]) or false]
-			if raid then raid.mine = { status = text(r[3]), spec = text(r[4]), reserves = C.Numbers(r[5]) or {} } end
+			if raid then
+				raid.mine = { status = text(r[3]), spec = text(r[4]), reserves = C.Numbers(r[5]) or {},
+					srChanged = C.Number(r[6]) or 0 }
+			end
 		elseif k == "P" then
 			local raid = byID[C.Number(r[2]) or false]
 			if raid then
 				raid.held = { Status = text(r[3]), Spec = r[4] ~= "-" and text(r[4]) or nil,
 					Reserves = r[5] ~= "-" and C.Numbers(r[5]) or nil, At = C.Number(r[6]) or 0,
-					Changed = C.Number(r[7]) or 0 }
+					Changed = C.Number(r[7]) or 0, SRAt = C.Number(r[8]) }
 			end
 		end
 	end
@@ -677,7 +680,8 @@ end
 function C.PeoplePart(raid)
 	local recs = {}
 	for _, s in ipairs(list(raid.signups)) do
-		recs[#recs + 1] = { "sg", s.name or "", s.slug or "", s.status or "", s.group or 0, s.role or "", s.spec or "" }
+		recs[#recs + 1] = { "sg", s.name or "", s.slug or "", s.status or "", s.group or 0, s.role or "", s.spec or "",
+			s.srChanged or 0 }
 	end
 	for _, d in ipairs(list(raid.declined)) do recs[#recs + 1] = { "dc", d.name or "", d.slug or "" } end
 	for _, r in ipairs(list(raid.reserves)) do recs[#recs + 1] = { "rv", r.item or 0, r.name or "", r.slug or "" } end
@@ -760,7 +764,7 @@ function C.ParsePeer(records, kept)
 			if item then cur.items[item] = { name = C.Text(r[4]) or "", quality = C.Number(r[3]) } end
 		elseif cur and k == "sg" and cur.signups then
 			cur.signups[#cur.signups + 1] = { name = C.Text(r[2]) or "", slug = C.Text(r[3]) or "", status = text(r[4]),
-				group = C.Number(r[5]) or 0, role = text(r[6]), spec = C.Text(r[7]) or "" }
+				group = C.Number(r[5]) or 0, role = text(r[6]), spec = C.Text(r[7]) or "", srChanged = C.Number(r[8]) or 0 }
 		elseif cur and k == "dc" and cur.declined then
 			cur.declined[#cur.declined + 1] = { name = C.Text(r[2]) or "", slug = C.Text(r[3]) or "" }
 		elseif cur and k == "rv" and cur.reserves then

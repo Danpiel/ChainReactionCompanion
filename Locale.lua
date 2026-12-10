@@ -385,6 +385,7 @@ local enUS = {
 		answer = "Answer \"Coming\" or \"Maybe\" to pick soft reserves.",
 		hard = "A hard-reserved item cannot be picked.",
 		full = "All your soft reserves are picked: give one back first.",
+		cooldown = "A reserve is given back or swapped once every 5 minutes after the last change.",
 		raid = "This raid is no longer coming.",
 	},
 	SIGNUP_SR = "SR %d/%d",
@@ -407,9 +408,12 @@ local enUS = {
 	SIGNUP_SPEC = "Spec (the role it gives on the site):",
 	SIGNUP_RESERVES = "Soft reserves",
 	SIGNUP_RESERVES_HINT = "Click an item to reserve it, again to give it back. HR: hard-reserved, not for soft "
-		.. "reserves. Shift-click links the item in the chat.",
+		.. "reserves. Shift-click links the item in the chat. A reserve is given back or swapped once every 5 minutes "
+		.. "after the last change (on the site, in Discord or here); a free one is filled at once.",
 	SIGNUP_PICKED = "%d of %d",
 	SIGNUP_PICK = "Pick items from the raid's loot list, %d at most.",
+	SIGNUP_COOLDOWN = "A reserve is swapped once every %d minutes; a free one at once.",
+	SIGNUP_COOLDOWN_LEFT = "A reserve can be given back or swapped in %s.",
 	SIGNUP_NO_LOOT = "The raid's loot list did not come: pick soft reserves on the site.",
 	SIGNUP_MINE = "Your picks",
 	SIGNUP_PREFIX = "|cfff2c351CR signups:|r ",
@@ -417,7 +421,8 @@ local enUS = {
 	SIGNUP_REFUSED = "%s did not take your signup: %s",
 	SIGNUP_AUTO = "You have not answered for %s yet, so its signup opened. Settings → Raid turns this off.",
 	SIGNUP_WHY = { guild = "not in the guild roster.", raid = "the raid is not coming in the site's data.",
-		spec = "the spec is not of your class.", bad = "the signup did not read." },
+		spec = "the spec is not of your class.", bad = "the signup did not read.",
+		cooldown = "a reserve is given back or swapped once every 5 minutes." },
 	ANSWERS = { yes = "Coming", maybe = "Maybe", no = "Can't come" },
 	-- Craft orders: the Craft tab, the chat (CraftGame.lua, CraftUI.lua).
 	CRAFT_PREFIX = "|cfff2c351CR craft:|r ",
@@ -856,6 +861,7 @@ local ruRU = {
 		answer = "Чтобы выбрать софт-резервы, ответьте «Буду» или «Может быть».",
 		hard = "Предмет в хард-резерве, его не выбрать.",
 		full = "Все софт-резервы выбраны: сначала снимите один.",
+		cooldown = "Снять или заменить резерв можно раз в 5 минут после последнего изменения.",
 		raid = "Этого рейда больше нет среди ближайших.",
 	},
 	SIGNUP_SR = "SR %d/%d",
@@ -878,9 +884,12 @@ local ruRU = {
 	SIGNUP_SPEC = "Спек (по нему роль на сайте):",
 	SIGNUP_RESERVES = "Софт-резервы",
 	SIGNUP_RESERVES_HINT = "Щелчок по предмету резервирует его, повторный — снимает резерв. HR — хард-резерв, не для "
-		.. "софт-резервов. Shift-щелчок вставляет ссылку на предмет в чат.",
+		.. "софт-резервов. Shift-щелчок вставляет ссылку на предмет в чат. Снять или заменить резерв можно раз в 5 минут "
+		.. "после последнего изменения (на сайте, в Discord или здесь); свободный слот занимается сразу.",
 	SIGNUP_PICKED = "%d из %d",
 	SIGNUP_PICK = "Выберите предметы из списка лута рейда, не больше %d.",
+	SIGNUP_COOLDOWN = "Замена резерва — раз в %d минут, свободный слот — сразу.",
+	SIGNUP_COOLDOWN_LEFT = "Снять или заменить резерв можно через %s.",
 	SIGNUP_NO_LOOT = "Список лута рейда не пришёл: софт-резервы выбираются на сайте.",
 	SIGNUP_MINE = "Ваш выбор",
 	SIGNUP_PREFIX = "|cfff2c351CR запись:|r ",
@@ -888,7 +897,8 @@ local ruRU = {
 	SIGNUP_REFUSED = "%s не принял вашу запись: %s",
 	SIGNUP_AUTO = "Вы ещё не ответили на рейд %s — открылась запись на него. Отключается в «Настройки» → «Рейд».",
 	SIGNUP_WHY = { guild = "вас нет в составе гильдии.", raid = "рейда нет среди ближайших в данных сайта.",
-		spec = "спек не вашего класса.", bad = "запись не прочиталась." },
+		spec = "спек не вашего класса.", bad = "запись не прочиталась.",
+		cooldown = "снять или заменить резерв можно раз в 5 минут." },
 	ANSWERS = { yes = "Буду", maybe = "Может быть", no = "Не смогу" },
 	-- Заказы крафта: вкладка «Крафт», чат (CraftGame.lua, CraftUI.lua).
 	CRAFT_PREFIX = "|cfff2c351CR крафт:|r ",

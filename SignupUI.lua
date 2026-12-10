@@ -38,6 +38,12 @@ local function when(t)
 	return Loot().Date(t or 0)
 end
 
+-- clock writes seconds as minutes and seconds: "4:05".
+local function clock(sec)
+	sec = math.max(0, math.ceil(sec or 0))
+	return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
 -- itemOf is an item's name and quality: as the officer's data names it, else as the client knows it.
 local function itemOf(raid, id)
 	local it = type(raid.items) == "table" and raid.items[id]
@@ -150,6 +156,15 @@ end
 
 local function buildDetail()
 	local d = CreateFrame("Frame", nil, v)
+	-- While a cooldown between changes of reserves runs, the view counts it down once a second (refreshDetail sets
+	-- counting).
+	d:SetScript("OnUpdate", function(self, elapsed)
+		if not self.counting then return end
+		self.tick = (self.tick or 0) + elapsed
+		if self.tick < 1 then return end
+		self.tick = 0
+		UI.Refresh()
+	end)
 	d:SetAllPoints(v)
 	v.detail = d
 
@@ -467,10 +482,13 @@ local function refreshDetail(view, raid)
 	for _, id in ipairs(shown.reserves) do picked[id] = true end
 	local coming = shown.status == "yes" or shown.status == "maybe"
 	local open = can and raid.status == "open" and coming
+	-- The cooldown between changes: what is picked stays until it is over (a free reserve is filled at any time).
+	local wait = open and #shown.reserves > 0 and Signup().Wait(view.member, raid) or 0
+	d.counting = wait > 0
 	d.lootHeader.right:SetText(string.format(L.SIGNUP_PICKED, #shown.reserves, raid.sr or 0))
 	local rows, listed = lootRows(raid, shown.reserves)
 	local note
-	if hint and L.SIGNUP_CANNOT[hint] then
+	if hint and hint ~= "cooldown" and L.SIGNUP_CANNOT[hint] then
 		note = Style.Color("warn", L.SIGNUP_CANNOT[hint])
 	elseif not can then
 		note = Style.Color("bad", L.SIGNUP_CANNOT[why])
@@ -481,7 +499,9 @@ local function refreshDetail(view, raid)
 	elseif not listed then
 		note = L.SIGNUP_NO_LOOT
 	else
-		note = string.format(L.SIGNUP_PICK, raid.sr or 0)
+		note = string.format(L.SIGNUP_PICK, raid.sr or 0) .. "\n" .. (wait > 0
+			and Style.Color("warn", string.format(L.SIGNUP_COOLDOWN_LEFT, clock(wait)))
+			or string.format(L.SIGNUP_COOLDOWN, math.floor(Core.SR_COOLDOWN / 60)))
 	end
 	d.note:SetText(note)
 	offset = math.max(0, math.min(offset, #rows - LOOT_ROWS))
@@ -507,7 +527,7 @@ local function refreshDetail(view, raid)
 			row.icon:SetTexture(iconOf(x.item))
 			row.icon:SetAlpha(hard and 0.5 or 1)
 			row.tag:SetText(hard and Style.Color("warn", "HR") or picked[x.item] and Style.Color("info", "SR") or "")
-			paintBox(row, picked[x.item], open and not hard)
+			paintBox(row, picked[x.item], open and not hard and not (picked[x.item] and wait > 0))
 			row.box:SetShown(not hard)
 			row.icon:Show()
 			row.name:Show()
