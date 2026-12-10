@@ -84,8 +84,9 @@ end
 -- The officer's records (ChronicleCompanionForeverDB.loot.Signups) ----------------------------------------------------
 -- One record per raid and character, as the contract has it: { Uid = "<raid>:<name>", Raid, Name, Status, Spec,
 -- Reserves, At, Changed, By }. Spec and Reserves are absent when the member left them as they were; At is when the
--- member made the signup (their addon's clock), Changed when this addon last changed the record, By the officer.
--- SRAt, this addon's own (Sidekick does not send it), is the member's last change of the reserves it knows of
+-- member made the signup (their addon's clock), Changed when this addon last changed the record, By the officer. A
+-- random's record, which the officer entered by hand (Randoms below), has Guest = true, and Class (the class file
+-- name) when the officer's game showed it. SRAt, this addon's own (Sidekick does not send it), is the member's last change of the reserves it knows of
 -- (Cooldown).
 -- CR Sidekick uploads them after a /reload or logout and says so in LootSync.lua (uploaded.signups).
 
@@ -114,7 +115,7 @@ function S.Find(db, raid, name)
 	end
 end
 
--- Put keeps a signup ({Raid, Name, Status, Spec, Reserves, At}) the officer's addon took, by the officer by: a new
+-- Put keeps a signup ({Raid, Name, Status, Spec, Reserves, At}; Guest and Class for a random's) the officer's addon took, by the officer by: a new
 -- record, or the character's record for the raid replaced whole (Changed now). A signup older than the one kept (an
 -- earlier At) and the same signup again change nothing. Returns the record kept and whether it changed.
 function S.Put(db, su, by, now)
@@ -126,6 +127,7 @@ function S.Put(db, su, by, now)
 	local rec = {
 		Uid = su.Raid .. ":" .. su.Name, Raid = su.Raid, Name = su.Name, Status = su.Status, Spec = su.Spec,
 		Reserves = copy(su.Reserves), At = su.At or now, Changed = now, By = by or "", SRAt = su.SRAt,
+		Guest = su.Guest and true or nil, Class = su.Guest and su.Class or nil,
 	}
 	local recs = S.Records(db)
 	if i then recs[i] = rec else recs[#recs + 1] = rec end
@@ -157,19 +159,13 @@ end
 -- Overlay is a copy of the site's raid with signups (records not on the site yet) laid over it: the character's answer
 -- and spec replace the site's (keeping their place, group and slug), a "no" moves them to `declined` and takes their
 -- reserves back, the items they picked replace their reserves while the raid's reserves are open (up to its SR,
--- without hard reserves and items off its loot list, as the site does). Entries laid over carry .pending (the
--- record); the raid counts the records in .signupsPending.
+-- without hard reserves and items off its loot list, as the site does). A random's reserves, an officer's entry,
+-- replace theirs while the raid is not done. Entries laid over carry .pending (the record), a random's .guest; the
+-- raid counts the records in .signupsPending.
 function S.Overlay(raid, recs)
 	local out = {}
 	for k, v in pairs(raid) do out[k] = v end
 	local signups, declined, reserves = copy(list(raid.signups)), copy(list(raid.declined)), copy(list(raid.reserves))
-	local onList
-	for _, b in ipairs(list(raid.loot)) do
-		for _, item in ipairs(list(type(b) == "table" and b.items)) do
-			onList = onList or {}
-			onList[item] = true
-		end
-	end
 	for _, rec in ipairs(recs) do
 		local key = Loot.Fold(rec.Name)
 		local prev, place, slug
@@ -186,22 +182,26 @@ function S.Overlay(raid, recs)
 			end
 		end
 		slug = prev and prev.slug or slug or Loot.SlugOf(raid, rec.Name)
-		local takeBack = rec.Status == "no" or rec.Reserves and out.status == "open"
+		if slug == "" and rec.Guest then slug = Loot.Fold(rec.Name) end -- the site's slug of a first name
+		local guest = rec.Guest or prev and prev.guest or nil
+		local takeBack = rec.Status == "no"
+			or rec.Reserves and (out.status == "open" or rec.Guest and out.status ~= "done")
 		if takeBack then
 			for j = #reserves, 1, -1 do
 				if Loot.Fold(reserves[j].name) == key then table.remove(reserves, j) end
 			end
 		end
 		if rec.Status == "no" then
-			declined[#declined + 1] = { name = rec.Name, slug = slug, pending = rec }
+			declined[#declined + 1] = { name = rec.Name, slug = slug, pending = rec, guest = guest }
 		else
 			local entry = { name = rec.Name, slug = slug, status = rec.Status, group = prev and prev.group or 0,
-				role = S.RoleOf(rec.Spec) or prev and prev.role, spec = rec.Spec or prev and prev.spec or "", pending = rec }
+				role = S.RoleOf(rec.Spec) or prev and prev.role, spec = rec.Spec or prev and prev.spec or "", pending = rec,
+				guest = guest }
 			if place then table.insert(signups, place, entry) else signups[#signups + 1] = entry end
 			if takeBack then
 				local n = 0
 				for _, item in ipairs(rec.Reserves) do
-					if n < (out.sr or 0) and not Loot.Hard(raid, item) and (not onList or onList[item]) then
+					if n < (out.sr or 0) and not Loot.Hard(raid, item) and S.OnList(raid, item) then
 						reserves[#reserves + 1] = { item = item, name = rec.Name, slug = slug, pending = rec }
 						n = n + 1
 					end
@@ -240,6 +240,109 @@ function S.WithSignups(sync, db)
 	for k, v in pairs(sync) do out[k] = v end
 	out.raids = raids
 	return out
+end
+
+-- OnList says an item is on a raid's loot list (boss by boss, raid.loot); any item is when the raid has none.
+function S.OnList(raid, item)
+	local any = false
+	for _, b in ipairs(list(raid and raid.loot)) do
+		for _, x in ipairs(list(type(b) == "table" and b.items)) do
+			if x == item then return true end
+			any = true
+		end
+	end
+	return not any
+end
+
+-- Randoms --------------------------------------------------------------------------------------------------------------
+-- A character from outside the guild (a random) has no signup of its own in the game: it tells an officer or the
+-- master looter the items it reserves, and the officer enters them in the raid's details (GuestUI.lua) or with
+-- /cr guest. The officer's addon keeps that as a record with Guest = true, which Sidekick uploads as any other; the site
+-- signs the random up as a guest of the raid (docs/cr-loot-sync.md of Sidekick). An officer's entry takes the reserves
+-- while the raid is not done (randoms join at its start, after the reserves closed), within the raid's SR, without
+-- hard reserves or items off its loot list, and without the cooldown between changes. The record lies over the raid at
+-- once (Overlay), so the rolls of the loot window count the random's reserves before any upload.
+
+S.GUEST_NAME_MAX = 24 -- letters in a random's name at most, as the site takes it
+
+-- capital is s with its first letter capital, Latin or Cyrillic (UTF-8); the rest as it is.
+local function capital(s)
+	local b1, b2 = s:byte(1, 2)
+	if b1 and b1 >= 97 and b1 <= 122 then return string.char(b1 - 32) .. s:sub(2) end
+	if b1 == 208 and b2 and b2 >= 176 and b2 <= 191 then return "\208" .. string.char(b2 - 32) .. s:sub(3) end -- а-п
+	if b1 == 209 and b2 and b2 >= 128 and b2 <= 143 then return "\208" .. string.char(b2 + 32) .. s:sub(3) end -- р-я
+	if b1 == 209 and b2 and b2 >= 144 and b2 <= 159 then return "\208" .. string.char(b2 - 16) .. s:sub(3) end -- ѐ-џ
+	return s
+end
+
+-- GuestName is a random's name as the records keep it and the site shows it: the first name (a realm and a surname
+-- dropped) in small letters with the first one capital, the game's way ("тошка" is Тошка). nil unless it is letters
+-- only (no digits, no item link), at most GUEST_NAME_MAX of them.
+function S.GuestName(s)
+	local name = S.Name(s)
+	if not name or name:gsub("%a", ""):gsub("[\192-\255][\128-\191]+", "") ~= "" then return nil end
+	local _, letters = name:gsub("[^\128-\191]", "")
+	if letters > S.GUEST_NAME_MAX then return nil end
+	return capital(Loot.Lower(name))
+end
+
+-- Guests are a raid's randoms who come (signups marked guest: "yes" or "maybe"), in the raid's order: { name, slug,
+-- reserves = { items }, pending = the record not on the site yet, or nil }.
+function S.Guests(raid)
+	local out = {}
+	for _, su in ipairs(list(raid and raid.signups)) do
+		if su.guest then
+			out[#out + 1] = { name = su.name, slug = su.slug, reserves = S.Answer(raid, su.name).reserves,
+				pending = su.pending }
+		end
+	end
+	return out
+end
+
+-- GuestEdit is a random's reserves (held) after an officer's change of item: taken, or given back when held. nil and
+-- why when it is not allowed: "done" (the raid is over), "hard" (a hard reserve), "list" (off the raid's loot list),
+-- "full" (the raid's SR held already).
+function S.GuestEdit(raid, held, item)
+	if raid.status == "done" then return nil, "done" end
+	local out, at = copy(held) or {}, nil
+	for i, x in ipairs(out) do
+		if x == item then at = i end
+	end
+	if at then
+		table.remove(out, at)
+		return out
+	end
+	if Loot.Hard(raid, item) then return nil, "hard" end
+	if not S.OnList(raid, item) then return nil, "list" end
+	if #out >= (raid.sr or 0) then return nil, "full" end
+	out[#out + 1] = item
+	return out
+end
+
+-- GuestSignup is the signup an officer's change makes for a random of a raid (raid: with the records laid over), for
+-- Put: fields item (an item id, GuestEdit's) or remove (the random leaves the raid: "no", which gives the reserves
+-- back). class is the random's class file name when known. nil and why as GuestEdit's, or "item" without an item.
+function S.GuestSignup(raid, name, fields, class, now)
+	if raid.status == "done" then return nil, "done" end
+	local answer = S.Answer(raid, name)
+	local su = { Raid = raid.id, Name = name, Status = "yes", At = now, Guest = true, Class = class }
+	if answer.status == "maybe" then su.Status = "maybe" end
+	if fields.remove then
+		su.Status, su.Reserves = "no", {}
+		return su
+	end
+	if type(fields.item) ~= "number" then return nil, "item" end
+	local why
+	su.Reserves, why = S.GuestEdit(raid, answer.status ~= "no" and answer.reserves or {}, fields.item)
+	if not su.Reserves then return nil, why end
+	return su
+end
+
+-- Forget drops the character's record for a raid (a random taken back before the site had them); says it was there.
+function S.Forget(db, raid, name)
+	local _, i = S.Find(db, raid, name)
+	if i then table.remove(S.Records(db), i) end
+	return i ~= nil
 end
 
 -- The cooldown between changes -----------------------------------------------------------------------------------------

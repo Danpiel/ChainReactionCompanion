@@ -156,6 +156,66 @@ S.Prune(db, site, now + 10)
 assert(#db.Signups == 0)
 site.uploaded.signups = now - 3600
 
+-- Randoms. The name as the site keeps it: the first one, small letters with a capital, letters only.
+assert(S.GuestName('тошка') == 'Тошка' and S.GuestName('ЯША-Forever') == 'Яша' and S.GuestName(' pUG Surname') == 'Pug')
+assert(S.GuestName('ёжик') == 'Ёжик' and S.GuestName('Ромa') == 'Ромa' and S.GuestName('Élan') == 'Élan')
+assert(S.GuestName('Bob2') == nil and S.GuestName('|cffa335ee|Hitem:18814|h[Choker]|h|r') == nil)
+assert(S.GuestName('') == nil and S.GuestName(nil) == nil and S.GuestName('-Forever') == nil)
+assert(S.GuestName(string.rep('я', 24)) and S.GuestName(string.rep('я', 25)) == nil, 'at most 24 letters')
+-- An officer's change of a random's reserves: within the raid's SR, no hard reserves, only the loot list's items
+-- (any item without a list), a second click gives one back; none in a raid done.
+local mcSite, onySite = addon.LootCore.RaidByID(site, 42), addon.LootCore.RaidByID(site, 43)
+local held = S.GuestEdit(mcSite, {}, 18203)
+held = S.GuestEdit(mcSite, held, 18264)
+assert(same(held, { 18203, 18264 }))
+assert(select(2, S.GuestEdit(mcSite, held, 18814)) == 'full' and select(2, S.GuestEdit(mcSite, {}, 17076)) == 'hard')
+assert(select(2, S.GuestEdit(mcSite, {}, 99999)) == 'list' and same(S.GuestEdit(mcSite, held, 18203), { 18264 }))
+assert(select(2, S.GuestEdit(addon.LootCore.RaidByID(site, 41), {}, 1)) == 'done')
+assert(S.OnList(onySite, 12345) and S.OnList(mcSite, 18264) and not S.OnList(mcSite, 12345))
+-- The record: a "yes" with the whole set, Guest and the class; SR closed, it lies over the raid at once.
+local su = S.GuestSignup(onySite, 'Рандом', { item = 17078 }, 'WARRIOR', now)
+assert(su.Guest and su.Class == 'WARRIOR' and su.Status == 'yes' and same(su.Reserves, { 17078 }) and su.At == now)
+assert(select(2, S.GuestSignup(onySite, 'Рандом', {}, nil, now)) == 'item')
+assert(select(2, S.GuestSignup(addon.LootCore.RaidByID(site, 41), 'Рандом', { item = 1 }, nil, now)) == 'done')
+local rec = S.Put(db, su, 'Данпиэль', now + 1)
+assert(rec.Guest == true and rec.Class == 'WARRIOR' and rec.Uid == '43:Рандом' and rec.By == 'Данпиэль')
+assert(S.Put(db, { Raid = 42, Name = 'Миша', Status = 'yes', At = now, Class = 'MAGE' }, '', now + 1).Class == nil,
+	'a class only for a random')
+table.remove(db.Signups)
+over = S.WithSignups(site, db)
+local ony = addon.LootCore.RaidByID(over, 43)
+res = {}
+for _, r in ipairs(ony.reserves) do res[#res + 1] = r.name .. ':' .. r.item .. ':' .. r.slug end
+assert(table.concat(res, ',') == 'Тошка:17078:тошка-а,Рандом:17078:рандом', table.concat(res, ','))
+assert(ony.signups[1].guest and ony.signups[1].slug == 'рандом' and ony.signups[1].status == 'yes')
+assert(#addon.LootCore.Reserves(ony, 17078) == 2, 'the rolls count the random')
+local guests = S.Guests(ony)
+assert(#guests == 1 and guests[1].name == 'Рандом' and same(guests[1].reserves, { 17078 }) and guests[1].pending == rec)
+assert(#S.Guests(mc) == 0 and select(2, S.GuestSignup(ony, 'Рандом', { item = 17079 }, nil, now)) == 'full')
+-- The site's data marks its randoms; the same item again gives it back, a removal is a "no".
+site.raids[2].signups = { { name = 'Рандом', slug = 'рандом', status = 'maybe', role = 'dps', group = 0, guest = true } }
+site.raids[2].reserves[2] = { item = 17078, name = 'Рандом', slug = 'рандом' }
+db.Signups = {}
+ony = addon.LootCore.RaidByID(site, 43)
+assert(S.Guests(ony)[1].name == 'Рандом' and S.Guests(ony)[1].pending == nil)
+su = S.GuestSignup(ony, 'рандом', { item = 17078 }, nil, now + 5)
+assert(su.Status == 'maybe' and same(su.Reserves, {}), 'the answer stays, the reserve goes')
+S.Put(db, su, 'Данпиэль', now + 6)
+ony = addon.LootCore.RaidByID(S.WithSignups(site, db), 43)
+assert(#ony.reserves == 1 and ony.signups[1].guest and ony.signups[1].pending)
+su = S.GuestSignup(ony, 'Рандом', { remove = true }, nil, now + 7)
+assert(su.Status == 'no' and same(su.Reserves, {}))
+S.Put(db, su, 'Данпиэль', now + 8)
+ony = addon.LootCore.RaidByID(S.WithSignups(site, db), 43)
+assert(#ony.signups == 0 and #ony.declined == 1 and ony.declined[1].guest and #S.Guests(ony) == 0)
+-- A raid done takes no random's reserves, even from a record kept before.
+S.Put(db, { Raid = 41, Name = 'Рандом', Status = 'yes', Reserves = { 1 }, At = now, Guest = true }, '', now + 9)
+assert(#addon.LootCore.RaidByID(S.WithSignups(site, db), 41).reserves == 0)
+-- Forget drops a record (a random taken back before any upload).
+assert(S.Forget(db, 43, 'РАНДОМ') and not S.Find(db, 43, 'Рандом') and not S.Forget(db, 43, 'Рандом'))
+db.Signups = {}
+site.raids[2].signups, site.raids[2].reserves[2] = {}, nil
+
 -- What a member is told: the coming raids, soonest first, their answer as the site has it and the record kept for them.
 local view = S.View(site, db, 'Тошка-Forever')
 assert(#view == 2 and view[1].id == 43 and view[2].id == 42, 'not the finished raid; soonest first')

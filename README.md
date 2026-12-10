@@ -118,7 +118,10 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   soonest first); a raid starting within three hours has an **Invite (N)** button on its row. A click on a raid opens
   its details (title, start, SR per character, Open SR / Close SR / Finish the raid) and below them the sign-ups and
   **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
-  first, "maybe" answers only when ticked. The raid the loot is for is picked on the Loot tab. **Gather in guild chat** (`/cr gather [minutes|stop]`) calls the guild to
+  first, "maybe" answers only when ticked. **Randoms' SR** (`/cr guest Name [item]`) enters the soft reserves of a
+  random from outside the guild by hand: the name typed or taken from the target, the items ticked in the raid's loot
+  list (until the raid is done, SR closed too, within its SR); they count in the rolls at once and reach the site at
+  the next `/reload`, where the random is the raid's guest. The raid the loot is for is picked on the Loot tab. **Gather in guild chat** (`/cr gather [minutes|stop]`) calls the guild to
   the raid in guild chat and, for the minutes set (15 by default, 1–120), invites whoever answers there with an
   invite keyword, alone or leading the line ("+ heal"), whatever the guild-chat setting says; it counts down on the
   button, closes by itself and does not outlive a `/reload`. Needs the site and Sidekick that pass the sign-ups on (the raid's

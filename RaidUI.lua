@@ -11,7 +11,8 @@
 -- raid shows the changes made here.
 --
 -- The details: the raid's title, start and SR count to change, its state (SR open, SR closed, raid done); under them
--- who signed up for it, and the invites (InviteGame.lua). LootUI.lua owns the window.
+-- who signed up for it, and the invites (InviteGame.lua). The sign-ups' head opens the raid's randoms (GuestUI.lua):
+-- the soft reserves of characters from outside the guild, entered by hand. LootUI.lua owns the window.
 local _, addon = ...
 local Core, Invite, Options, L, Style = addon.InviteCore, addon.Invite, addon.Options, addon.L, addon.Style
 local LootCore = addon.LootCore
@@ -75,6 +76,7 @@ function UI.Open(id)
 	-- A field being typed in is taken first, for the raid it belongs to.
 	if v.title then v.title:ClearFocus() end
 	if v.starts then v.starts:ClearFocus() end
+	if addon.GuestUI then addon.GuestUI.Forget() end
 	v.raidID = id
 	UI.SetMode("manage")
 end
@@ -226,7 +228,12 @@ local function buildDetail(f)
 	-- Who signed up, and the invites.
 	d.listHeader = Style.Section(d, "invite", L.INV_HEADER, d.last)
 	Style.Info(d.listHeader, roles())
-	d.listHeader.right:SetPoint("RIGHT", -22, 0)
+	-- The raid's randoms (GuestUI.lua), left of the sign-ups' count.
+	d.guests = Style.Button(d.listHeader, L.GUESTS_OPEN, 112, function()
+		if addon.GuestUI and v.raidID then addon.GuestUI.Open(v.raidID) end
+	end, nil, 20, "roster")
+	d.guests:SetPoint("RIGHT", d.listHeader, "RIGHT", -22, 0)
+	d.listHeader.right:SetPoint("RIGHT", d.guests, "LEFT", -8, 0)
 	d.summary = text(d, "GameFontHighlightSmall", CW)
 	d.summary:SetPoint("TOPLEFT", d.listHeader, "BOTTOMLEFT", 0, -6)
 	d.invite = Style.Button(d, L.INV_BUTTON, 236, function() Invite.InviteSignups(selected()) end, "primary", 26, "invite")
@@ -277,6 +284,7 @@ local function build(f)
 	l.signup:SetPoint("RIGHT", l.header, "RIGHT", -22, 0)
 	l.header.right:SetPoint("RIGHT", l.signup, "LEFT", -8, 0)
 	if addon.SignupUI then addon.SignupUI.Attach(v, f) end
+	if addon.GuestUI then addon.GuestUI.Attach(v, f) end
 end
 
 function UI.Attach(f, shown)
@@ -425,8 +433,9 @@ local function refreshDetail(raid)
 		if x then
 			local su = x.su
 			-- A signup taken in the game that has not reached the site yet carries a clock.
-			fs:SetText(string.format("%s %s  %s%s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
+			fs:SetText(string.format("%s %s  %s%s%s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
 				Style.Color(STATE_COLOR[x.state], su.name), Style.Color("dim", L.INV_STATE[x.state]),
+				su.guest and Style.Color("info", L.GUEST_TAG) or "",
 				su.status == "maybe" and Style.Color("warn", L.INV_MAYBE_TAG) or "",
 				su.pending and " " .. Style.Inline("clock", 11, "warn") or ""))
 		else
@@ -459,18 +468,28 @@ end
 function UI.Refresh()
 	if not v or not v:IsShown() then return end
 	local signup = UI.Mode() == "signup" and addon.SignupUI ~= nil
+	local Guests = addon.GuestUI
 	if addon.SignupUI then addon.SignupUI.SetShown(signup) end
 	if signup then
 		v.list:Hide()
 		v.detail:Hide()
+		if Guests then Guests.SetShown(false) end
 		addon.SignupUI.Refresh()
 		return
 	end
 	local sync = Loot().Sync()
 	local raid = selected()
 	if v.raidID and not raid then v.raidID = nil end -- the raid left the site's data
+	local guests = raid ~= nil and Guests ~= nil and Guests.IsOpen(raid.id)
 	v.list:SetShown(raid == nil)
-	v.detail:SetShown(raid ~= nil)
+	v.detail:SetShown(raid ~= nil and not guests)
+	if Guests then Guests.SetShown(guests) end
 	addon.LootUI.Frame().subtitle:SetText(raid and (L.TAB_RAID .. " · " .. (raid.title or "?")) or L.TAB_RAID)
-	if raid then refreshDetail(raid) else refreshList(sync) end
+	if guests then
+		Guests.Refresh(raid)
+	elseif raid then
+		refreshDetail(raid)
+	else
+		refreshList(sync)
+	end
 end

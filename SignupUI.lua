@@ -154,6 +154,59 @@ local function itemTooltip(row)
 	GameTooltip:Show()
 end
 
+-- LootRow makes a row of a loot list in parent under prev (first: the list's first row, set a little lower): a box to
+-- tick, the item's icon and name and a tag at the right end, or a boss's name (PaintLootRow fills it). A click on an
+-- item calls pick(item id), a shift-click puts its link in the chat instead; the mouse wheel calls wheel(delta). The
+-- randoms' reserves (GuestUI.lua) are picked in the same rows.
+function UI.LootRow(parent, prev, first, pick, wheel)
+	local row = CreateFrame("Button", nil, parent)
+	row:SetSize(CW, LOOT_H)
+	row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, first and -6 or 0)
+	row.hover = Style.Round(row, row, Style.C.hover, 0.55, 5, "BACKGROUND", 2)
+	row.hover:SetShown(false)
+	row.box = CreateFrame("Frame", nil, row)
+	row.box:SetSize(14, 14)
+	row.box:SetPoint("LEFT", 3, 0)
+	row.panel = Style.Panel(row.box, row.box, Style.C.bg, Style.C.edge, 4, "BACKGROUND", 0)
+	row.mark = Style.Icon(row.box, "check", 11, "gold", "ARTWORK")
+	row.mark:SetPoint("CENTER", 0, 0)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(16, 16)
+	row.icon:SetPoint("LEFT", row.box, "RIGHT", 7, 0)
+	row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	row.name = text(row, "GameFontHighlightSmall", CW - 100)
+	row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+	row.name:SetWordWrap(false)
+	row.tag = text(row, "GameFontHighlightSmall", 60, "muted")
+	row.tag:SetPoint("RIGHT", -4, 0)
+	row.tag:SetJustifyH("RIGHT")
+	row.boss = text(row, "GameFontHighlightSmall", CW - 8, "gold")
+	row.boss:SetPoint("LEFT", 3, -2)
+	row.boss:SetWordWrap(false)
+	row:EnableMouseWheel(true)
+	row:SetScript("OnMouseWheel", function(_, delta) wheel(delta) end)
+	row:SetScript("OnEnter", function(self)
+		self.hover:SetShown(type(self.item) == "number")
+		itemTooltip(self)
+	end)
+	row:SetScript("OnLeave", function(self)
+		self.hover:SetShown(false)
+		GameTooltip:Hide()
+	end)
+	row:SetScript("OnClick", function(self)
+		if type(self.item) ~= "number" then return end
+		if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+			local link = select(2, Loot().Safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, self.item))
+			if link then
+				ChatEdit_InsertLink(link)
+				return
+			end
+		end
+		pick(self.item)
+	end)
+	return row
+end
+
 local function buildDetail()
 	local d = CreateFrame("Frame", nil, v)
 	-- While a cooldown between changes of reserves runs, the view counts it down once a second (refreshDetail sets
@@ -211,53 +264,8 @@ local function buildDetail()
 	d.rows = {}
 	local prev = d.note
 	for i = 1, LOOT_ROWS do
-		local row = CreateFrame("Button", nil, d)
-		row:SetSize(CW, LOOT_H)
-		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
-		row.hover = Style.Round(row, row, Style.C.hover, 0.55, 5, "BACKGROUND", 2)
-		row.hover:SetShown(false)
-		row.box = CreateFrame("Frame", nil, row)
-		row.box:SetSize(14, 14)
-		row.box:SetPoint("LEFT", 3, 0)
-		row.panel = Style.Panel(row.box, row.box, Style.C.bg, Style.C.edge, 4, "BACKGROUND", 0)
-		row.mark = Style.Icon(row.box, "check", 11, "gold", "ARTWORK")
-		row.mark:SetPoint("CENTER", 0, 0)
-		row.icon = row:CreateTexture(nil, "ARTWORK")
-		row.icon:SetSize(16, 16)
-		row.icon:SetPoint("LEFT", row.box, "RIGHT", 7, 0)
-		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		row.name = text(row, "GameFontHighlightSmall", CW - 100)
-		row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-		row.name:SetWordWrap(false)
-		row.tag = text(row, "GameFontHighlightSmall", 60, "muted")
-		row.tag:SetPoint("RIGHT", -4, 0)
-		row.tag:SetJustifyH("RIGHT")
-		row.boss = text(row, "GameFontHighlightSmall", CW - 8, "gold")
-		row.boss:SetPoint("LEFT", 3, -2)
-		row.boss:SetWordWrap(false)
-		row:EnableMouseWheel(true)
-		row:SetScript("OnMouseWheel", function(_, delta) scroll(delta) end)
-		row:SetScript("OnEnter", function(self)
-			self.hover:SetShown(type(self.item) == "number")
-			itemTooltip(self)
-		end)
-		row:SetScript("OnLeave", function(self)
-			self.hover:SetShown(false)
-			GameTooltip:Hide()
-		end)
-		row:SetScript("OnClick", function(self)
-			if type(self.item) ~= "number" then return end
-			if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
-				local link = select(2, Loot().Safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, self.item))
-				if link then
-					ChatEdit_InsertLink(link)
-					return
-				end
-			end
-			change({ item = self.item })
-		end)
-		d.rows[i] = row
-		prev = row
+		d.rows[i] = UI.LootRow(d, prev, i == 1, function(item) change({ item = item }) end, scroll)
+		prev = d.rows[i]
 	end
 	d.more = text(d, "GameFontHighlightSmall", CW, "dim")
 	d.more:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -4)
@@ -406,12 +414,12 @@ local function stateText(shown, view)
 	return Style.Color(color, s)
 end
 
--- lootRows are the loot list's rows: the player's picks first, then each boss and its items (the picks among them
--- too, ticked); the second value says whether the raid has a loot list.
-local function lootRows(raid, picked)
+-- LootRows are the loot list's rows: the picks first (under label; the player's own by default), then each boss and
+-- its items (the picks among them too, ticked); the second value says whether the raid has a loot list.
+function UI.LootRows(raid, picked, label)
 	local rows = {}
 	if #picked > 0 then
-		rows[1] = { boss = L.SIGNUP_MINE }
+		rows[1] = { boss = label or L.SIGNUP_MINE }
 		for _, id in ipairs(picked) do rows[#rows + 1] = { item = id } end
 	end
 	local list = type(raid.loot) == "table" and raid.loot or {}
@@ -431,6 +439,41 @@ local function paintBox(row, on, enabled)
 	end
 	row.mark:SetShown(on and true or false)
 	row.mark:SetAlpha(enabled and 1 or 0.45)
+end
+
+-- PaintLootRow shows x, one of LootRows' rows of raid, in a LootRow (nil: hides it): a boss's name, or an item ticked
+-- when on, its box live when enabled, tag at the right end (SR when ticked, by default). A hard reserve is greyed out
+-- with no box.
+function UI.PaintLootRow(row, raid, x, on, enabled, tag)
+	row.item = x and x.item or nil
+	if not x then
+		row:Hide()
+		return
+	end
+	if x.boss then
+		row.boss:SetText(x.boss ~= "" and x.boss or "?")
+		row.boss:Show()
+		row.box:Hide()
+		row.icon:Hide()
+		row.name:Hide()
+		row.tag:Hide()
+		row:Show()
+		return
+	end
+	local name, quality = itemOf(raid, x.item)
+	local hard = LootCore.Hard(raid, x.item)
+	row.boss:Hide()
+	row.name:SetText(string.format("|cff%s%s|r", QUALITY[quality] or QUALITY[4], name))
+	row.name:SetAlpha(hard and 0.5 or 1)
+	row.icon:SetTexture(iconOf(x.item))
+	row.icon:SetAlpha(hard and 0.5 or 1)
+	row.tag:SetText(hard and Style.Color("warn", "HR") or tag or on and Style.Color("info", "SR") or "")
+	paintBox(row, on, enabled and not hard)
+	row.box:SetShown(not hard)
+	row.icon:Show()
+	row.name:Show()
+	row.tag:Show()
+	row:Show()
 end
 
 local function refreshDetail(view, raid)
@@ -486,7 +529,7 @@ local function refreshDetail(view, raid)
 	local wait = open and #shown.reserves > 0 and Signup().Wait(view.member, raid) or 0
 	d.counting = wait > 0
 	d.lootHeader.right:SetText(string.format(L.SIGNUP_PICKED, #shown.reserves, raid.sr or 0))
-	local rows, listed = lootRows(raid, shown.reserves)
+	local rows, listed = UI.LootRows(raid, shown.reserves)
 	local note
 	if hint and hint ~= "cooldown" and L.SIGNUP_CANNOT[hint] then
 		note = Style.Color("warn", L.SIGNUP_CANNOT[hint])
@@ -507,33 +550,8 @@ local function refreshDetail(view, raid)
 	offset = math.max(0, math.min(offset, #rows - LOOT_ROWS))
 	for i, row in ipairs(d.rows) do
 		local x = rows[offset + i]
-		row.item = x and x.item or nil
-		if not x then
-			row:Hide()
-		elseif x.boss then
-			row.boss:SetText(x.boss ~= "" and x.boss or "?")
-			row.boss:Show()
-			row.box:Hide()
-			row.icon:Hide()
-			row.name:Hide()
-			row.tag:Hide()
-			row:Show()
-		else
-			local name, quality = itemOf(raid, x.item)
-			local hard = LootCore.Hard(raid, x.item)
-			row.boss:Hide()
-			row.name:SetText(string.format("|cff%s%s|r", QUALITY[quality] or QUALITY[4], name))
-			row.name:SetAlpha(hard and 0.5 or 1)
-			row.icon:SetTexture(iconOf(x.item))
-			row.icon:SetAlpha(hard and 0.5 or 1)
-			row.tag:SetText(hard and Style.Color("warn", "HR") or picked[x.item] and Style.Color("info", "SR") or "")
-			paintBox(row, picked[x.item], open and not hard and not (picked[x.item] and wait > 0))
-			row.box:SetShown(not hard)
-			row.icon:Show()
-			row.name:Show()
-			row.tag:Show()
-			row:Show()
-		end
+		local on = x and x.item and picked[x.item] or false
+		UI.PaintLootRow(row, raid, x, on, open and not (on and wait > 0))
 	end
 	if #rows > LOOT_ROWS then
 		d.more:SetText(string.format(L.AWARDED_SCROLL, offset + 1, offset + LOOT_ROWS, #rows))

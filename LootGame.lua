@@ -563,6 +563,9 @@ local function slash(msg)
 	elseif cmd == "signup" or cmd == "sr" then
 		if addon.LootUI then addon.LootUI.Show("raid") end
 		if addon.RaidUI then addon.RaidUI.SetMode("signup") end
+	elseif cmd == "guest" then
+		-- /cr guest: a random's soft reserves, entered by hand (GuestUI.Command).
+		if addon.GuestUI and Loot.Allowed(L.GUEST_CANNOT.officer) then addon.GuestUI.Command(rest) end
 	elseif cmd == "craft" then
 		-- /cr craft opens the Craft tab, /cr craft <query> searches the catalog too.
 		if addon.LootUI then addon.LootUI.Show("craft") end

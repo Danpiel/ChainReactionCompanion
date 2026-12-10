@@ -710,6 +710,64 @@ SlashCmdList.CRLOOT("signup")
 assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown())
 SlashCmdList.CRLOOT("raids")
 assert(addon.RaidUI.Mode() == "manage" and not addon.SignupUI.Shown())
+-- The raid's randoms: the details' button opens their page; the random's name typed, taken from the target or picked
+-- among the raid's randoms, then its reserves ticked in the loot list (within the SR, no hard reserves); a guild
+-- member is refused. The reserve counts in the rolls at once; /cr guest does the same from the chat.
+do
+	local had = #loot.Signups
+	addon.RaidUI.Open(42)
+	click(button(L.GUESTS_OPEN), "the randoms")
+	assert(addon.GuestUI.IsOpen(42) and button(L.GUESTS_BACK) and not button(L.SR_CLOSE))
+	assert(texts():find(L.GUESTS_NONE, 1, true) and texts():find(L.GUESTS_PICK_NAME, 1, true))
+	click(itemRow(17204), "an item before a name")
+	assert(#loot.Signups == had and texts():find(L.GUEST_CANNOT.pick, 1, true))
+	local box = visible("EditBox")[1]
+	box:SetText("тошка")
+	box.scripts.OnEditFocusLost(box)
+	click(itemRow(17204), "a member's name")
+	assert(#loot.Signups == had and texts():find(string.format(L.GUEST_CANNOT.guild, "Тошка"), 1, true))
+	box:SetText("рандом-Forever")
+	box.scripts.OnEditFocusLost(box)
+	assert(box:GetText() == "Рандом", "the name as the site keeps it")
+	click(itemRow(17204), "reserve")
+	local g = Signups.Find(loot, 42, "Рандом")
+	assert(g and g.Guest and g.Status == "yes" and #g.Reserves == 1 and g.Reserves[1] == 17204 and g.By == "Данпиэль")
+	assert(#addon.LootCore.Reserves(addon.Loot.Raid(), 17204) == 1, "the rolls count it at once")
+	click(itemRow(17076), "a hard reserve")
+	assert(texts():find(L.GUEST_CANNOT.hard, 1, true))
+	click(itemRow(18814), "past the SR")
+	assert(texts():find(L.GUEST_CANNOT.full, 1, true) and #Signups.Find(loot, 42, "Рандом").Reserves == 1)
+	-- From the target, with its class.
+	local unitName = UnitName
+	function UnitName(unit) if unit == "target" then return "Пуг-Forever" end return unitName(unit) end
+	function UnitIsPlayer() return true end
+	click(button(L.GUEST_TARGET), "from the target")
+	assert(box:GetText() == "Пуг")
+	click(itemRow(18814), "the target's reserve")
+	assert(Signups.Find(loot, 42, "Пуг").Class == "MAGE" and Signups.Find(loot, 42, "Пуг").Reserves[1] == 18814)
+	UnitName, UnitIsPlayer = unitName, nil
+	-- The raid's randoms choose one; Remove takes back one the site does not have yet.
+	click(button("Рандом  1/1"), "a random of the raid")
+	assert(box:GetText() == "Рандом")
+	click(button(L.GUEST_REMOVE), "remove")
+	assert(not Signups.Find(loot, 42, "Рандом") and Signups.Find(loot, 42, "Пуг"))
+	-- The chat command, for the raid the loot is for.
+	SlashCmdList.CRLOOT("guest рандом 17204")
+	assert(Signups.Find(loot, 42, "Рандом").Reserves[1] == 17204)
+	assert(printed[#printed]:find(string.format(L.GUEST_TAKEN, "Рандом", string.format(L.ITEM, 17204), 1, 1), 1, true))
+	SlashCmdList.CRLOOT("guest Рандом 17204")
+	assert(#Signups.Find(loot, 42, "Рандом").Reserves == 0 and printed[#printed]:find("17204", 1, true), "given back")
+	SlashCmdList.CRLOOT("guest Коля 17204")
+	assert(printed[#printed]:find(string.format(L.GUEST_CANNOT.guild, "Коля"), 1, true))
+	SlashCmdList.CRLOOT("guest Рандом -")
+	assert(printed[#printed]:find(string.format(L.GUEST_REMOVED, "Рандом"), 1, true) and not Signups.Find(loot, 42, "Рандом"))
+	click(button(L.GUESTS_BACK), "back to the raid")
+	assert(button(L.SR_CLOSE) and not addon.GuestUI.IsOpen(42))
+	SlashCmdList.CRLOOT("guest Пуг")
+	assert(addon.GuestUI.IsOpen(42) and visible("EditBox")[1]:GetText() == "Пуг", "/cr guest Name opens the page")
+	click(button(L.GUESTS_BACK), "back to the raid")
+	click(button(L.RAIDS_BACK), "back")
+end
 -- A member's addon does not keep signups, even with the site's data: the raids come from an officer online (none in
 -- this test), and below level 60 the view says the character cannot sign up.
 function GetGuildInfo() return "Chain Reaction", "Member", 2 end

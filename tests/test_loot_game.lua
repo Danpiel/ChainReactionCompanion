@@ -225,8 +225,9 @@ guildRank = 1
 lines = #printed
 SlashCmdList.CRLOOT('help')
 local help = table.concat(printed, '\n', lines + 1)
-assert(#printed == lines + 11 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
-assert(help:find('/cr awards', 1, true) and printed[#printed]:find('/cr invite', 1, true))
+assert(#printed == lines + 12 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
+assert(help:find('/cr awards', 1, true) and printed[#printed - 1]:find('/cr invite', 1, true)
+	and printed[#printed]:find('/cr guest', 1, true), 'the randoms last')
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
 assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)

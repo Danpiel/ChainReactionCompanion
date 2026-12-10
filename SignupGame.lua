@@ -732,6 +732,78 @@ function G.Refresh()
 	return G.Ask(0)
 end
 
+-- Randoms ---------------------------------------------------------------------------------------------------------------
+-- A random from outside the guild tells the officer the items it reserves, and the officer enters them (SignupCore's
+-- randoms; GuestUI.lua, /cr guest).
+
+-- unitOf is the unit of a character by name among the target, the player and the group; nil when it is none of them.
+local function unitOf(name)
+	local key = fold(name)
+	if key == "" then return nil end
+	local units = { "target", "player" }
+	for i = 1, 40 do units[#units + 1] = "raid" .. i end
+	for i = 1, 4 do units[#units + 1] = "party" .. i end
+	for _, u in ipairs(units) do
+		local n = safe(UnitName, u)
+		if type(n) == "string" and not secret(n) and fold(n) == key then return u end
+	end
+end
+
+-- GuestClass is the class (its file name, "WARRIOR") of a character in the group or targeted, by name; nil when the
+-- game does not show it.
+function G.GuestClass(name)
+	local u = unitOf(name)
+	if not u then return nil end
+	local _, class = safe(UnitClass, u)
+	return type(class) == "string" and not secret(class) and Core.SPECS[class] and class or nil
+end
+
+-- TargetName is the first name of the player's target when it is another player's character; nil otherwise.
+function G.TargetName()
+	if not safe(UnitIsPlayer, "target") or safe(UnitIsUnit, "target", "player") then return nil end
+	local n = safe(UnitName, "target")
+	return type(n) == "string" and not secret(n) and Core.Name(n) or nil
+end
+
+-- member says a name is a guild member's: in the roster, the player, or signed up for the raid as no random is.
+local function member(raid, name)
+	if entry(name) or isMe(name) then return true end
+	for _, list in ipairs({ raid.signups or {}, raid.declined or {} }) do
+		for _, su in ipairs(list) do
+			if not su.guest and fold(su.name) == fold(name) then return true end
+		end
+	end
+	return false
+end
+
+-- Guest changes a random's reserves in a raid by the player's hand (SignupCore.GuestSignup): fields item (an item id,
+-- taken or, when held, given back) or remove (the random leaves the raid; taken back at once when the site does not
+-- have them yet). Only an officer whose addon keeps the records (IsRelay: Sidekick on this computer uploads them).
+-- Returns the random's name as kept, or nil and why: "officer", "sidekick", "raid" (not in the site's data), "name"
+-- (not a character's name), "guild" (a guild member's: members choose their reserves themselves), or GuestSignup's.
+function G.Guest(id, name, fields)
+	if not Loot.IsOfficer() then return nil, "officer" end
+	if not G.IsRelay() then return nil, "sidekick" end
+	local raid = LootCore.RaidByID(Loot.Sync(), id)
+	if not raid then return nil, "raid" end
+	name = Core.GuestName(name)
+	if not name then return nil, "name" end
+	if not G.RosterKnown() then G.AskRoster() end
+	if member(raid, name) then return nil, "guild" end
+	local db = Loot.DB()
+	if fields.remove and not Core.Answer(LootCore.RaidByID(Loot.EditedSync(), id) or {}, name).status then
+		Core.Forget(db, id, name)
+		refresh()
+		return name
+	end
+	local old = Core.Find(db, id, name)
+	local su, why = Core.GuestSignup(raid, name, fields, G.GuestClass(name) or old and old.Class, now())
+	if not su then return nil, why end
+	Core.Put(db, su, myName() or "", now())
+	refresh()
+	return name
+end
+
 -- The signup that opens by itself ----------------------------------------------------------------------------------------
 
 -- shown says a frame of the game's (by its global name) is on screen.
