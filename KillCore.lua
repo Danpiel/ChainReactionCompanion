@@ -1,0 +1,127 @@
+-- Chain Reaction boss kills, without the game: the records an officer's addon keeps of the bosses killed in the
+-- guild's raids, and the weekly lockout each kill belongs to. cr.danpiel.net learns from them which bosses of the
+-- current lockout are dead already, so a later raid of the same week does not offer their loot for soft reserves.
+-- KillGame.lua drives it from the game's events; CR Sidekick uploads the records (docs/loot.md; the contract is
+-- Sidekick's docs/cr-loot-sync.md).
+local _, addon = ...
+local Core = {}
+addon.KillCore = Core
+
+Core.KEEP = 14 * 86400 -- a kill older than this is dropped: its lockout has reset long since
+Core.LOCKOUT = 7 * 86400 -- the longest raid lockout: one that resets later than this after a kill is a later week's
+Core.SLACK = 3600 -- seconds the reset may lie past LOCKOUT: the two clocks it is read from round apart
+
+-- The records (ChronicleCompanionForeverDB.loot.Kills) ---------------------------------------------------------------
+-- One record per boss and site raid: { Uid = "k:<raid>:<encounter>", Raid, Instance, Zone, Encounter, Name, At, By }.
+-- Raid is the site's raid id, Instance the instance's map id (GetInstanceInfo's 8th value) and Zone its name,
+-- Encounter and Name the boss as ENCOUNTER_END gives them, At when it died and By the officer whose addon saw it. Once
+-- the game has told the lockout, the record also has Index and Count (the boss's place among the lockout's bosses and
+-- how many there are) and Resets (when the lockout resets, by this computer's clock). CR Sidekick uploads the records
+-- after a /reload or logout; a record that changes goes again, so the details are set once and never moved.
+
+function Core.Records(db)
+	if type(db.Kills) ~= "table" then db.Kills = {} end
+	return db.Kills
+end
+
+function Core.Uid(raid, encounter)
+	return "k:" .. raid .. ":" .. encounter
+end
+
+-- Find is the record of a Uid (and its place); nil without one.
+function Core.Find(db, uid)
+	for i, rec in ipairs(Core.Records(db)) do
+		if type(rec) == "table" and rec.Uid == uid then return rec, i end
+	end
+end
+
+-- Prune drops the kills older than KEEP and broken records.
+function Core.Prune(db, now)
+	local kept = {}
+	for _, rec in ipairs(Core.Records(db)) do
+		if type(rec) == "table" and type(rec.Uid) == "string" and type(rec.At) == "number"
+			and rec.At >= now - Core.KEEP then
+			kept[#kept + 1] = rec
+		end
+	end
+	db.Kills = kept
+end
+
+-- Record keeps a boss kill k = { Raid, Instance, Zone, Encounter, Name, At, By }, old records dropped first. A boss
+-- dies once in a raid, so a kill already kept (the same Uid: the event came again) stays as it was, its At and its
+-- lockout's details too. Returns the record and whether it is new; nil without a raid or an encounter.
+function Core.Record(db, k, now)
+	Core.Prune(db, now)
+	if type(k.Raid) ~= "number" or type(k.Encounter) ~= "number" then return nil end
+	local uid = Core.Uid(k.Raid, k.Encounter)
+	local old = Core.Find(db, uid)
+	if old then return old, false end
+	local rec = { Uid = uid, Raid = k.Raid, Instance = k.Instance, Zone = k.Zone or "", Encounter = k.Encounter,
+		Name = k.Name or "", At = k.At or now, By = k.By or "" }
+	local recs = Core.Records(db)
+	recs[#recs + 1] = rec
+	return rec, true
+end
+
+-- Missing says the record still waits for its lockout: where the boss stands in it (Index) or when it resets (Resets).
+function Core.Missing(rec)
+	return type(rec) == "table" and (rec.Index == nil or rec.Resets == nil)
+end
+
+-- Waiting says some record still waits for its lockout.
+function Core.Waiting(db)
+	for _, rec in ipairs(Core.Records(db)) do
+		if Core.Missing(rec) then return true end
+	end
+	return false
+end
+
+-- The lockouts ---------------------------------------------------------------------------------------------------------
+-- The server tells the player's saved instances after RequestRaidInfo (UPDATE_INSTANCE_INFO). KillGame.lua reads them
+-- into plain tables, any field of which may be nil on this client: { Name, Reset (seconds until it resets), Locked,
+-- Raid (isRaid), Count (how many bosses), Instance (the map id), Bosses = { [j] = the j-th boss's name } }.
+
+-- lockoutOf is the saved raid instance a record's kill belongs to: by the map id when the client gives one, else by
+-- the instance's name. An expired lockout (Locked false) or a dungeon (Raid false) is none.
+local function lockoutOf(rec, saved)
+	for _, s in ipairs(saved) do
+		if type(s) == "table" and s.Locked ~= false and s.Raid ~= false then
+			local same
+			if type(s.Instance) == "number" then
+				same = s.Instance == rec.Instance
+			else
+				same = s.Name ~= nil and s.Name == rec.Zone
+			end
+			if same then return s end
+		end
+	end
+end
+
+-- Fill gives the records still missing their lockout's details what the saved instances tell, old records dropped
+-- first: Index and Count when the boss is among the lockout's bosses by name, and Resets (now plus the seconds left)
+-- only while it is unset, so a later answer cannot move it by a second and send the record to the site again. A lockout
+-- that resets more than LOCKOUT after the kill is a later week's (the details waited past a reset): it tells nothing.
+-- Returns how many records changed.
+function Core.Fill(db, saved, now)
+	Core.Prune(db, now)
+	local changed = 0
+	if type(saved) ~= "table" then return changed end
+	for _, rec in ipairs(Core.Records(db)) do
+		local s = Core.Missing(rec) and lockoutOf(rec, saved)
+		local resets = s and type(s.Reset) == "number" and s.Reset > 0 and now + s.Reset or nil
+		if s and not (resets and resets > rec.At + Core.LOCKOUT + Core.SLACK) then
+			local index, set = rec.Index, rec.Resets
+			if rec.Index == nil and type(s.Count) == "number" and type(s.Bosses) == "table" then
+				for j = 1, s.Count do
+					if s.Bosses[j] ~= nil and s.Bosses[j] == rec.Name then
+						rec.Index, rec.Count = j, s.Count
+						break
+					end
+				end
+			end
+			if rec.Resets == nil and resets then rec.Resets = resets end
+			if rec.Index ~= index or rec.Resets ~= set then changed = changed + 1 end
+		end
+	end
+	return changed
+end

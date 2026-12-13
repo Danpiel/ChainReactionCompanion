@@ -230,6 +230,16 @@ Only the guild master and officers (guild rank index 0 or 1) change raids, as on
 management face, and a change that gets through anyway is refused with a line in the chat. The details list what
 was changed here and is not on the site yet, with **Undo**.
 
+**Boss kills.** The guild master's or an officer's addon records each boss killed in a guild raid (`ENCOUNTER_END`
+in a raid instance the site has a raid for now, found as the loot window finds it) in
+`ChronicleCompanionForeverDB.loot.Kills`, one record per site raid and boss (`Uid` = `k:<raid>:<encounter>`, `Raid`,
+`Instance`, `Zone`, `Encounter`, `Name`, `At`, `By`). It then asks the server for the saved instances
+(`RequestRaidInfo`), whose answer adds the lockout: the boss's place among its bosses (`Index` of `Count`) and when it
+resets (`Resets`, set once so the record does not change by a second and go to the site again). CR Sidekick uploads
+the records, so the site knows which bosses of this week's lockout are dead and a later raid of the same week does
+not offer their loot for soft reserves. Records go after 14 days; nothing shows in the game (`KillCore.lua`,
+`KillGame.lua`; see [docs/loot.md](docs/loot.md)).
+
 1.5.0 redraws the window in soft rounded cards with line icons, the tab's name beside the title and each card's
 hint in the tooltip of the small i in its header. The window and the combat log prompt stay where you drag them.
 WoW Forever's `LoggingCombat()` does not say whether logging runs, so the addon keeps that state from its own

@@ -987,6 +987,22 @@ ChronicleLootSync.raids[1].awards = {}
 fire("LOOT_CLOSED")
 function GetNumLootItems() return 0 end
 
+-- A boss killed in the guild raid: the officer's addon records it once and asks for the saved instances, whose
+-- answer gives the lockout (KillGame.lua).
+local raidInfo = 0
+function RequestRaidInfo() raidInfo = raidInfo + 1 end
+function GetNumSavedInstances() return 1 end
+function GetSavedInstanceInfo()
+	return "Molten Core", 1, 3 * 86400, 9, true, false, 0, true, 40, "Normal", 10, 1, false, 409
+end
+function GetSavedInstanceEncounterInfo(_, j) return ({ "Lucifron" })[j], 0, j == 1 end
+fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
+fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
+local kills = ChronicleCompanionForeverDB.loot.Kills
+assert(#kills == 1 and kills[1].Uid == "k:42:663" and kills[1].By == "Данпиэль" and raidInfo == 2)
+fire("UPDATE_INSTANCE_INFO")
+assert(kills[1].Index == 1 and kills[1].Count == 10 and kills[1].Resets == clock + 3 * 86400)
+
 -- The old folder beside the new one: switched off, with a line in the chat; alone, nothing happens.
 local disabled = {}
 C_AddOns = {

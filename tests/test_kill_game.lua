@@ -1,0 +1,195 @@
+-- KillGame.lua against a mocked client: an officer's addon records a boss killed in a guild raid once, asks for the
+-- saved instances and takes the lockout from their answer; a wipe, a lower rank, a dungeon or an instance without a
+-- site raid record nothing, and a client without the saved-instance calls does no harm.
+function GetLocale() return 'enUS' end
+local clock = 1000000
+local DAY = 86400
+local frames, timers, printed = {}, {}, {}
+local asked = 0
+
+function time() return clock end
+function date(fmt, t) return os.date('!' .. fmt, t) end
+function CreateFrame()
+	local f = { events = {}, scripts = {} }
+	function f:RegisterEvent(e) self.events[e] = true end
+	function f:SetScript(k, v) self.scripts[k] = v end
+	frames[#frames + 1] = f
+	return f
+end
+C_Timer = { After = function(sec, fn) timers[#timers + 1] = { sec = sec, fn = fn } end }
+local function runTimers()
+	local due = timers
+	timers = {}
+	for _, t in ipairs(due) do t.fn() end
+end
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
+SlashCmdList = {}
+function UnitName(unit) if unit == 'player' then return 'Данпиэль' end end
+function UnitGUID() return 'Player-1-ABC' end
+local guildRank = 1 -- an officer; 0 is the guild master, nil outside a guild
+function GetGuildInfo(unit) if unit == 'player' and guildRank then return 'Chain Reaction', 'Officer', guildRank end end
+local where = { true, 'raid' }
+function IsInInstance() return where[1], where[2] end
+local instance = { 'Molten Core', 409 }
+function GetInstanceInfo() return instance[1], where[2], 9, '', 40, 0, false, instance[2] end
+function RequestRaidInfo() asked = asked + 1 end
+
+-- The saved instances the server tells: Molten Core (10 bosses, resets in five days) and a dungeon.
+local MC_BOSSES = { 'Lucifron', 'Magmadar', 'Gehennas', 'Garr', 'Baron Geddon', 'Shazzrah', 'Sulfuron Harbinger',
+	'Golemagg the Incinerator', 'Majordomo Executus', 'Ragnaros' }
+local saved = {
+	{ name = 'Scholomance', reset = DAY, raid = false, bosses = { 'Darkmaster Gandling' }, id = 289 },
+	{ name = 'Molten Core', reset = 5 * DAY, raid = true, bosses = MC_BOSSES, id = 409 },
+}
+local withMapID = true
+function GetNumSavedInstances() return #saved end
+function GetSavedInstanceInfo(i)
+	local s = saved[i]
+	if not s then return end
+	local id = withMapID and s.id or nil
+	return s.name, 1234 + i, s.reset, 9, true, false, 0, s.raid, 40, 'Normal', #s.bosses, 0, false, id
+end
+function GetSavedInstanceEncounterInfo(i, j)
+	local name = saved[i] and saved[i].bosses[j]
+	if name then return name, 0, false end
+end
+
+ChronicleLootSync = { version = 1, generated = clock - 60, raids = {
+	{ id = 42, title = 'MC', zone = 2717, instance = 409, starts = clock - 1800, status = 'locked', sr = 1,
+		reserves = {}, hard = {}, items = {}, awards = {} },
+	{ id = 41, title = 'MC last week', zone = 2717, instance = 409, starts = clock - 7 * DAY, status = 'done', sr = 1,
+		reserves = {}, hard = {}, items = {}, awards = {} },
+	{ id = 43, title = 'MC, the second group', zone = 2717, instance = 409, starts = clock + 3 * 3600, status = 'open',
+		sr = 1, reserves = {}, hard = {}, items = {}, awards = {} },
+} }
+
+local addon = {}
+for _, file in ipairs({ 'Locale.lua', 'LootCore.lua', 'LootGame.lua', 'KillCore.lua', 'KillGame.lua' }) do
+	assert(loadfile(file))('ChainReactionCompanion', addon)
+end
+local Kill = addon.Kill
+local events = frames[#frames]
+local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
+assert(events.events.ENCOUNTER_END and events.events.UPDATE_INSTANCE_INFO and events.events.PLAYER_LOGIN)
+ChronicleCompanionForeverDB = {}
+frames[1].scripts.OnEvent(frames[1], 'ADDON_LOADED', 'ChainReactionCompanion') -- LootGame's
+local function kills() return ChronicleCompanionForeverDB.loot.Kills or {} end
+
+-- A login without kills waiting asks nothing.
+fire('PLAYER_LOGIN')
+assert(asked == 0)
+
+-- A wipe (success 0) records nothing.
+fire('ENCOUNTER_END', 664, 'Magmadar', 9, 40, 0)
+assert(#kills() == 0 and asked == 0)
+
+-- The kill in the guild raid: one record for the site's raid 42, then the saved instances are asked for, now and
+-- again a little later while the record waits for its lockout.
+fire('ENCOUNTER_END', 664, 'Magmadar', 9, 40, 1)
+local rec = kills()[1]
+assert(#kills() == 1 and asked == 1)
+assert(rec.Uid == 'k:42:664' and rec.Raid == 42 and rec.Instance == 409 and rec.Zone == 'Molten Core' and
+	rec.Encounter == 664 and rec.Name == 'Magmadar' and rec.At == clock and rec.By == 'Данпиэль')
+assert(rec.Index == nil and rec.Count == nil and rec.Resets == nil)
+assert(#timers == 1)
+runTimers()
+assert(asked == 2, 'asked again: the record still waits')
+
+-- The answer gives the lockout: by the map id, the boss's place among its bosses and when it resets.
+clock = clock + 2
+fire('UPDATE_INSTANCE_INFO')
+assert(rec.Index == 2 and rec.Count == 10 and rec.Resets == clock + 5 * DAY)
+local resets = rec.Resets
+
+-- The same kill again (the event twice) is the same record, untouched; the timer then asks nothing.
+clock = clock + 10
+fire('ENCOUNTER_END', 664, 'Magmadar', 9, 40, 1)
+assert(#kills() == 1 and kills()[1] == rec and rec.At == clock - 12 and rec.Resets == resets)
+runTimers()
+assert(asked == 3, 'asked at the kill, not again: nothing waits')
+
+-- Resets is set once: a later answer, its seconds a little off, does not move it.
+saved[2].reset = 5 * DAY - 7
+clock = clock + 60
+fire('UPDATE_INSTANCE_INFO')
+assert(rec.Resets == resets and rec.Index == 2)
+
+-- A client without the lockout's map id (GetSavedInstanceInfo's 14th value): the instance by its name.
+withMapID = false
+fire('ENCOUNTER_END', 672, 'Ragnaros', 9, 40, 1)
+local rag = kills()[2]
+assert(#kills() == 2 and rag.Uid == 'k:42:672' and rag.Index == nil)
+fire('UPDATE_INSTANCE_INFO')
+assert(rag.Index == 10 and rag.Count == 10 and rag.Resets == clock + saved[2].reset)
+withMapID = true
+
+-- Not recorded: a member's addon, one outside a guild, a dungeon, the open world, an instance without a site raid.
+local count = #kills()
+guildRank = 2
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+guildRank = nil
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+guildRank = 1
+where = { true, 'party' }
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+where = { false, 'none' }
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+where = { true, 'raid' }
+instance = { "Onyxia's Lair", 249 }
+fire('ENCOUNTER_END', 1084, 'Onyxia', 9, 40, 1)
+instance = { 'Molten Core', 409 }
+-- Nor a kill the event does not name.
+fire('ENCOUNTER_END', nil, 'Gehennas', 9, 40, 1)
+fire('ENCOUNTER_END', 665, nil, 9, 40, 1)
+assert(#kills() == count)
+
+-- The raid picked by hand on the Loot tab is the one while it is this instance's within a day (LootCore.GuildRaid);
+-- last week's is not, and the nearest in time is taken instead.
+ChronicleCompanionForeverDB.loot.ActiveRaid = 43
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+assert(#kills() == count + 1 and kills()[#kills()].Uid == 'k:43:665')
+ChronicleCompanionForeverDB.loot.ActiveRaid = 41
+fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
+assert(#kills() == count + 2 and kills()[#kills()].Uid == 'k:42:665')
+ChronicleCompanionForeverDB.loot.ActiveRaid = nil
+
+-- A client without the saved-instance calls, or with ones that fail: the kill is recorded, its lockout stays unknown.
+local calls = { RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo }
+RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo = nil, nil, nil, nil
+C_Timer = nil
+fire('ENCOUNTER_END', 666, 'Garr', 9, 40, 1)
+local garr = kills()[#kills()]
+assert(garr.Uid == 'k:42:666')
+fire('UPDATE_INSTANCE_INFO')
+fire('PLAYER_LOGIN')
+assert(garr.Index == nil and garr.Resets == nil)
+function GetNumSavedInstances() return 2 end
+function GetSavedInstanceInfo() error('not on this client') end
+fire('UPDATE_INSTANCE_INFO')
+assert(garr.Index == nil and garr.Resets == nil)
+-- The instance without its boss list: the reset only, and the record keeps waiting.
+GetSavedInstanceInfo = calls[3]
+fire('UPDATE_INSTANCE_INFO')
+assert(garr.Index == nil and garr.Count == nil and garr.Resets == clock + saved[2].reset)
+RequestRaidInfo, GetSavedInstanceEncounterInfo = calls[1], calls[4]
+
+-- After a /reload, a kill still waiting is asked about once; the answer fills its place, its reset stays as set.
+local before, garrResets = asked, garr.Resets
+clock = clock + 30
+fire('PLAYER_LOGIN')
+assert(asked == before + 1)
+fire('UPDATE_INSTANCE_INFO')
+assert(garr.Index == 4 and garr.Count == 10 and garr.Resets == garrResets)
+fire('PLAYER_LOGIN')
+assert(asked == before + 1, 'nothing waits')
+
+-- Kills older than 14 days go when the lockouts are read.
+clock = clock + 13 * DAY
+fire('UPDATE_INSTANCE_INFO')
+assert(#kills() == 5)
+clock = clock + 2 * DAY
+fire('UPDATE_INSTANCE_INFO')
+assert(#kills() == 0)
+assert(#printed == 0, 'nothing in the chat')
+
+print('kill game tests passed')
