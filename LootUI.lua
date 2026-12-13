@@ -249,8 +249,9 @@ local function refreshLoot()
 	for _, a in ipairs(awards) do
 		local key = Core.Fold(a.name)
 		who[key] = true
-		if a.kind == "ms" then plus[key] = (plus[key] or 0) + 1 end
-		rows[#rows + 1] = { a = a, plus = a.kind == "ms" and plus[key] or nil }
+		local adds = Core.AddsPlus(a, Loot.GameQuality) -- an MS win of an epic: below epic it adds no +1
+		if adds then plus[key] = (plus[key] or 0) + 1 end
+		rows[#rows + 1] = { a = a, plus = adds and plus[key] or nil }
 	end
 	local people = 0
 	for _ in pairs(who) do people = people + 1 end

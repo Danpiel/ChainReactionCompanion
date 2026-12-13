@@ -1,8 +1,10 @@
 -- The master looter's loot window: small and plain. It opens by itself when the master looter opens a boss's loot in
 -- a guild raid (LootGame.lua, Loot.AutoOpens), and with every roll. One row per item worth a roll: its icon and link,
--- its reserves (SR, HR) under the name and a Roll button. Under the items, while a roll runs or its result waits:
--- who rolled, the result, and one button for what comes next (Stop, Award, Reroll; when nobody rolled, a list of the
--- group to give the item to) beside Cancel. It closes with the
+-- its reserves (SR, HR) under the name and three buttons: Roll (the guild's rolls), Random (the group numbered in the
+-- raid chat, the master looter's /roll 1-N picks one: Loot.Random) and No roll (a list of the group: the item goes to
+-- the one picked at once). Under the items, while a roll or a random runs or its result waits: who rolled, the result,
+-- and one button for what comes next (Stop, Award, Reroll; when nobody rolled, a list of the group to give the item
+-- to) beside Cancel. It closes with the
 -- game's loot window unless a roll or a result waits. While it is open with the loot, the game's own loot window goes
 -- see-through for the master looter (Settings.HideGameLoot; the eye in the title brings it back). /cr loot shows or
 -- hides it; it stays where it is dragged (settings.windows.loot). The main window's Loot tab shows what the raid got. The window, its rolls and awards are
@@ -12,7 +14,8 @@ local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local P = {}
 addon.LootPopup = P
 
-local W, PAD = 340, 14
+local W, PAD = 480, 14
+local ROLL_W, RANDOM_W, GIVE_W, GAP = 58, 70, 96, 4 -- a row's buttons
 local ITEMS, ROLLS = 8, 5
 local ROW_H, LINE_H = 36, 15
 local f
@@ -66,14 +69,12 @@ local function isReserver(item, name)
 	return false
 end
 
--- giveChoices are whom the item can go to when nobody rolled: the group, its reservers first (SR), then everyone
--- else (OS).
-local function giveChoices()
-	local r = Loot.result
-	if not r or not r.item then return {} end
+-- choices are whom an item can go to without a roll: the group, its reservers first (SR), then everyone else (OS).
+local function choices(item)
+	if not item then return {} end
 	local first, rest = {}, {}
 	for _, name in pairs(Loot.Present()) do
-		local sr = isReserver(r.item, name)
+		local sr = isReserver(item, name)
 		local list = sr and first or rest
 		list[#list + 1] = { value = name, label = name, sub = Core.KIND_NAMES[sr and "sr" or "os"] }
 	end
@@ -84,9 +85,18 @@ local function giveChoices()
 	return first
 end
 
+-- giveChoices are whom the item of the rolls can go to when nobody rolled.
+local function giveChoices()
+	return choices(Loot.result and Loot.result.item)
+end
+
+-- giveTo gives an item to name without a roll: to a reserver as SR, to anyone else as OS.
+local function giveTo(item, name)
+	if item and name then Loot.Award(item, name, isReserver(item, name) and "sr" or "os", 0) end
+end
+
 local function give(name)
-	local r = Loot.result
-	if r and r.item and name then Loot.Award(r.item, name, isReserver(r.item, name) and "sr" or "os", 0) end
+	giveTo(Loot.result and Loot.result.item, name)
 end
 
 -- The game's loot window -------------------------------------------------------------------------------------------
@@ -185,15 +195,31 @@ local function create()
 		row.icon:SetPoint("LEFT", 0, 0)
 		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
-		local tw = W - 2 * PAD - 30 - 10 - 70
+		local tw = W - 2 * PAD - 30 - 10 - (ROLL_W + RANDOM_W + GIVE_W + 2 * GAP) - 6
 		row.link = linkButton(row, tw)
 		row.link:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 0)
 		row.info = text(row, "GameFontHighlightSmall", tw)
 		row.info:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 10, 1)
 		row.info:SetWordWrap(false)
-		row.roll = Style.Button(row, L.ROLL, 64, function(self) Loot.Start(self:GetParent().item) end, "primary", 24,
+		-- No roll: the group to pick from; the item goes at once (a reserver's as SR, anyone else's as OS).
+		row.give = Style.Dropdown(row, GIVE_W, function() return choices(row.item) end, function() return nil end,
+			function(name) giveTo(row.item, name) end, 24)
+		function row.give:Refresh() self:SetText(L.NO_ROLL) end
+		row.give:Refresh()
+		row.give:SetPoint("RIGHT", 0, 0)
+		Style.Tooltip(row.give, function(_, tt)
+			tt:AddLine(L.NO_ROLL_TT_HEAD)
+			tt:AddLine(L.NO_ROLL_TT, 1, 1, 1, true)
+		end)
+		row.random = Style.Button(row, L.RANDOM, RANDOM_W, function(self) Loot.Random(self:GetParent().item) end, nil, 24)
+		row.random:SetPoint("RIGHT", row.give, "LEFT", -GAP, 0)
+		Style.Tooltip(row.random, function(_, tt)
+			tt:AddLine(L.RANDOM_TT_HEAD)
+			tt:AddLine(L.RANDOM_TT, 1, 1, 1, true)
+		end)
+		row.roll = Style.Button(row, L.ROLL, ROLL_W, function(self) Loot.Start(self:GetParent().item) end, "primary", 24,
 			"roll")
-		row.roll:SetPoint("RIGHT", 0, 0)
+		row.roll:SetPoint("RIGHT", row.random, "LEFT", -GAP, 0)
 		f.rows[i] = row
 	end
 
@@ -249,8 +275,9 @@ function P.Refresh()
 	local raid, present = Loot.Raid(), Loot.Present()
 	f.subtitle:SetText(raid and raid.title or "")
 	local items = Loot.items or {}
-	local s, r = Loot.session, Loot.result
-	local busy = s and not s.closed
+	local s, r, rr = Loot.session, Loot.result, Loot.random
+	local rolling = s and not s.closed
+	local busy = rolling or rr ~= nil
 	f.empty:SetText(#items == 0 and L.POPUP_EMPTY or "")
 	local y = #items == 0 and -54 - 22 or -52
 	for i, row in ipairs(f.rows) do
@@ -262,6 +289,8 @@ function P.Refresh()
 			row.link.text:SetText(it.link)
 			row.info:SetText(P.Label(raid, it, present))
 			row.roll:SetEnabled(not busy)
+			row.random:SetEnabled(not busy)
+			row.give:SetEnabled(not busy)
 			row:Show()
 			y = y - ROW_H
 		else
@@ -282,7 +311,7 @@ function P.Refresh()
 	end
 
 	local p = f.panel
-	local item = (s and s.item) or (r and r.item)
+	local item = (s and s.item) or (r and r.item) or (rr and rr.item)
 	if not item and #items == 0 and not f.manual then
 		f:Hide() -- the loot is given out or gone and no roll waits
 		return
@@ -296,7 +325,9 @@ function P.Refresh()
 	p:SetPoint("TOPLEFT", PAD, y - 4)
 	p.item.link = item.link
 	p.item.text:SetText(item.link)
-	if busy then
+	if rr then
+		p.state:SetText(string.format(L.POPUP_RANDOM, #rr.names))
+	elseif rolling then
 		p.state:SetText(string.format(L.POPUP_ROLLING, s.mode == "sr" and L.MODE_SR or s.mode == "reroll" and L.MODE_REROLL
 			or "MS / OS", math.max(0, (s.ends or 0) - (Loot.Safe(time) or 0))))
 	else
@@ -306,10 +337,13 @@ function P.Refresh()
 	if s then
 		for _, roll in ipairs(s:Sorted()) do
 			lines[#lines + 1] = string.format("%s  %s %s%s", Style.Color("gold", roll.roll), roll.name,
-				Style.Color("dim", Core.KIND_NAMES[roll.kind]), roll.kind == "ms" and Style.Color("dim", " +" .. roll.plus) or "")
+				Style.Color("dim", Core.KIND_NAMES[roll.kind]),
+				roll.kind == "ms" and not s.free and Style.Color("dim", " +" .. roll.plus) or "")
 		end
 	end
-	if #lines == 0 then lines[1] = Style.Color("dim", busy and L.POPUP_NO_ROLLS or "") end
+	if #lines == 0 then
+		lines[1] = Style.Color("dim", rr and L.POPUP_RANDOM_WAIT or rolling and L.POPUP_NO_ROLLS or "")
+	end
 	-- Who passed with their addon's button (RollGame.lua): they will not roll.
 	local passed = s and s:Passed() or {}
 	if #passed > 0 then lines[#lines + 1] = Style.Color("dim", string.format(L.POPUP_PASSED, Core.List(passed, 6))) end
@@ -326,7 +360,9 @@ function P.Refresh()
 	local one = r and not r.tie and r.winners and #r.winners == 1
 	local nobody = r and #(r.winners or {}) == 0
 	if r then
-		if #(r.winners or {}) == 0 then
+		if r.random and r.winners and r.winners[1] then
+			p.result:SetText(string.format(L.RANDOM_WINS, r.roll or 0, r.winners[1]))
+		elseif #(r.winners or {}) == 0 then
 			p.result:SetText(L.NOBODY_ROLLED)
 		elseif r.tie then
 			p.result:SetText(string.format(L.TIE, Core.KIND_NAMES[r.kind], r.roll, Core.List(r.winners)))
@@ -339,7 +375,7 @@ function P.Refresh()
 	local resultH = (r and 18 or 0)
 	p.next:ClearAllPoints()
 	p.next:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
-	if busy then
+	if rolling then
 		p.next:SetText(L.STOP)
 		p.next:SetIcon("stop")
 		p.next:Show()
@@ -416,7 +452,7 @@ end
 function P.LootClosed()
 	lootOpen = false
 	unveil()
-	if f and f:IsShown() and not Loot.session and not Loot.result then f:Hide() end
+	if f and f:IsShown() and not Loot.session and not Loot.result and not Loot.random then f:Hide() end
 end
 
 -- SettingChanged follows the setting: off, the game's window comes back at once.

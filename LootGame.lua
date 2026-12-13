@@ -9,6 +9,7 @@ addon.Loot = Loot
 
 local DEFAULT_SECONDS = 12
 local MAX_CHAT = 250 -- bytes; the game takes 255
+local RANDOM_WAIT, RANDOM_WAIT_BY_HAND = 15, 60 -- seconds a random waits for the master looter's /roll line
 
 -- Game calls -------------------------------------------------------------------------------------------------------
 
@@ -45,6 +46,29 @@ function Loot.ItemOf(link)
 	local id = tonumber(link:match("item:(%d+)"))
 	if not id then return nil end
 	return { id = id, link = link, name = link:match("%[(.-)%]") or ("item " .. id) }
+end
+
+-- The item qualities of the link colours, for an item the game's cache does not know yet.
+local LINK_QUALITY = { ["9d9d9d"] = 0, ffffff = 1, ["1eff00"] = 2, ["0070dd"] = 3, a335ee = 4, ff8000 = 5, e6cc80 = 6 }
+
+-- gameQuality is an item's quality by id from the game's item cache (2 uncommon, 3 rare, 4 epic); nil when the game
+-- does not know it yet.
+local function gameQuality(id)
+	local q = C_Item and safe(C_Item.GetItemQualityByID, id)
+	if type(q) ~= "number" then q = select(3, safe(GetItemInfo, id)) end
+	if type(q) == "number" and not secret(q) then return q end
+end
+Loot.GameQuality = gameQuality
+
+-- Quality is an item's ({id, link, quality}) quality: as the loot window gave it, else the game's item cache, the
+-- site's data or the link's colour; nil when none knows. Below epic an MS win adds no +1 (LootCore.CountsPlus).
+function Loot.Quality(item)
+	if not item then return nil end
+	if type(item.quality) == "number" and item.quality > 0 then return item.quality end
+	local q = gameQuality(item.id) or Core.ItemQuality(Loot.Raid(), item.id)
+	if q then return q end
+	local color = type(item.link) == "string" and item.link:match("^|c%x%x(%x%x%x%x%x%x)")
+	return color and LINK_QUALITY[color:lower()] or nil
 end
 
 -- Data ---------------------------------------------------------------------------------------------------------------
@@ -141,21 +165,24 @@ function Loot.Seconds()
 	return type(s) == "number" and s >= 5 and s <= 60 and s or DEFAULT_SECONDS
 end
 
+-- eachMember calls fn(unit, name) for everyone in the group (the player included) whose name the game knows.
+local function eachMember(fn)
+	local function one(unit)
+		local name = safe(UnitName, unit)
+		if type(name) == "string" and not secret(name) and name ~= "" and name ~= UNKNOWNOBJECT then fn(unit, name) end
+	end
+	one("player")
+	if safe(IsInRaid) then
+		for i = 1, 40 do one("raid" .. i) end
+	else
+		for i = 1, 4 do one("party" .. i) end
+	end
+end
+
 -- Present maps the folded names of those in the group (the player included) to their names.
 function Loot.Present()
 	local out = {}
-	local function add(unit)
-		local name = safe(UnitName, unit)
-		if type(name) == "string" and not secret(name) and name ~= "" and name ~= UNKNOWNOBJECT then
-			out[Core.Fold(name)] = name
-		end
-	end
-	add("player")
-	if safe(IsInRaid) then
-		for i = 1, 40 do add("raid" .. i) end
-	else
-		for i = 1, 4 do add("party" .. i) end
-	end
+	eachMember(function(_, name) out[Core.Fold(name)] = name end)
 	return out
 end
 
@@ -163,8 +190,10 @@ function Loot.Awards()
 	return Core.RaidAwards(Loot.DB(), Loot.Raid(), now())
 end
 
+-- Plus is the raid's +1 by folded name: MS wins of epics (LootCore.Plus), the item's quality from the award, the
+-- site's data or the game's item cache.
 function Loot.Plus()
-	return Core.Plus(Loot.Awards())
+	return Core.Plus(Loot.Awards(), gameQuality)
 end
 
 -- Officers -----------------------------------------------------------------------------------------------------------
@@ -262,24 +291,33 @@ local function tick()
 end
 
 local function run(s)
-	Loot.session, Loot.result = s, nil
+	Loot.session, Loot.result, Loot.random = s, nil, nil
 	stopTicker()
 	if C_Timer and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, tick) end
 	refresh()
 end
 
+-- Busy is the item whose rolls or random run now; nil when none does.
+function Loot.Busy()
+	if Loot.session and not Loot.session.closed then return Loot.session.item end
+	if Loot.random then return Loot.random.item end
+end
+
 -- Start opens the rolls for an item ({id, link, name}): a hard reserve is only announced, a lone reserver wins at
--- once, several roll among themselves, else main spec and off spec roll. Only for the guild master and officers.
+-- once, several roll among themselves, else main spec and off spec roll. An item below epic rolls without the +1 and
+-- its MS win adds none. Only for the guild master and officers.
 function Loot.Start(item)
 	if not item or not Loot.Allowed() then return end
-	if Loot.session and not Loot.session.closed then
-		say(string.format(L.FINISH_FIRST, Loot.session.item.link))
+	local busy = Loot.Busy()
+	if busy then
+		say(string.format(L.FINISH_FIRST, busy.link))
 		return
 	end
 	local raid, seconds = Loot.Raid(), Loot.Seconds()
-	local present, plus = Loot.Present(), Loot.Plus()
+	local free = not Core.CountsPlus(Loot.Quality(item))
+	local present, plus = Loot.Present(), free and {} or Loot.Plus()
 	local plan = Core.Plan(raid, item.id, present)
-	Loot.Announce(Core.StartText(item.link, plan, seconds, Core.PlusLine(plus, present)), true)
+	Loot.Announce(Core.StartText(item.link, plan, seconds, Core.PlusLine(plus, present), free), true)
 	local Roll = addon.Roll
 	if plan.mode == "hr" then
 		Loot.session, Loot.result = nil, nil
@@ -289,7 +327,8 @@ function Loot.Start(item)
 		Loot.result = { item = item, kind = "sr", winners = { plan.winner }, roll = 0 }
 		if Roll then Roll.Ended(nil, { kind = "sr", winners = { plan.winner }, roll = 0 }, item) end
 	else
-		run(Core.NewSession({ item = item, mode = plan.mode, eligible = plan.eligible, plus = plus, ends = now() + seconds }))
+		run(Core.NewSession({ item = item, mode = plan.mode, eligible = plan.eligible, plus = plus, free = free,
+			ends = now() + seconds }))
 		if Roll then Roll.Opened(Loot.session, seconds, plan.eligible, plus, present) end
 	end
 	if addon.LootPopup then addon.LootPopup.Show() end
@@ -314,8 +353,8 @@ end
 function Loot.Cancel()
 	stopTicker()
 	local s = Loot.session
-	local item = s and not s.closed and s.item
-	Loot.session, Loot.result = nil, nil
+	local item = s and not s.closed and s.item or Loot.random and Loot.random.item
+	Loot.session, Loot.result, Loot.random = nil, nil, nil
 	if item then
 		Loot.Announce(string.format(L.ROLL_CANCELLED, item.link))
 		if addon.Roll then addon.Roll.Ended(s, nil, item, "cancel") end
@@ -331,12 +370,96 @@ function Loot.OnChoice(name, roll, choice)
 	if s:Choose(name, choice) then refresh() end
 end
 
+-- randomDone ends a random with the name its roll picked: like a roll's, the result waits for Award, as OS.
+local function randomDone(rr, roll, winner)
+	Loot.random = nil
+	Loot.result = { item = rr.item, kind = "os", winners = { winner }, roll = roll, random = true }
+	Loot.Announce(string.format(L.RANDOM_WIN, rr.item.link, roll, winner))
+	if addon.Roll then addon.Roll.Ended(nil, { kind = "os", winners = { winner }, roll = roll }, rr.item) end
+	refresh()
+end
+
+-- OnRoll reads a roll line of the chat: a roll of the rolls under way, or the master looter's own /roll 1-N of a
+-- random (anyone else's, or another range, does not pick).
 function Loot.OnRoll(line)
-	local s = Loot.session
-	if not s or s.closed or not Loot.parse or secret(line) then return end
+	local s, rr = Loot.session, Loot.random
+	if (not s or s.closed) and not rr or not Loot.parse or secret(line) then return end
 	local name, roll, low, high = Loot.parse(line)
 	if not name then return end
+	if rr then
+		local winner = Core.Fold(name) == rr.me and Core.RandomWinner(rr.names, roll, low, high)
+		if winner then randomDone(rr, roll, winner) end
+		return
+	end
 	s:Add(name, roll, low, high)
+	refresh()
+end
+
+-- RandomNames are whom an item can go to by a random, sorted: the master loot candidates for it while it lies in the
+-- open loot window (those the game lets it go to), else the group online.
+function Loot.RandomNames(item)
+	local names, seen = {}, {}
+	local function add(name)
+		if type(name) ~= "string" or secret(name) or name == "" then return end
+		local key = Core.Fold(name)
+		if key ~= "" and not seen[key] then
+			seen[key] = true
+			names[#names + 1] = name
+		end
+	end
+	if type(GetMasterLootCandidate) == "function" then
+		for slot = 1, safe(GetNumLootItems) or 0 do
+			local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
+			if it and it.id == item.id then
+				for i = 1, 40 do add(safe(GetMasterLootCandidate, slot, i)) end
+				break
+			end
+		end
+	end
+	if #names == 0 then
+		eachMember(function(unit, name)
+			if safe(UnitIsConnected, unit) ~= false then add(name) end
+		end)
+	end
+	table.sort(names)
+	return names
+end
+
+-- Random gives an item to someone of the group by chance, nobody rolling (LootCore, «The random of the whole
+-- group»): the names are numbered in the raid chat and the master looter's /roll 1-N (RandomRoll: the server's number,
+-- in the chat for all to see) picks one; the result waits for Award, as OS. Only for the guild master and officers.
+function Loot.Random(item)
+	if not item or not Loot.Allowed() then return end
+	local busy = Loot.Busy()
+	if busy then
+		say(string.format(L.FINISH_FIRST, busy.link))
+		return
+	end
+	local names = Loot.RandomNames(item)
+	if #names == 0 then
+		say(string.format(L.RANDOM_NOBODY, item.link))
+		return
+	end
+	stopTicker()
+	local me = safe(UnitName, "player")
+	local rr = { item = item, names = names, me = type(me) == "string" and not secret(me) and Core.Fold(me) or "" }
+	Loot.session, Loot.result, Loot.random = nil, nil, rr
+	Loot.Announce(Core.RandomText(item.link, names))
+	local wait = RANDOM_WAIT
+	if type(RandomRoll) ~= "function" or not pcall(RandomRoll, 1, #names) then
+		say(string.format(L.RANDOM_BY_HAND, #names))
+		wait = RANDOM_WAIT_BY_HAND
+	end
+	-- The roll line may never come (a click lost, the chat): the random gives up after a while.
+	if C_Timer and type(C_Timer.After) == "function" then
+		C_Timer.After(wait, function()
+			if Loot.random ~= rr then return end
+			Loot.random = nil
+			say(string.format(L.RANDOM_LOST, item.link, #names))
+			refresh()
+		end)
+	end
+	if addon.LootPopup then addon.LootPopup.Show() end
 	refresh()
 end
 
@@ -364,20 +487,22 @@ local function giveMasterLoot(item, name)
 	return false, L.ML_NOT_IN_WINDOW
 end
 
--- Award gives an item to a character by a rule (sr, ms, os) and logs it; Sidekick uploads the log to the site. Only
--- for the guild master and officers.
+-- Award gives an item to a character by a rule (sr, ms, os) and logs it, with the item's quality (an MS win below
+-- epic adds no +1); Sidekick uploads the log to the site. Only for the guild master and officers.
 function Loot.Award(item, name, kind, roll)
 	if not item or not name or not Core.KINDS[kind] or not Loot.Allowed() then return end
 	local raid, db, t = Loot.Raid(), Loot.DB(), now()
 	local me = safe(UnitName, "player")
+	local quality = Loot.Quality(item)
 	Core.Record(db, {
 		Raid = raid and raid.id or 0, Zone = raid and raid.zone or 0, Item = item.id,
-		ItemName = item.name or Core.ItemName(raid, item.id) or "", Name = name, Slug = Core.SlugOf(raid, name),
-		Kind = kind, Roll = roll or 0, At = t, By = type(me) == "string" and not secret(me) and me or "",
+		ItemName = item.name or Core.ItemName(raid, item.id) or "", Quality = quality, Name = name,
+		Slug = Core.SlugOf(raid, name), Kind = kind, Roll = roll or 0, At = t,
+		By = type(me) == "string" and not secret(me) and me or "",
 	}, safe(UnitGUID, "player") or me or "?", t)
 	local given, why = giveMasterLoot(item, name)
-	local plus = Core.Plus(Core.RaidAwards(db, raid, t))[Core.Fold(name)] or 0
-	Loot.Announce(Core.AwardText(item.link, name, kind, plus))
+	local plus = Core.Plus(Core.RaidAwards(db, raid, t), gameQuality)[Core.Fold(name)] or 0
+	Loot.Announce(Core.AwardText(item.link, name, kind, plus, not Core.CountsPlus(quality)))
 	if not given then say(string.format(L.TRADE_MANUALLY, item.link, why)) end
 	if not raid then say(L.AWARD_NO_RAID) end
 	if addon.Roll then addon.Roll.Given(item, name, kind) end
@@ -540,10 +665,10 @@ local function slash(msg)
 		if #awards == 0 then say(L.LOG_EMPTY) end
 		local plus = {}
 		for _, a in ipairs(awards) do
-			local key = Core.Fold(a.name)
-			if a.kind == "ms" then plus[key] = (plus[key] or 0) + 1 end
+			local key, adds = Core.Fold(a.name), Core.AddsPlus(a, gameQuality)
+			if adds then plus[key] = (plus[key] or 0) + 1 end
 			say(string.format("%s %s → %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or string.format(L.ITEM, a.item), a.name,
-				Core.KIND_NAMES[a.kind] or a.kind, a.kind == "ms" and " +" .. plus[key] or ""))
+				Core.KIND_NAMES[a.kind] or a.kind, adds and " +" .. plus[key] or ""))
 		end
 	elseif cmd == "time" then
 		local s = tonumber(rest)

@@ -1,6 +1,7 @@
 -- Chain Reaction loot: the guild's rules and the award log, without the game. The guild gives raid loot by
 -- SR > MS+1 > OS: soft reserves first (several reservers roll among themselves), then main-spec rolls where every
--- main-spec win of the raid adds +1 and the fewest +1 win (equal +1: the higher roll), then off-spec rolls.
+-- main-spec win of an epic (or better) item adds +1 for the rest of the raid and the fewest +1 win (equal +1: the
+-- higher roll), then off-spec rolls. Below epic an MS win adds no +1, and its MS roll is the higher roll alone.
 -- LootGame.lua drives it from the game's events and LootUI.lua shows it. The reserves come from cr.danpiel.net
 -- through CR Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md). Texts come from
 -- Locale.lua in the client's language.
@@ -12,6 +13,13 @@ local L = addon.L
 Core.VERSION = 1
 Core.KEEP = 60 * 86400 -- awards older than this are dropped from the log
 Core.MS_RANGE, Core.OS_RANGE = 100, 99 -- /roll is main spec, /roll 99 off spec
+Core.EPIC = 4 -- item quality: an MS win of an epic or better adds +1, of anything less none
+
+-- CountsPlus says an MS win of an item of this quality adds +1: epic and better, and an item whose quality is not
+-- known (nil or 0), as before the rule.
+function Core.CountsPlus(quality)
+	return type(quality) ~= "number" or quality <= 0 or quality >= Core.EPIC
+end
 
 -- Names --------------------------------------------------------------------------------------------------------
 
@@ -121,6 +129,13 @@ function Core.ItemName(raid, item)
 	return type(it) == "table" and it.name or nil
 end
 
+-- ItemQuality is an item's quality as the site's data has it (3 rare, 4 epic); nil when it does not know.
+function Core.ItemQuality(raid, item)
+	local it = raid and type(raid.items) == "table" and raid.items[item]
+	local q = type(it) == "table" and it.quality
+	return type(q) == "number" and q > 0 and q or nil
+end
+
 -- SlugOf is a character's slug on the site, as the raid's data knows it; "" if it does not.
 function Core.SlugOf(raid, name)
 	local key = Core.Fold(name)
@@ -150,15 +165,16 @@ end
 local KINDS = { sr = true, ms = true, os = true }
 Core.KINDS = KINDS
 
--- Record adds an award to the log: a = {Raid, Zone, Item, ItemName, Name, Slug, Kind, Roll, At, By}; prefix makes
--- the uid unique to the player (their GUID). Returns the record.
+-- Record adds an award to the log: a = {Raid, Zone, Item, ItemName, Quality, Name, Slug, Kind, Roll, At, By}; prefix
+-- makes the uid unique to the player (their GUID). Quality (the item's, nil when not known) decides the +1 of an MS
+-- win; Sidekick does not upload it, the site knows the item's quality itself. Returns the record.
 function Core.Record(db, a, prefix, now)
 	assert(KINDS[a.Kind], "award kind")
 	db.Counter = db.Counter + 1
 	local rec = {
 		Uid = string.format("%s-%d-%d", prefix or "?", now, db.Counter),
 		Raid = a.Raid or 0, Zone = a.Zone or 0, Item = a.Item, ItemName = a.ItemName or "",
-		Name = a.Name, Slug = a.Slug or "", Kind = a.Kind, Roll = a.Roll or 0,
+		Quality = type(a.Quality) == "number" and a.Quality > 0 and a.Quality or nil, Name = a.Name, Slug = a.Slug or "", Kind = a.Kind, Roll = a.Roll or 0,
 		At = a.At or now, By = a.By or "", Changed = now,
 	}
 	db.Awards[#db.Awards + 1] = rec
@@ -344,7 +360,8 @@ end
 
 -- RaidAwards is the loot given out in a raid, oldest first: the log's (not undone) and the site's that the log
 -- does not have. Without a raid: the log's awards of no raid from the last 12 hours. An award logged without a
--- raid that the site put in this one comes as the site has it.
+-- raid that the site put in this one comes as the site has it. Each has the item's quality when the log or the
+-- site's data knows it (quality, nil otherwise).
 function Core.RaidAwards(db, raid, now)
 	local out, local_ = {}, {}
 	for _, a in ipairs(db.Awards) do
@@ -352,14 +369,14 @@ function Core.RaidAwards(db, raid, now)
 		local mine = raid and a.Raid == raid.id or not raid and a.Raid == 0 and (a.At or 0) >= now - 12 * 3600
 		if mine and not a.Deleted then
 			out[#out + 1] = { uid = a.Uid, item = a.Item, itemName = a.ItemName, name = a.Name, slug = a.Slug,
-				kind = a.Kind, roll = a.Roll, at = a.At, mine = true }
+				kind = a.Kind, roll = a.Roll, at = a.At, mine = true, quality = a.Quality or Core.ItemQuality(raid, a.Item) }
 		end
 	end
 	if raid and type(raid.awards) == "table" then
 		for _, s in ipairs(raid.awards) do
 			if not local_[s.uid] then
 				out[#out + 1] = { uid = s.uid, item = s.item, itemName = Core.ItemName(raid, s.item), name = s.name,
-					slug = s.slug, kind = s.kind, roll = 0, at = s.at, site = s }
+					slug = s.slug, kind = s.kind, roll = 0, at = s.at, site = s, quality = Core.ItemQuality(raid, s.item) }
 			end
 		end
 	end
@@ -370,11 +387,20 @@ function Core.RaidAwards(db, raid, now)
 	return out
 end
 
--- Plus counts each character's main-spec wins in the awards: folded name → count.
-function Core.Plus(awards)
+-- AddsPlus says an award adds +1: a main-spec win of an epic (CountsPlus). qualityOf(item) is asked for the item's
+-- quality when the award does not carry it (the game's item cache); nil leaves it unknown.
+function Core.AddsPlus(a, qualityOf)
+	if a.kind ~= "ms" then return false end
+	local q = a.quality
+	if q == nil and qualityOf then q = qualityOf(a.item) end
+	return Core.CountsPlus(q)
+end
+
+-- Plus counts each character's +1 in the awards (AddsPlus): folded name → count.
+function Core.Plus(awards, qualityOf)
 	local plus = {}
 	for _, a in ipairs(awards) do
-		if a.kind == "ms" then
+		if Core.AddsPlus(a, qualityOf) then
 			local key = Core.Fold(a.name)
 			plus[key] = (plus[key] or 0) + 1
 		end
@@ -441,11 +467,11 @@ local Session = {}
 Session.__index = Session
 
 -- NewSession starts the rolls for an item. o: item ({id, link, name}), mode ("sr", "open" or "reroll"), kind (for a
--- reroll: the tied rolls' kind), eligible (names who may roll; nil: anyone), plus (folded name → MS wins), ends
--- (time the rolls stop).
+-- reroll: the tied rolls' kind), eligible (names who may roll; nil: anyone), plus (folded name → +1), ends (time the
+-- rolls stop), free (the item is below epic: its MS win adds no +1 and the +1 do not count in the roll).
 function Core.NewSession(o)
-	local s = setmetatable({ item = o.item, mode = o.mode, kind = o.kind, plus = o.plus or {}, ends = o.ends,
-		rolls = {}, by = {}, ignored = {} }, Session)
+	local s = setmetatable({ item = o.item, mode = o.mode, kind = o.kind, plus = o.free and {} or o.plus or {},
+		ends = o.ends, free = o.free and true or nil, rolls = {}, by = {}, ignored = {} }, Session)
 	if o.eligible then
 		s.eligible = {}
 		for _, name in ipairs(o.eligible) do s.eligible[Core.Fold(name)] = name end
@@ -496,25 +522,25 @@ function Session:Sorted()
 	return list
 end
 
--- Result is who wins: {kind, winners = {names}, roll, plus, tie}; winners is empty when nobody rolled.
+-- Result is who wins: {kind, winners = {names}, roll, plus, tie, free}; winners is empty when nobody rolled.
 function Session:Result()
 	local list = self:Sorted()
 	local top = list[1]
-	if not top then return { winners = {}, tie = false } end
+	if not top then return { winners = {}, tie = false, free = self.free } end
 	local winners = {}
 	for _, r in ipairs(list) do
 		if r.kind == top.kind and r.roll == top.roll and (r.kind ~= "ms" or r.plus == top.plus) then
 			winners[#winners + 1] = r.name
 		end
 	end
-	return { kind = top.kind, winners = winners, roll = top.roll, plus = top.plus, tie = #winners > 1 }
+	return { kind = top.kind, winners = winners, roll = top.roll, plus = top.plus, tie = #winners > 1, free = self.free }
 end
 
 -- Reroll is the rolls again among those tied, of the tied kind.
 function Session:Reroll(ends)
 	local res = self:Result()
 	return Core.NewSession({ item = self.item, mode = "reroll", kind = res.kind, eligible = res.winners,
-		plus = self.plus, ends = ends })
+		plus = self.plus, ends = ends, free = self.free })
 end
 
 -- Texts for the raid chat ------------------------------------------------------------------------------------------
@@ -543,8 +569,8 @@ function Core.PlusLine(plus, present)
 	return list(out, 10)
 end
 
--- StartText announces an item's plan; seconds is how long the rolls last.
-function Core.StartText(link, plan, seconds, plusLine)
+-- StartText announces an item's plan; seconds is how long the rolls last, free says the item is below epic (no +1).
+function Core.StartText(link, plan, seconds, plusLine, free)
 	local absent = #(plan.absent or {}) > 0 and string.format(L.SR_ABSENT, list(plan.absent)) or ""
 	if plan.mode == "hr" then
 		return string.format(L.START_HR, link, plan.note ~= "" and " (" .. plan.note .. ")" or "")
@@ -556,7 +582,11 @@ function Core.StartText(link, plan, seconds, plusLine)
 		return string.format(L.START_REROLL, link, list(plan.eligible), plan.kind == "os" and "/roll 99" or "/roll", seconds)
 	end
 	local s = string.format(L.START_OPEN, link, seconds)
-	if plusLine and plusLine ~= "" then s = s .. " +1: " .. plusLine .. "." end
+	if free then
+		s = s .. " " .. L.START_FREE
+	elseif plusLine and plusLine ~= "" then
+		s = s .. " +1: " .. plusLine .. "."
+	end
 	return s .. absent
 end
 
@@ -566,16 +596,36 @@ function Core.ResultText(link, res)
 	if res.tie then
 		return string.format(L.RESULT_TIE, link, KIND_NAMES[res.kind], res.roll, list(res.winners))
 	end
-	local plus = res.kind == "ms" and string.format(", +%d", res.plus) or ""
+	local plus = res.kind == "ms" and not res.free and string.format(", +%d", res.plus) or ""
 	return string.format(L.RESULT_WIN, link, res.winners[1], KIND_NAMES[res.kind], res.roll, plus)
 end
 
--- AwardText announces an award: the MS one with the winner's +1 after it.
-function Core.AwardText(link, name, kind, plusAfter)
-	if kind == "ms" then
-		return string.format(L.AWARD_MS, link, name, plusAfter)
-	end
+-- AwardText announces an award: the MS one with the winner's +1 after it, or, for an item below epic (free), that
+-- it adds none.
+function Core.AwardText(link, name, kind, plusAfter, free)
+	if kind == "ms" and free then return string.format(L.AWARD_MS_FREE, link, name) end
+	if kind == "ms" then return string.format(L.AWARD_MS, link, name, plusAfter) end
 	return string.format("%s → %s (%s).", link, name, KIND_NAMES[kind] or kind)
+end
+
+-- The random of the whole group ------------------------------------------------------------------------------------
+-- The master looter may give an item to someone of the group by chance, without anyone rolling: the group is
+-- numbered in the raid chat and the master looter's own /roll 1-N (the server's) picks the number. It goes as OS:
+-- nobody won it by main spec, so it adds no +1.
+
+-- RandomText numbers the group for an item's random: "1:Вася, 2:Коля" after the item, every name (Loot.Split cuts a
+-- long one at the spaces, between the numbers).
+function Core.RandomText(link, names)
+	local list = {}
+	for i, name in ipairs(names) do list[i] = i .. ":" .. name end
+	return string.format(L.RANDOM_START, link, #names, table.concat(list, ", "))
+end
+
+-- RandomWinner is the name a random's roll picks: the roll line's numbers must be a /roll 1-N over the N numbered
+-- names; nil otherwise.
+function Core.RandomWinner(names, roll, low, high)
+	if type(names) ~= "table" or #names == 0 or low ~= 1 or high ~= #names or type(roll) ~= "number" then return nil end
+	return names[roll]
 end
 
 -- A member's choice in a roll (their addon's buttons, RollGame.lua): ms, os, sr and reroll come with a /roll line,

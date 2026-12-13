@@ -190,8 +190,10 @@ local function onStart(sender, msg)
 	if not trusted(sender) then return end
 	local item, plus = R.Item(msg.item), {}
 	for name, n in pairs(msg.plus) do plus[fold(name)] = n end
+	-- Below epic the +1 do not count (the master looter's addon sends none then): the window shows none.
 	local s = Core.NewSession({ item = item, mode = msg.mode, kind = msg.rollKind,
-		eligible = #msg.eligible > 0 and msg.eligible or nil, plus = plus, ends = now() + msg.seconds })
+		eligible = #msg.eligible > 0 and msg.eligible or nil, plus = plus, ends = now() + msg.seconds,
+		free = not Core.CountsPlus(Loot.Quality(item)) })
 	R.roll = { id = msg.id, from = sender, by = nameOf(sender), item = item, mode = msg.mode, kind = msg.rollKind,
 		seconds = msg.seconds, ends = s.ends, session = s }
 	local e = entry(msg.item)

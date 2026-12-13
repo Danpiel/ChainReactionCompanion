@@ -295,7 +295,8 @@ function UI.Refresh()
 	local lines = {}
 	for _, roll in ipairs(r.session:Sorted()) do
 		lines[#lines + 1] = string.format("%s  %s %s%s", Style.Color("gold", roll.roll), roll.name,
-			Style.Color("dim", Core.KIND_NAMES[roll.kind]), roll.kind == "ms" and Style.Color("dim", " +" .. roll.plus) or "")
+			Style.Color("dim", Core.KIND_NAMES[roll.kind]),
+			roll.kind == "ms" and not r.session.free and Style.Color("dim", " +" .. roll.plus) or "")
 	end
 	if #lines == 0 and open then lines[1] = Style.Color("dim", L.POPUP_NO_ROLLS) end
 	local n = 0

@@ -176,6 +176,55 @@ assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50
 assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] → Коля (MS, now +1).', '[X] → Коля (MS, теперь +1).'))
 assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] → Коля (SR).')
 
+-- +1 only for epics: an MS win below epic adds none; an item whose quality nobody knows counts, as before the rule.
+assert(Core.CountsPlus(4) and Core.CountsPlus(5) and Core.CountsPlus(nil) and Core.CountsPlus(0))
+assert(not Core.CountsPlus(3) and not Core.CountsPlus(2))
+do
+	local r = { items = { [10] = { name = 'Blue', quality = 3 }, [11] = { name = 'Purple', quality = 4 }, [12] = { name = 'Old' } },
+		awards = { { uid = 's-1', item = 10, name = 'Вася', kind = 'ms', at = 1 },
+			{ uid = 's-2', item = 11, name = 'Коля', kind = 'ms', at = 2 },
+			{ uid = 's-3', item = 12, name = 'Тошка', kind = 'ms', at = 3 },
+			{ uid = 's-4', item = 11, name = 'Петя', kind = 'os', at = 4 } } }
+	assert(Core.ItemQuality(r, 10) == 3 and Core.ItemQuality(r, 12) == nil and Core.ItemQuality(nil, 10) == nil)
+	local d = Core.DB({})
+	local list = Core.RaidAwards(d, r, 10)
+	assert(list[1].quality == 3 and list[2].quality == 4 and list[3].quality == nil)
+	local p = Core.Plus(list)
+	assert(p['вася'] == nil and p['коля'] == 1 and p['тошка'] == 1 and p['петя'] == nil)
+	assert(not Core.AddsPlus(list[1]) and Core.AddsPlus(list[2]) and not Core.AddsPlus(list[4]))
+	-- The game's item cache knows the item the site does not: rare, no +1.
+	p = Core.Plus(list, function(id) return id == 12 and 3 or nil end)
+	assert(p['тошка'] == nil and p['коля'] == 1)
+	-- The log keeps the quality the item was given with, over the site's data.
+	r.id = 5
+	local rec = Core.Record(d, { Raid = 5, Item = 11, Quality = 3, Name = 'Петя', Kind = 'ms' }, 'P', 20)
+	assert(rec.Quality == 3)
+	assert(Core.Record(d, { Raid = 5, Item = 1, Quality = 0, Name = 'Петя', Kind = 'os' }, 'P', 21).Quality == nil)
+	p = Core.Plus(Core.RaidAwards(d, r, 30))
+	assert(p['петя'] == nil and p['коля'] == 1)
+end
+-- Rolls for an item below epic: the +1 do not count, the higher roll wins, and the texts say there is no +1.
+s = Core.NewSession({ item = { id = 10 }, mode = 'open', plus = { ['коля'] = 2 }, free = true })
+s:Add('Коля', 90, 1, 100)
+s:Add('Вася', 20, 1, 100)
+res = s:Result()
+assert(res.winners[1] == 'Коля' and res.plus == 0 and res.free)
+assert(s:Reroll(5).free)
+assert(Core.ResultText('[X]', res) == tr('[X] — Коля wins: MS 90.', '[X] — выигрывает Коля: MS 90.'))
+assert(Core.StartText('[X]', { mode = 'open', absent = {} }, 12, 'Тошка +1', true) ==
+	tr('[X] — roll: MS /roll, OS /roll 99 (12 s). Not epic: no +1.', '[X] — ролл: MS /roll, OS /roll 99 (12 с). Не эпик: без +1.'))
+assert(Core.AwardText('[X]', 'Коля', 'ms', 2, true) ==
+	tr('[X] → Коля (MS, not epic: no +1).', '[X] → Коля (MS, не эпик: без +1).'))
+assert(Core.AwardText('[X]', 'Коля', 'os', 2, true) == '[X] → Коля (OS).')
+
+-- The random of the group: the names numbered in the chat, a /roll 1-N over them picks one.
+assert(Core.RandomText('[X]', { 'Вася', 'Коля', 'Тошка' }) == tr('[X] — random of the group, /roll 1-3: 1:Вася, 2:Коля, 3:Тошка.',
+	'[X] — рандом по группе, /roll 1-3: 1:Вася, 2:Коля, 3:Тошка.'))
+assert(Core.RandomWinner({ 'Вася', 'Коля', 'Тошка' }, 2, 1, 3) == 'Коля')
+assert(Core.RandomWinner({ 'Вася', 'Коля', 'Тошка' }, 2, 1, 100) == nil, 'another range')
+assert(Core.RandomWinner({ 'Вася', 'Коля', 'Тошка' }, 2, 2, 3) == nil)
+assert(Core.RandomWinner({}, 1, 1, 0) == nil and Core.RandomWinner(nil, 1, 1, 1) == nil)
+
 -- Raid edits made in the game: one record per raid until Sidekick takes it (uploaded.raids), laid over the site's data
 -- meanwhile; a field set back to the site's value leaves the record, a record with nothing left goes.
 do

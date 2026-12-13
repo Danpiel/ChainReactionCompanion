@@ -92,7 +92,8 @@ the addon never moves it back.
 ## Chain Reaction loot (`/cr`)
 
 This fork adds a RollFor-like loot module for the guild Chain Reaction: rolls by the guild's rule
-**SR > MS+1 > OS**, soft and hard reserves from [cr.danpiel.net](https://cr.danpiel.net), the raid's +1 counts, master
+**SR > MS+1 > OS**, soft and hard reserves from [cr.danpiel.net](https://cr.danpiel.net), the raid's +1 counts (an MS
+win adds +1 only for an epic or better: below epic the MS roll ignores the +1 and the win adds none), master
 loot, and an award log that [CR Sidekick](https://github.com/Danpiel/cr-sidekick) uploads back to the raid's page. The reserves
 arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [docs/loot.md](docs/loot.md) (in Russian).
 
@@ -166,7 +167,16 @@ The master looter gets a small loot window, separate from the main window. It op
 opens a boss's loot in a guild raid (loot method Master Looter, you hand out the loot, the site has a raid for this
 instance within a day; Settings → Loot switches this off) and with every roll (`/cr roll`). Each item worth
 rolling (rare or better, or reserved) has a row: icon, link, under it the SR names, the HR note or "MS / OS", and
-reservers who are not in the raid, and a **Roll** button. Under the items, while a roll runs or its result waits: who
+reservers who are not in the raid, and three buttons:
+
+- **Roll**: the guild's rolls (SR > MS+1 > OS).
+- **Random**: the whole group by chance, nobody rolling. The addon numbers the group in the raid chat (the master loot
+  candidates for the item while it lies in the loot window, else everyone online) and rolls the game's own `/roll 1-N`
+  for you: the server's number picks who gets it, in the chat for all to see. The result waits for **Award**, as OS
+  (no +1). Without `RandomRoll` the addon asks you to type `/roll N`.
+- **No roll**: a list of the group (reservers first, as SR, then everyone else, as OS); a pick gives the item at once.
+
+Under the items, while a roll or a random runs or its result waits: who
 rolled (best first), the result, and one button for what comes next (**Stop** while rolling, **Award** to the winner,
 **Reroll** on a tie) next to **Cancel**; when nobody rolled, a **Give to…** list of the group (the item's reservers
 first, as SR, then everyone else, as OS) awards the item. The window closes with the game's loot window unless a roll

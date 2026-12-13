@@ -902,6 +902,56 @@ assert(not addon.Loot.result and not popup.panel.give:IsShown(), "given: the lis
 click(popup.panel.cancel, "cancel")
 assert(not popup:IsShown(), "nothing left: the window goes")
 table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+
+-- No roll: the row's own list of the group gives the item at once; the player reserved nothing, so off spec.
+fire("LOOT_OPENED")
+local row = popup.rows[1]
+assert(popup:IsShown() and row.roll:IsShown() and row.random:IsShown() and row.give:IsShown())
+assert(row.give:GetText():find(L.NO_ROLL, 1, true) and row.random:GetText() == L.RANDOM)
+click(row.give, "no roll")
+choice = nil
+for _, w in ipairs(visible("Button")) do
+	if rawget(w, "value") == "Данпиэль" then choice = w end
+end
+awarded = #ChronicleCompanionForeverDB.loot.Awards
+click(choice, "the player in the row's list")
+rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+assert(rec and rec.Name == "Данпиэль" and rec.Kind == "os" and rec.Item == 18814 and rec.Quality == 4, "given without a roll")
+assert(not addon.Loot.result and not addon.Loot.session and not popup.panel:IsShown())
+table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+
+-- Random: the group numbered in the chat, the master looter's own /roll 1-N picks; the rows wait meanwhile, and the
+-- result is awarded as off spec.
+local rolled
+function RandomRoll(low, high) rolled = { low, high } end
+click(row.random, "random")
+local rr = addon.Loot.random
+assert(rr and rolled and rolled[1] == 1 and rolled[2] == #rr.names and #rr.names >= 1, "the server's roll over the group")
+assert(popup.panel:IsShown() and popup.panel.state:GetText():find("/roll 1-" .. #rr.names, 1, true))
+assert(not row.roll:IsEnabled() and not row.random:IsEnabled() and not row.give:IsEnabled(), "the rows wait")
+assert(popup.panel.cancel:IsShown() and not popup.panel.next:IsShown() and not popup.panel.give:IsShown())
+local n = #rr.names
+fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, "Кто-то", 1, 1, n))
+assert(addon.Loot.random == rr, "someone else's roll does not pick")
+fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, "Данпиэль", n, 1, n))
+local r = addon.Loot.result
+assert(not addon.Loot.random and r and r.random and r.kind == "os" and r.winners[1] == rr.names[n] and r.roll == n)
+assert(popup.panel.result:GetText():find(rr.names[n], 1, true))
+assert(popup.panel.next:IsShown() and popup.panel.next:GetText() == string.format(L.AWARD_TO, rr.names[n], "OS"))
+assert(row.random:IsEnabled(), "the rows are free again")
+click(popup.panel.next, "award the random's winner")
+rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+assert(rec and rec.Name == rr.names[n] and rec.Kind == "os" and rec.Roll == n, "the random's award: OS")
+table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+-- A random that waits can be cancelled; its roll coming after that picks nobody.
+click(row.random, "random again")
+click(popup.panel.cancel, "cancel the random")
+assert(not addon.Loot.random and not addon.Loot.result)
+fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, "Данпиэль", 1, 1, n))
+assert(not addon.Loot.result and #ChronicleCompanionForeverDB.loot.Awards == awarded)
+RandomRoll = nil
+fire("LOOT_CLOSED")
+assert(not popup:IsShown())
 SlashCmdList.CRLOOT("loot")
 assert(popup:IsShown() and popup.empty:GetText() == L.POPUP_EMPTY)
 SlashCmdList.CRLOOT("loot")

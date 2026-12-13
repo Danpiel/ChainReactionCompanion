@@ -202,6 +202,69 @@ Loot.Award(Loot.items[2], 'Вася', 'os', 0)
 assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and
 	printed[#printed]:find(tr('over yourself', 'вручную'), 1, true))
 
+-- +1 only for epics. An epic MS win adds +1; a blue item rolls without the +1 (the higher roll wins), adds none, and
+-- the chat says so.
+local awards = ChronicleCompanionForeverDB.loot.Awards
+Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
+assert(sent[#sent].msg:find(tr('→ Коля (MS, now +1).', '→ Коля (MS, теперь +1).'), 1, true) and awards[#awards].Quality == 4)
+local blue = Loot.ItemOf('|cff0070dd|Hitem:13000::::::::60:::::|h[Blue Thing]|h|r')
+assert(Loot.Quality(blue) == 3 and Loot.Quality(Loot.items[2]) == 4, 'from the link, from the loot window')
+Loot.Start(blue)
+assert(Loot.session.free and sent[#sent].msg:find(tr('Not epic: no +1.', 'Не эпик: без +1.'), 1, true)
+	and not sent[#sent].msg:find('+1:', 1, true))
+fire('CHAT_MSG_SYSTEM', roll('Коля', 90, 1, 100))
+fire('CHAT_MSG_SYSTEM', roll('Вася', 20, 1, 100))
+Loot.Stop()
+assert(Loot.result.winners[1] == 'Коля', 'his +1 does not count for a blue')
+assert(sent[#sent].msg:find(tr('Коля wins: MS 90.', 'выигрывает Коля: MS 90.'), 1, true))
+Loot.Award(Loot.result.item, 'Коля', 'ms', 90)
+assert(awards[#awards].Item == 13000 and awards[#awards].Quality == 3 and awards[#awards].Kind == 'ms')
+assert(sent[#sent].msg:find(tr('→ Коля (MS, not epic: no +1).', '→ Коля (MS, не эпик: без +1).'), 1, true))
+assert(Loot.Plus()['коля'] == 1, 'the blue adds no +1')
+-- An award without its quality (an older log, another officer's from the site): the game's item cache knows it.
+awards[#awards].Quality = nil
+assert(Loot.Plus()['коля'] == 2, 'not known: counted, as before the rule')
+GetItemInfo = function(id) if id == 13000 then return 'Blue Thing', nil, 3 end end
+assert(Loot.Plus()['коля'] == 1)
+GetItemInfo = nil
+awards[#awards].Quality = 3
+
+-- Random of the group: the loot window's candidates for the item, numbered in the raid chat (not a raid warning); the
+-- master looter's own /roll 1-N picks, anyone else's or another range does not; the result waits for Award, as OS.
+local rolled
+function RandomRoll(low, high) rolled = { low, high } end
+Loot.Random(Loot.items[1])
+local rr = Loot.random
+assert(rr and #rr.names == 4 and rr.names[1] == 'Вася' and rr.names[4] == 'Тошка' and rolled[1] == 1 and rolled[2] == 4)
+assert(sent[#sent].channel == 'RAID' and sent[#sent].msg:find('/roll 1-4: 1:Вася, 2:Данпиэль, 3:Коля, 4:Тошка.', 1, true))
+-- Nothing else starts meanwhile.
+local said = #sent
+Loot.Start(Loot.items[2])
+Loot.Random(Loot.items[2])
+assert(Loot.random == rr and not Loot.session and #sent == said and printed[#printed]:find(Loot.items[1].link, 1, true))
+fire('CHAT_MSG_SYSTEM', roll('Тошка', 2, 1, 4)) -- not the master looter's
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 2, 1, 100)) -- another range
+assert(Loot.random == rr and not Loot.result)
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 3, 1, 4))
+assert(not Loot.random and Loot.result.random and Loot.result.winners[1] == 'Коля' and Loot.result.kind == 'os'
+	and Loot.result.roll == 3)
+assert(sent[#sent].msg:find(tr('random: 3 → Коля.', 'рандом: 3 → Коля.'), 1, true))
+Loot.Award(Loot.result.item, 'Коля', 'os', 3)
+assert(awards[#awards].Kind == 'os' and awards[#awards].Roll == 3 and awards[#awards].Name == 'Коля' and not Loot.result)
+assert(Loot.Plus()['коля'] == 1, 'a random adds no +1')
+-- Outside the loot window: the group online. Without RandomRoll the master looter types the roll; Cancel ends it.
+function UnitIsConnected(unit) return unit ~= 'raid4' end
+RandomRoll = nil
+local names = Loot.RandomNames({ id = 99999 })
+assert(#names == 3 and names[1] == 'Вася' and names[2] == 'Данпиэль' and names[3] == 'Тошка')
+Loot.Random({ id = 99999, link = '[Thing]' })
+assert(Loot.random and printed[#printed]:find('/roll 3', 1, true))
+Loot.Cancel()
+assert(not Loot.random and sent[#sent].msg:find('[Thing]', 1, true))
+fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 1, 1, 3))
+assert(not Loot.result, 'a roll after the cancel picks nobody')
+UnitIsConnected = nil
+
 -- Long messages are cut at sentence ends within the chat's limit.
 local parts = Loot.Split(string.rep('слово ', 15) .. '. ' .. string.rep('ещё ', 60))
 assert(#parts == 3 and parts[1]:sub(-1) == '.' and #parts[2] <= 250 and #parts[3] <= 250 and not parts[2]:find('^ '))
@@ -229,7 +292,7 @@ assert(#printed == lines + 12 and help:find(tr('/cr guild — guild:', '/cr guil
 assert(help:find('/cr awards', 1, true) and printed[#printed - 1]:find('/cr invite', 1, true)
 	and printed[#printed]:find('/cr guest', 1, true), 'the randoms last')
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
-assert(ChronicleCompanionForeverDB.loot.Awards[5].Name == 'Коля' and ChronicleCompanionForeverDB.loot.Awards[5].Kind == 'ms')
+assert(awards[#awards].Name == 'Коля' and awards[#awards].Kind == 'ms')
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)
 assert(Loot.session and Loot.session.ends == clock + 20)
 fire('LOOT_CLOSED')
