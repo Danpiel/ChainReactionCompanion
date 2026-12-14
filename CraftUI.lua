@@ -151,6 +151,15 @@ local function build(f)
 		row.who = text(row, "GameFontHighlightSmall", CW - 12, "dim")
 		row.who:SetPoint("BOTTOMLEFT", 6, 3)
 		row.who:SetWordWrap(false)
+		-- The game's own tooltip of the item, and the recipe (CraftRecipes.lua).
+		Style.Tooltip(row, function(self, tt)
+			local r = self.result
+			if not r then return end
+			if (r.item or 0) <= 0 or not pcall(tt.SetHyperlink, tt, "item:" .. r.item) then
+				tt:AddLine(r.name ~= "" and r.name or r.nameEn or "?")
+			end
+			addon.CraftRecipes.AddTooltip(tt, r)
+		end)
 		row:SetScript("OnClick", function(self)
 			if self.result then UI.Pick(self.result) end
 		end)
@@ -301,7 +310,7 @@ end
 local function crafterLine(r)
 	local out = {}
 	for _, c in ipairs(r.crafters or {}) do
-		out[#out + 1] = (c.skill or 0) > 0 and string.format("%s %d", c.name, c.skill) or c.name
+		out[#out + 1] = addon.CraftRecipes.SkillText(r, c)
 	end
 	return table.concat(out, " · ")
 end
@@ -339,7 +348,7 @@ local function refreshSearch(view)
 			shown = shown + 1
 			local b = p.crafters[shown]
 			b.slug = c.slug
-			b:SetText((c.skill or 0) > 0 and string.format("%s %d", c.name, c.skill) or c.name)
+			b:SetText(addon.CraftRecipes.SkillText(picked, c))
 			b:SetLook(c.slug == crafter and "primary" or nil)
 			b:Show()
 		end

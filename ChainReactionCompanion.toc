@@ -4,11 +4,13 @@
 ## Version: 1.13.0
 ## IconTexture: Interface\AddOns\ChainReactionCompanion\Media\Guild
 ## SavedVariables: ChronicleCompanionForeverDB
+## OptionalDeps: LibForeverProfessions
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\LibForeverProfessions\lib.xml
 
 Locale.lua
 Style.lua
@@ -44,5 +46,6 @@ GuildUI.lua
 SignupUI.lua
 GuestUI.lua
 RaidUI.lua
+CraftRecipes.lua
 CraftUI.lua
 OptionsUI.lua

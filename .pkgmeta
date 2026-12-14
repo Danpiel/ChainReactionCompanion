@@ -1,5 +1,10 @@
 package-as: ChainReactionCompanion
 
+externals:
+  Libs/LibForeverProfessions:
+    url: https://github.com/Danpiel/LibForeverProfessions
+    tag: latest
+
 ignore:
   - .github
   - assets

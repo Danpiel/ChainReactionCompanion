@@ -251,6 +251,13 @@ for line in fh:lines() do
 			function icon:IsRegistered(name) return self.objects[name] ~= nil end
 			function icon:Show(name) self.objects[name].db.hide = false end
 			function icon:Hide(name) self.objects[name].db.hide = true end
+		elseif file:find("%.xml$") then
+			-- A library's XML (LibForeverProfessions, which CI checks out and a local copy junctions in): its scripts.
+			local dir, xh = file:match("^(.*/)") or "", assert(io.open(file, "rb"))
+			for script in xh:read("*a"):gmatch('<Script%s+file="([^"]+)"') do
+				assert(loadfile(dir .. (script:gsub("\\", "/"))))("ChainReactionCompanion", addon)
+			end
+			xh:close()
 		else
 			assert(loadfile(file))("ChainReactionCompanion", addon)
 		end
@@ -803,8 +810,22 @@ do
 	for _, w in ipairs(visible("Button")) do
 		if rawget(w, "result") then row = w end
 	end
+	-- Its tooltip: the item, then the recipe from LibForeverProfessions (CraftRecipes.lua): the skill it is learnt at,
+	-- the reagents, how it is learnt.
+	local recipe, tip = addon.CraftRecipes.Find(row.result), {}
+	assert(recipe and recipe.spell == 18409, "the library's recipe of the catalog's entry")
+	GameTooltip.AddLine = function(_, t) tip[#tip + 1] = t end
+	row.scripts.OnEnter(row)
+	GameTooltip.AddLine = nil
+	tip = table.concat(tip, "\n")
+	assert(tip:find(string.format(L.CRAFT_TT_SKILL, recipe.skill), 1, true) and tip:find(L.CRAFT_TT_REAGENTS, 1, true)
+		and tip:find(string.format(L.CRAFT_TT_RECIPE, ""), 1, true), tip)
 	click(row, "the recipe found")
-	assert(button(L.CRAFT_ORDER) and button("Тошка 260") and not button("Данпиэль 300"), "the crafters but the player")
+	-- The crafters but the player, each skill in its colour against the recipe: 260 still gives Тошка points (green),
+	-- 300 none.
+	local C = addon.CraftRecipes.COLORS
+	assert(button(L.CRAFT_ORDER) and button("Тошка |cff" .. C.green .. "260|r")
+		and not button("Данпиэль |cff" .. C.grey .. "300|r"), "the crafters but the player")
 	local note = visible("EditBox")[2]
 	note:SetText("к пятнице")
 	click(button(L.CRAFT_ORDER), "order")

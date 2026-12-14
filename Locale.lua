@@ -546,6 +546,22 @@ local enUS = {
 		shaman_restoration = "Restoration", mage_dps = "Mage", warlock_dps = "Warlock", druid_balance = "Balance",
 		druid_feralcat = "Cat", druid_feralbear = "Bear", druid_restoration = "Restoration",
 	},
+	-- CraftRecipes.lua: a recipe's tooltip, from LibForeverProfessions
+	CRAFT_TT_SKILL = "Learnt at %d",
+	CRAFT_TT_REAGENTS = "Reagents:",
+	CRAFT_TT_REAGENT = "%d × %s",
+	CRAFT_TT_VENDOR = "vendor %s",
+	CRAFT_TT_MADE = "Makes %d at once",
+	CRAFT_TT_TRAINER_COST = "Trainer: %s",
+	CRAFT_TT_TRAINER = "Trainer",
+	CRAFT_TT_AUTO = "Known with the profession",
+	CRAFT_TT_RECIPE = "Recipe: %s",
+	CRAFT_TT_UNKNOWN = "Where it is learnt is not known",
+	CRAFT_TT_FROM = { vendor = "sold by %s", quest = "quest “%s”", drop = "drops from %s", object = "in %s",
+		world = "drops from %d creatures" },
+	CRAFT_TT_ITEM = "item %d",
+	CRAFT_TT_NPC = "creature %d",
+	CRAFT_TT_GOLD = "g", CRAFT_TT_SILVER = "s", CRAFT_TT_COPPER = "c",
 }
 
 local ruRU = {
@@ -1076,6 +1092,22 @@ local ruRU = {
 		shaman_restoration = "Исцеление", mage_dps = "Маг", warlock_dps = "Чернокнижник", druid_balance = "Баланс",
 		druid_feralcat = "Кошка", druid_feralbear = "Медведь", druid_restoration = "Исцеление",
 	},
+	-- CraftRecipes.lua: подсказка рецепта, из LibForeverProfessions
+	CRAFT_TT_SKILL = "Учится с %d",
+	CRAFT_TT_REAGENTS = "Реагенты:",
+	CRAFT_TT_REAGENT = "%d × %s",
+	CRAFT_TT_VENDOR = "у торговца %s",
+	CRAFT_TT_MADE = "Делает %d за раз",
+	CRAFT_TT_TRAINER_COST = "Учитель: %s",
+	CRAFT_TT_TRAINER = "Учитель",
+	CRAFT_TT_AUTO = "Известен с профессией",
+	CRAFT_TT_RECIPE = "Рецепт: %s",
+	CRAFT_TT_UNKNOWN = "Где учится, неизвестно",
+	CRAFT_TT_FROM = { vendor = "продаёт %s", quest = "задание «%s»", drop = "падает с: %s", object = "в: %s",
+		world = "падает с %d существ" },
+	CRAFT_TT_ITEM = "предмет %d",
+	CRAFT_TT_NPC = "существо %d",
+	CRAFT_TT_GOLD = "з", CRAFT_TT_SILVER = "с", CRAFT_TT_COPPER = "м",
 }
 
 addon.Locales = { enUS = enUS, ruRU = ruRU }

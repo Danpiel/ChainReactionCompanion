@@ -139,7 +139,10 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   or English, or shift-click an item while the field is active; pick a recipe, a crafter (not yourself) and a note,
   and **Order**. **My orders** and **Orders to me** show each order's state in plain words (not sent, with an officer,
   awaits an answer, taken, done, declined, cancelled) with **Cancel**, **Take**, **Done** and **Decline** as the
-  site's status allows. In the game an order is always for the character you are on. Orders and answers go by addon
+  site's status allows. The crafters' skill shows in the recipe's colour, as in the game's profession window
+  (orange, yellow, green: still gives skill points; grey: none), and a recipe's tooltip adds the skill it is learnt
+  at, the reagents with vendor prices, and the trainer or the pattern and where it comes from: from
+  LibForeverProfessions, embedded. In the game an order is always for the character you are on. Orders and answers go by addon
   message to an officer with CR Sidekick online, whose addon keeps them until Sidekick takes them to the site; with
   none online they wait. The chat says once a session how many orders await your answer, and when one of your
   orders was taken, done or declined. See [docs/crafts.md](docs/crafts.md) (in Russian).

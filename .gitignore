@@ -1,0 +1,2 @@
+# LibForeverProfessions comes from its own repository: the packager fetches it (.pkgmeta), a local copy is a junction.
+/Libs/LibForeverProfessions
