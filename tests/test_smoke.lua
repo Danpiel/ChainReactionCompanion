@@ -529,8 +529,8 @@ assert(SLASH_CRLOOT1 == "/cr" and SLASH_CRLOOT2 == "/crl")
 for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "awards", "log", "auto", "auto" }) do
 	SlashCmdList.CRLOOT(cmd)
 end
-SlashCmdList.CHRONICLEFOREVER("minimap")
-SlashCmdList.CHRONICLEFOREVER("minimap")
+SlashCmdList.CRCLOG("minimap")
+SlashCmdList.CRCLOG("minimap")
 UI.Toggle()
 UI.Toggle()
 

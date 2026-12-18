@@ -15,7 +15,7 @@ function IsInRaid() return false end
 function GetNumSubgroupMembers() return grouped and 1 or 0 end
 function UnitIsPlayer(u) return units[u] ~= nil end
 function UnitGUID(u) return units[u] end
-function UnitName(u) return u == 'player' and 'Mr' or units[u], 'Chronicle' end
+function UnitName(u) return u == 'player' and 'Mr' or units[u], 'Forever' end
 function UnitIsUnit(u, v) return units[u] == units[v] end
 function GetRealmName() return 'CAMWOW US2 Realm 1 PvE' end
 function UnitLevel() return 60 end
@@ -28,7 +28,7 @@ local unitRace, sex = 'Scourge', 2
 function UnitRace() return 'Localized race', unitRace end
 function UnitSex() return sex end
 function GetPlayerInfoByGUID(guid)
- return 'Warrior', 'WARRIOR', 'Localized race', guidRaces[guid], 3, 'Mr Chronicle', realms[guid], 999
+ return 'Warrior', 'WARRIOR', 'Localized race', guidRaces[guid], 3, 'Mr Forever', realms[guid], 999
 end
 SlashCmdList = {}
 ChronicleCompanionForeverDB = {sidekick_enabled=true, scouting_nearby_enabled=true, minimapHidden=true}
@@ -37,7 +37,7 @@ for _, file in ipairs({'ScoutingStorage.lua', 'ScoutingRoster.lua', 'ScoutingNea
 for _, f in ipairs(frames) do f.OnEvent(f, 'ADDON_LOADED', 'test') end
 local r, n = addon.ScoutingRoster, addon.ScoutingNearby
 local players = r.store.players
-assert(players.self.Name == 'Mr-Chronicle') -- no unrelated Name format change
+assert(players.self.Name == 'Mr-Forever') -- no unrelated Name format change
 assert(players.self.Realm == 'CAMWOW US2 Realm 1 PvE')
 assert(players.friend.Realm == 'CAMWOWUS2Realm5PvE')
 assert(players.self.Race == 'Scourge' and players.self.Gender == 2)

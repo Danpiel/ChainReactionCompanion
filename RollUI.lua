@@ -100,7 +100,7 @@ local LOOK = { ms = "primary", sr = "primary", reroll = "primary" }
 local ICON = { ms = "roll", sr = "roll", reroll = "roll", os = "roll", pass = "close" }
 
 local function create()
-	f = CreateFrame("Frame", "ChronicleRollWindow", UIParent)
+	f = CreateFrame("Frame", "CRRollWindow", UIParent)
 	f:SetSize(W, 160)
 	Style.Window(f, L.RW_TITLE, { moved = function(frame) windows().rolls = Style.Position(frame) end })
 	Style.Place(f, windows().rolls, { "TOPRIGHT", -260, -200 })

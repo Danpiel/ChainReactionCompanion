@@ -174,7 +174,7 @@ unit availability, guild queries, and long-session GC on Forever.
 
 ### Nearby opt-in
 
-`/clog scout` (also `/chronicle scout`) toggles the persisted nearby preference, which defaults to off.
+`/clog scout` toggles the persisted nearby preference, which defaults to off.
 It does not enable Sidekick recording. Disabling it stops collection and leaves
 history intact. Collection observes target changes, mouseover updates, and
 supported nameplate add/remove events. There is no scan of arbitrary players,

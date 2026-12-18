@@ -1,5 +1,5 @@
 -- Group invites without the game: the keywords that ask for an invite, who of a raid's sign-ups to invite, and how
--- many invites fit the group now. InviteGame.lua drives it; the sign-ups come from cr.danpiel.net through Chronicle
+-- many invites fit the group now. InviteGame.lua drives it; the sign-ups come from cr.danpiel.net through CR
 -- Sidekick (LootSync.lua, each raid's `signups`).
 local _, addon = ...
 local Core = {}

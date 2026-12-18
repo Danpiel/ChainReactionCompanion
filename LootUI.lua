@@ -97,7 +97,7 @@ local function windows()
 end
 
 local function create()
-	f = CreateFrame("Frame", "ChronicleLootFrame", UIParent)
+	f = CreateFrame("Frame", "CRLootFrame", UIParent)
 	f:SetSize(W, H)
 	Style.Window(f, "Chain Reaction", { moved = function(frame) windows().main = Style.Position(frame) end })
 	Style.Place(f, windows().main, { "CENTER", 260, 40 })

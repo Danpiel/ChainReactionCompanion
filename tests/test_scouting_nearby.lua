@@ -18,7 +18,7 @@ function GetGuildInfo() return nil end
 function UnitInParty(u) return grouped and (units[u] == 'near' or units[u] == 'self') end
 function UnitInRaid() return nil end
 local forwarded
-SlashCmdList = {CHRONICLEFOREVER = function(message) forwarded = message end}
+SlashCmdList = {CRCLOG = function(message) forwarded = message end}
 ChronicleCompanionForeverDB = {sidekick_enabled=true, minimapHidden=true, other=10}
 assert(loadfile('Locale.lua'))('test', addon)
 for _, file in ipairs({'ScoutingStorage.lua','ScoutingRoster.lua','ScoutingNearby.lua'}) do assert(loadfile(file))('test', addon) end
@@ -26,7 +26,7 @@ for _, f in ipairs(frames) do f.OnEvent(f, 'ADDON_LOADED', 'test') end
 local r, n, db = addon.ScoutingRoster, addon.ScoutingNearby, ChronicleCompanionForeverDB
 assert(db.scouting_nearby_enabled == false)
 n:Observe('target'); assert(not r.store.players.near)
-SlashCmdList.CHRONICLEFOREVER(' SCOUT ')
+SlashCmdList.CRCLOG(' SCOUT ')
 assert(db.scouting_nearby_enabled and r.store.players.near.Party[1] == false)
 assert(r.store.players.near.LastGrouped == nil)
 -- Promote the same nearby entry when it joins.
@@ -67,12 +67,12 @@ UnitInParty = nil
 n:Observe('target'); assert(not n.byGUID.other)
 UnitInParty = function() error('unavailable') end
 n:Observe('target'); assert(not n.byGUID.other)
-SlashCmdList.CHRONICLEFOREVER('scout')
+SlashCmdList.CRCLOG('scout')
 assert(not db.scouting_nearby_enabled and r.store.players.near)
 db.scouting_nearby_enabled = true; db.sidekick_enabled = 'true'
 n:Observe('target'); assert(not n.byGUID.other)
 assert(db.minimapHidden and db.other == 10)
-SlashCmdList.CHRONICLEFOREVER('minimap')
+SlashCmdList.CRCLOG('minimap')
 assert(forwarded == 'minimap', 'existing commands must still reach the minimap router')
-assert(SLASH_CHRONICLESCOUTING1 == nil and SlashCmdList.CHRONICLESCOUTING == nil)
+assert(SLASH_CRSCOUTING1 == nil and SlashCmdList.CRSCOUTING == nil)
 print('scouting nearby tests passed')

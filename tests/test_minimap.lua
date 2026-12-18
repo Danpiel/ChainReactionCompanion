@@ -128,32 +128,32 @@ ui.view = nil
 broker.OnClick(nil, "RightButton")
 assert(#switched == 1 and ui.view == "options")
 shift = false
-SlashCmdList.CHRONICLEFOREVER("start")
-SlashCmdList.CHRONICLEFOREVER(" STOP ")
+SlashCmdList.CRCLOG("start")
+SlashCmdList.CRCLOG(" STOP ")
 assert(switched[2] == true and switched[3] == false and #switched == 3)
 messages = {}
-SlashCmdList.CHRONICLEFOREVER("")
+SlashCmdList.CRCLOG("")
 assert(#messages == 2 and messages[1] == L.LOG_STATUS_OFF and messages[2] == L.MM_USAGE)
 held = "Upper Blackrock Spire"
 messages = {}
-SlashCmdList.CHRONICLEFOREVER(nil)
+SlashCmdList.CRCLOG(nil)
 assert(#messages == 3 and messages[2] == string.format(L.LOG_HELD, held) and messages[3] == L.MM_USAGE)
 logging = true
 messages = {}
-SlashCmdList.CHRONICLEFOREVER("  ")
+SlashCmdList.CRCLOG("  ")
 assert(#messages == 2 and messages[1] == L.LOG_STATUS_ON, "running logging is not held")
 logging, held = false, nil
-SlashCmdList.CHRONICLEFOREVER("begin")
+SlashCmdList.CRCLOG("begin")
 assert(messages[#messages] == L.MM_USAGE and #switched == 3, "unknown words get the usage")
 addon.Logging = nil
 
 -- /clog minimap shows and hides it, and remembers.
-SlashCmdList.CHRONICLEFOREVER(" MINIMAP ")
+SlashCmdList.CRCLOG(" MINIMAP ")
 assert(shown[NAME] == true and reg.db.hide == false and addon.Minimap.IsShown())
 assert(messages[#messages] == L.MM_SHOWN and ui.refreshed)
-SlashCmdList.CHRONICLEFOREVER("minimap")
+SlashCmdList.CRCLOG("minimap")
 assert(shown[NAME] == false and reg.db.hide == true and messages[#messages] == L.MM_HIDDEN)
-SlashCmdList.CHRONICLEFOREVER("help")
+SlashCmdList.CRCLOG("help")
 assert(shown[NAME] == false and messages[#messages] == L.MM_USAGE, "help should not toggle visibility")
 addon.Minimap.SetShown(true)
 assert(shown[NAME] == true and reg.db.hide == false)
@@ -176,12 +176,12 @@ LibStub = nil
 addon, frame = loadAddon({})
 login(frame)
 assert(next(objects) == nil and addon.Minimap.broker == nil)
-SlashCmdList.CHRONICLEFOREVER("minimap")
+SlashCmdList.CRCLOG("minimap")
 assert(ChronicleCompanionForeverDB.settings.minimap.hide == true)
 stub()
 
-assert(SLASH_CHRONICLEFOREVER1 == "/clog")
-assert(SLASH_CHRONICLEFOREVER2 == "/chronicle")
+assert(SLASH_CRCLOG1 == "/clog")
+assert(SLASH_CRCLOG2 == nil, "/clog only")
 print("minimap behavior tests passed (" .. LOCALE .. ")")
 -- The same tests on a Russian client.
 if LOCALE == "enUS" then assert(loadfile(arg[0]))("ruRU") end

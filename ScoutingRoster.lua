@@ -16,7 +16,7 @@ end
 roster.Call = call
 local function now() return call("time") end
 local function report(message)
-	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Chronicle: " .. message) end
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("CR: " .. message) end
 end
 local function identity(unit, guid)
 	-- Forever's UnitName second return is not reliable realm metadata. Keep

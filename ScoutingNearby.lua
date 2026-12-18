@@ -62,9 +62,9 @@ function nearby:Toggle()
 	end
 	if self:Enabled() then self:Observe("target"); self:Observe("mouseover") end
 end
--- Extend the existing /clog and /chronicle router without changing minimap behavior.
-local previousCommand = SlashCmdList.CHRONICLEFOREVER
-SlashCmdList.CHRONICLEFOREVER = function(message)
+-- Extend the existing /clog router without changing minimap behavior.
+local previousCommand = SlashCmdList.CRCLOG
+SlashCmdList.CRCLOG = function(message)
 	if (message or ""):lower():match("^%s*scout%s*$") then nearby:Toggle()
 	elseif previousCommand then previousCommand(message) end
 end
