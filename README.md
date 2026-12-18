@@ -44,6 +44,9 @@ settings are in `/cr config`.
   guild's crafts catalog, order it from a guild crafter with a note, and take, finish or decline the orders made to
   you, as on cr.danpiel.net/crafts; it goes through the addon of an officer with CR Sidekick online. See
   [docs/crafts.md](docs/crafts.md) (in Russian).
+- Records what you see in WoW Forever for the LibForever* data libraries: loot, kills, bosses, creatures, NPCs,
+  vendors and their prices, trainers, quest turn-ins and their reputation, recipes and items. CR Sidekick sends it to
+  cr.danpiel.net ([below](#game-data-for-the-libforever-libraries)).
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
 
@@ -250,6 +253,21 @@ entries. A client without the log still reads the chat, surnames allowed.
 The loot and guild windows, tooltips, `/cr` output and the chat announcements follow the client's language: Russian
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
 Sidekick uploads are the same in any language.
+
+## Game data for the LibForever* libraries
+
+The addon records what players see in WoW Forever that the LibForever* libraries (LibForeverLoot,
+LibForeverFactions, LibForeverProfessions) are built from: loot windows and the corpses they came from, deaths seen
+on target, focus and nameplates, boss encounters, creatures and where they stand, the NPCs and objects you open a
+window at, vendors' lists and prices per standing, trainers' services, quest turn-ins with the reputation they paid,
+the profession window's recipes and the items met in all of these. The same observation again raises a counter
+instead of making a second record. It keeps them in a second SavedVariables global, `ChainReactionCompanionGameData`,
+one bucket per build, client language and realm; CR Sidekick sends the buckets to cr.danpiel.net, whose merged
+export feeds the libraries' data build. Nothing names a player: no names, GUIDs or guild.
+
+It records only on a WoW Forever client (interface 16000–16999, version 1.N.N) and while CR Sidekick's **Game data**
+switch is on (`features.gamedata` in `LootSync.lua`). `/cr gamedata` tells whether it records, the bucket and its
+counts. See [docs/gamedata.md](docs/gamedata.md) (in Russian); the contract is CR Sidekick's `docs/cr-gamedata.md`.
 
 ## Releasing
 
