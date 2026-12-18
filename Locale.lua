@@ -403,7 +403,7 @@ local enUS = {
 		answer = "Answer \"Coming\" or \"Maybe\" to pick soft reserves.",
 		hard = "A hard-reserved item cannot be picked.",
 		full = "All your soft reserves are picked: give one back first.",
-		cooldown = "A reserve is given back or swapped once every 5 minutes after the last change.",
+		cooldown = "A reserve is given back or swapped once every 30 seconds after the last change.",
 		raid = "This raid is no longer coming.",
 	},
 	SIGNUP_SR = "SR %d/%d",
@@ -426,11 +426,11 @@ local enUS = {
 	SIGNUP_SPEC = "Spec (the role it gives on the site):",
 	SIGNUP_RESERVES = "Soft reserves",
 	SIGNUP_RESERVES_HINT = "Click an item to reserve it, again to give it back. HR: hard-reserved, not for soft "
-		.. "reserves. Shift-click links the item in the chat. A reserve is given back or swapped once every 5 minutes "
+		.. "reserves. Shift-click links the item in the chat. A reserve is given back or swapped once every 30 seconds "
 		.. "after the last change (on the site, in Discord or here); a free one is filled at once.",
 	SIGNUP_PICKED = "%d of %d",
 	SIGNUP_PICK = "Pick items from the raid's loot list, %d at most.",
-	SIGNUP_COOLDOWN = "A reserve is swapped once every %d minutes; a free one at once.",
+	SIGNUP_COOLDOWN = "A reserve is swapped once every %d seconds; a free one at once.",
 	SIGNUP_COOLDOWN_LEFT = "A reserve can be given back or swapped in %s.",
 	SIGNUP_NO_LOOT = "The raid's loot list did not come: pick soft reserves on the site.",
 	SIGNUP_MINE = "Your picks",
@@ -442,7 +442,7 @@ local enUS = {
 	GUESTS_HINT = "A random from outside the guild tells you the item: type their name (or take your target's), then "
 		.. "tick the items in the raid's loot list; a second click gives one back. The reserve counts in the loot "
 		.. "window's rolls at once and reaches the site at your /reload, where the random is the raid's guest. Taken "
-		.. "until the raid is done, with SR closed too: within the raid's SR, no hard reserves, no 5-minute wait. In the "
+		.. "until the raid is done, with SR closed too: within the raid's SR, no hard reserves, no 30-second wait. In the "
 		.. "chat: /cr guest Name [item].",
 	GUESTS_INFO = "%s · %s\nSR per character: %d · randoms' reserves are taken until the raid is done",
 	GUEST_NAME = "Random",
@@ -479,7 +479,7 @@ local enUS = {
 	SIGNUP_AUTO = "You have not answered for %s yet, so its signup opened. Settings → Raid turns this off.",
 	SIGNUP_WHY = { guild = "not in the guild roster.", raid = "the raid is not coming in the site's data.",
 		spec = "the spec is not of your class.", bad = "the signup did not read.",
-		cooldown = "a reserve is given back or swapped once every 5 minutes." },
+		cooldown = "a reserve is given back or swapped once every 30 seconds." },
 	ANSWERS = { yes = "Coming", maybe = "Maybe", no = "Can't come" },
 	-- Craft orders: the Craft tab, the chat (CraftGame.lua, CraftUI.lua).
 	CRAFT_PREFIX = "|cfff2c351CR craft:|r ",
@@ -952,7 +952,7 @@ local ruRU = {
 		answer = "Чтобы выбрать софт-резервы, ответьте «Буду» или «Может быть».",
 		hard = "Предмет в хард-резерве, его не выбрать.",
 		full = "Все софт-резервы выбраны: сначала снимите один.",
-		cooldown = "Снять или заменить резерв можно раз в 5 минут после последнего изменения.",
+		cooldown = "Снять или заменить резерв можно раз в 30 секунд после последнего изменения.",
 		raid = "Этого рейда больше нет среди ближайших.",
 	},
 	SIGNUP_SR = "SR %d/%d",
@@ -975,11 +975,11 @@ local ruRU = {
 	SIGNUP_SPEC = "Спек (по нему роль на сайте):",
 	SIGNUP_RESERVES = "Софт-резервы",
 	SIGNUP_RESERVES_HINT = "Щелчок по предмету резервирует его, повторный — снимает резерв. HR — хард-резерв, не для "
-		.. "софт-резервов. Shift-щелчок вставляет ссылку на предмет в чат. Снять или заменить резерв можно раз в 5 минут "
+		.. "софт-резервов. Shift-щелчок вставляет ссылку на предмет в чат. Снять или заменить резерв можно раз в 30 секунд "
 		.. "после последнего изменения (на сайте, в Discord или здесь); свободный слот занимается сразу.",
 	SIGNUP_PICKED = "%d из %d",
 	SIGNUP_PICK = "Выберите предметы из списка лута рейда, не больше %d.",
-	SIGNUP_COOLDOWN = "Замена резерва — раз в %d минут, свободный слот — сразу.",
+	SIGNUP_COOLDOWN = "Замена резерва — раз в %d секунд, свободный слот — сразу.",
 	SIGNUP_COOLDOWN_LEFT = "Снять или заменить резерв можно через %s.",
 	SIGNUP_NO_LOOT = "Список лута рейда не пришёл: софт-резервы выбираются на сайте.",
 	SIGNUP_MINE = "Ваш выбор",
@@ -990,7 +990,7 @@ local ruRU = {
 	GUESTS_HINT = "Рандом не из гильдии называет вам предмет: введите его имя (или возьмите из цели) и отметьте предметы "
 		.. "в списке лута рейда; повторный щелчок снимает резерв. Резерв сразу работает в роллах окна лута и попадает на "
 		.. "сайт после вашего /reload, где рандом — гость рейда. Принимается, пока рейд не завершён, и при закрытом SR: в "
-		.. "пределах SR рейда, без хард-резервов, без пятиминутного ожидания. В чате: /cr guest Имя [предмет].",
+		.. "пределах SR рейда, без хард-резервов, без 30-секундного ожидания. В чате: /cr guest Имя [предмет].",
 	GUESTS_INFO = "%s · %s\nSR на персонажа: %d · резервы рандомов принимаются, пока рейд не завершён",
 	GUEST_NAME = "Рандом",
 	GUEST_TARGET = "Цель",
@@ -1026,7 +1026,7 @@ local ruRU = {
 	SIGNUP_AUTO = "Вы ещё не ответили на рейд %s — открылась запись на него. Отключается в «Настройки» → «Рейд».",
 	SIGNUP_WHY = { guild = "вас нет в составе гильдии.", raid = "рейда нет среди ближайших в данных сайта.",
 		spec = "спек не вашего класса.", bad = "запись не прочиталась.",
-		cooldown = "снять или заменить резерв можно раз в 5 минут." },
+		cooldown = "снять или заменить резерв можно раз в 30 секунд." },
 	ANSWERS = { yes = "Буду", maybe = "Может быть", no = "Не смогу" },
 	-- Заказы крафта: вкладка «Крафт», чат (CraftGame.lua, CraftUI.lua).
 	CRAFT_PREFIX = "|cfff2c351CR крафт:|r ",

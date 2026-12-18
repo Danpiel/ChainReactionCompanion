@@ -544,7 +544,7 @@ local function refreshDetail(view, raid)
 	else
 		note = string.format(L.SIGNUP_PICK, raid.sr or 0) .. "\n" .. (wait > 0
 			and Style.Color("warn", string.format(L.SIGNUP_COOLDOWN_LEFT, clock(wait)))
-			or string.format(L.SIGNUP_COOLDOWN, math.floor(Core.SR_COOLDOWN / 60)))
+			or string.format(L.SIGNUP_COOLDOWN, Core.SR_COOLDOWN))
 	end
 	d.note:SetText(note)
 	offset = math.max(0, math.min(offset, #rows - LOOT_ROWS))

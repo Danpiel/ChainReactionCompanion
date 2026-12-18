@@ -10,7 +10,7 @@ local Loot = addon.LootCore
 
 S.LEVEL = 60 -- the raids' level: a character below it cannot sign up
 S.SR_MAX = 3 -- reserves per character at most, as the site takes them
-S.SR_COOLDOWN = 300 -- taking a reserve back or swapping one waits this long after the last change, as on the site
+S.SR_COOLDOWN = 30 -- taking a reserve back or swapping one waits this long after the last change, as on the site
 S.KEEP = 7 * 86400 -- a record Sidekick never took is dropped after this long, as the raid edits are
 S.MEMBER_KEEP = 14 * 86400 -- a member's own signup no officer settled is dropped after this long
 S.ANSWERS = { "yes", "maybe", "no" }
