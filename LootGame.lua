@@ -814,6 +814,9 @@ local function slash(msg)
 		end
 	elseif cmd == "config" or cmd == "options" or cmd == "settings" then
 		if addon.LootUI then addon.LootUI.Show("options") end
+	elseif cmd == "gamedata" then
+		-- /cr gamedata: whether the game data for the LibForever* libraries is recorded, its bucket and counts.
+		if addon.GameData then addon.GameData.Status() end
 	else
 		-- The help: everyone's few commands, then the loot and raid ones of the guild master and officers.
 		for _, line in ipairs(L.HELP) do say(line) end

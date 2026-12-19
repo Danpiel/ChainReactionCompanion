@@ -61,7 +61,7 @@ Forever Logs): раз в минуту забирает с сайта рейды 
 или Sidekick на этом компьютере нет (`Loot.SiteSync`, `Core.Merge`). Записи участников и правки рейдов при этом
 принимает и хранит только аддон со своим Sidekick (`Loot.OwnSync`). Подробнее — «Аддон офицера» в [raid.md](raid.md).
 
-Журнал лежит в `ChronicleCompanionForeverDB.loot`, а не в `collections`: `collections` Sidekick сливает в Chronicle.
+Журнал лежит в `ChronicleCompanionForeverDB.loot`, а не в `collections`: `collections` Sidekick забирает и очищает отдельно.
 
 ## Убитые боссы
 

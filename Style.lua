@@ -373,7 +373,7 @@ local menus = 0
 function Style.Dropdown(parent, w, items, current, pick, height)
 	local b = Style.Button(parent, "", w, nil, nil, height or 20, "chevron", true)
 	menus = menus + 1
-	local list = CreateFrame("Frame", "ChronicleMenu" .. menus, UIParent)
+	local list = CreateFrame("Frame", "CRMenu" .. menus, UIParent)
 	list:SetFrameStrata("FULLSCREEN_DIALOG")
 	list:SetClampedToScreen(true)
 	list:EnableMouse(true)

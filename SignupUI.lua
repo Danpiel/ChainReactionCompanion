@@ -613,8 +613,9 @@ local function refreshDetail(view, raid)
 	elseif not listed then
 		note = L.SIGNUP_NO_LOOT
 	else
-		note = string.format(L.SIGNUP_PICK, raid.sr or 0) .. " " .. string.format(L.SIGNUP_COOLDOWN,
-			Core.SR_COOLDOWN)
+		note = string.format(L.SIGNUP_PICK, raid.sr or 0) .. "\n" .. (wait > 0
+			and Style.Color("warn", string.format(L.SIGNUP_COOLDOWN_LEFT, clock(wait)))
+			or string.format(L.SIGNUP_COOLDOWN, Core.SR_COOLDOWN))
 	end
 	d.note:SetText(note)
 	local state = stateOf(shown, view)

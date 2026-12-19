@@ -406,18 +406,18 @@ assert(ChronicleCompanionForeverDB.loot.ActiveRaid == nil)
 SlashCmdList.CRLOOT('time 20')
 assert(Loot.Seconds() == 20 and
 	printed[#printed] == tr('|cfff2c351CR loot:|r a roll lasts 20 s.', '|cfff2c351CR лут:|r ролл длится 20 с.'))
--- The help by rank: a member's five lines, an officer's the loot and raid commands besides.
+-- The help by rank: a member's six lines, an officer's the loot and raid commands besides.
 guildRank = 2
 local lines = #printed
 SlashCmdList.CRLOOT('help')
-assert(#printed == lines + 5 and printed[#printed]:find('/cr config', 1, true), "a member's help")
+assert(#printed == lines + 6 and printed[#printed]:find('/cr config', 1, true), "a member's help")
 local memberHelp = table.concat(printed, '\n', lines + 1)
 assert(memberHelp:find('/cr craft', 1, true) and not memberHelp:find('/cr award', 1, true), "everyone's craft orders")
 guildRank = 1
 lines = #printed
 SlashCmdList.CRLOOT('help')
 local help = table.concat(printed, '\n', lines + 1)
-assert(#printed == lines + 12 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
+assert(#printed == lines + 13 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
 assert(help:find('/cr awards', 1, true) and printed[#printed - 1]:find('/cr invite', 1, true)
 	and printed[#printed]:find('/cr guest', 1, true), 'the randoms last')
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)

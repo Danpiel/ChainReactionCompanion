@@ -90,8 +90,7 @@ frame:SetScript("OnEvent", function()
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, M.Refresh) end
 end)
 
-SLASH_CHRONICLEFOREVER1 = "/clog"
-SLASH_CHRONICLEFOREVER2 = "/chronicle"
+SLASH_CRCLOG1 = "/clog"
 -- status tells in chat whether combat logging runs, and why it stays off where the player stopped it.
 local function status()
 	local on = logging()
@@ -100,7 +99,7 @@ local function status()
 	if held then DEFAULT_CHAT_FRAME:AddMessage(string.format(L.LOG_HELD, held)) end
 end
 
-SlashCmdList.CHRONICLEFOREVER = function(message)
+SlashCmdList.CRCLOG = function(message)
 	local command = (message or ""):lower():match("^%s*(.-)%s*$")
 	if command == "minimap" then
 		local shown = not M.IsShown()

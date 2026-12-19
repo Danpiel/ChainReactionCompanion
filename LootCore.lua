@@ -150,7 +150,7 @@ end
 -- The award log (ChronicleCompanionForeverDB.loot) --------------------------------------------------------------
 
 -- DB is the addon's loot data in the account's SavedVariables, made if missing. It lives outside `collections`:
--- Sidekick drains that to Chronicle, while the awards go to cr.danpiel.net.
+-- Sidekick takes and clears that apart, while the awards go to cr.danpiel.net.
 function Core.DB(saved)
 	if type(saved.loot) ~= "table" then saved.loot = {} end
 	local db = saved.loot

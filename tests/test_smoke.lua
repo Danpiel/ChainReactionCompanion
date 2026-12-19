@@ -162,6 +162,9 @@ local where = { true, "raid" }
 function IsInInstance() return where[1], where[2] end
 function GetInstanceInfo() return "Molten Core", where[2], 9, "", 40, 0, false, 409 end
 function issecretvalue() return false end
+-- A WoW Forever client, so the game data (GameDataGame.lua) records through the whole run.
+function GetBuildInfo() return "1.60.1", "71542", "Dec 1 2026", 16001 end
+function GetRealmName() return "Thunderstrike" end
 
 -- The group: the player leads a party of two until it becomes a raid.
 local group = { inGroup = false, raid = false, members = { "Данпиэль" } }
@@ -526,11 +529,12 @@ assert(#visible("EditBox") == 2 and checksShown()[L.OPT_AUTOOPEN] and shownCheck
 
 -- /cr and /clog.
 assert(SLASH_CRLOOT1 == "/cr" and SLASH_CRLOOT2 == "/crl")
-for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "awards", "log", "auto", "auto" }) do
+for _, cmd in ipairs({ "", "help", "guild", "invite", "config", "raid", "raids", "awards", "log", "auto", "auto",
+	"gamedata" }) do
 	SlashCmdList.CRLOOT(cmd)
 end
-SlashCmdList.CHRONICLEFOREVER("minimap")
-SlashCmdList.CHRONICLEFOREVER("minimap")
+SlashCmdList.CRCLOG("minimap")
+SlashCmdList.CRCLOG("minimap")
 UI.Toggle()
 UI.Toggle()
 
@@ -1099,6 +1103,13 @@ assert(addon.OldFolder() and disabled[1] == "ChronicleCompanionForever" and prin
 C_AddOns.GetAddOnInfo = function(name) return name, nil, nil, false, "MISSING" end
 assert(not addon.OldFolder() and #disabled == 1)
 C_AddOns = nil
+
+-- The game data recorded along, without an error: the boss killed above (its event came twice), in this client's
+-- bucket.
+assert(addon.GameData.errors == 0, addon.GameData.lastError)
+local gamedata = addon.GameDataCore.FindBucket(ChainReactionCompanionGameData,
+	{ build = "1.60.1.71542", locale = LOCALE, realm = "Thunderstrike" })
+assert(gamedata and gamedata.encounters.encounters[663].kills == 1, "the game data's bucket: the event twice is one kill")
 
 print("smoke tests passed (" .. LOCALE .. ")")
 if LOCALE == "enUS" then

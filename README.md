@@ -1,19 +1,11 @@
-<p align="center">
-  <a href="https://forever.chronicleclassic.com/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=evergreen&amp;utm_content=readme_logo">
-    <img src="assets/ChronicleLogoCenter.svg" alt="Chronicle" width="400" />
-  </a>
-</p>
-
 # Chain Reaction Companion
 
 > Automatic combat logging for World of Warcraft: Forever.
 
-> **Chain Reaction Companion** began as the Chain Reaction fork of
-> [Emyrk/ChronicleCompanionForever](https://github.com/Emyrk/ChronicleCompanionForever) (Chronicle Companion Forever).
-> It keeps the automatic combat logging and adds the guild's loot module `/cr` ([below](#chain-reaction-loot-cr)),
-> which works with the guild's tray app [CR Sidekick](https://github.com/Danpiel/cr-sidekick) (Chronicle Sidekick before 0.25.0).
-> Download it from the [releases](https://github.com/Danpiel/ChainReactionCompanion/releases/latest); it is
-> not on CurseForge.
+> **Chain Reaction Companion** is the Chain Reaction guild's addon for WoW Forever: automatic combat logging and the
+> guild's loot module `/cr` ([below](#chain-reaction-loot-cr)), which works with the guild's tray app
+> [CR Sidekick](https://github.com/Danpiel/cr-sidekick). Download it from the
+> [releases](https://github.com/Danpiel/ChainReactionCompanion/releases/latest); it is not on CurseForge.
 
 > **The rename (since 1.9.0):** the addon's folder and `.toc` are now `ChainReactionCompanion`, and the repository is
 > Danpiel/ChainReactionCompanion (GitHub redirects the old name, Danpiel/ChronicleCompanionForever). The SavedVariables
@@ -26,7 +18,9 @@
 > `ChainReactionCompanion.lua`).
 > The slash command is `/cr`; `/crl` and `/crloot` still work as aliases.
 
-Chain Reaction Companion starts and stops combat logging automatically so your logs are ready to upload to **[Chronicle Forever](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=evergreen&utm_content=readme_intro)**. Out of the box there is nothing to set up; the fork's settings are in `/cr config`.
+Chain Reaction Companion starts and stops combat logging automatically, so your logs are ready for
+[CR Sidekick](#recommended-cr-sidekick) to upload to Forever Logs. Out of the box there is nothing to set up; the
+settings are in `/cr config`.
 
 ## Features
 
@@ -50,12 +44,15 @@ Chain Reaction Companion starts and stops combat logging automatically so your l
   guild's crafts catalog, order it from a guild crafter with a note, and take, finish or decline the orders made to
   you, as on cr.danpiel.net/crafts; it goes through the addon of an officer with CR Sidekick online. See
   [docs/crafts.md](docs/crafts.md) (in Russian).
+- Records what you see in WoW Forever for the LibForever* data libraries: loot, kills, bosses, creatures, NPCs,
+  vendors and their prices, trainers, quest turn-ins and their reputation, recipes and items. CR Sidekick sends it to
+  cr.danpiel.net ([below](#game-data-for-the-libforever-libraries)).
 
 Combat logs are written to the game's normal `Logs/WoWCombatLog.txt` location.
 
 ## Recommended: CR Sidekick
 
-For the most convenient experience, use **[CR Sidekick](https://github.com/Danpiel/cr-sidekick)** alongside this addon. The guild's desktop app runs on Windows and Linux: it uploads your WoW combat logs to Forever Logs (or Chronicle) and carries the loot, roster, bank and calendar between the game and [cr.danpiel.net](https://cr.danpiel.net).
+For the most convenient experience, use **[CR Sidekick](https://github.com/Danpiel/cr-sidekick)** alongside this addon. The guild's desktop app runs on Windows and Linux: it uploads your WoW combat logs to Forever Logs and carries the loot, roster, bank and calendar between the game and [cr.danpiel.net](https://cr.danpiel.net).
 
 Download it from the **[CR Sidekick releases page](https://github.com/Danpiel/cr-sidekick/releases/latest)**.
 
@@ -86,7 +83,7 @@ the addon never moves it back.
   combat logging.
 - The tooltip says whether logging runs, in which instances it switches on by itself, and how the data stands with
   the site.
-- Hide or show it in the Settings tab or with **`/clog minimap`** (`/chronicle minimap` also works). Its position and
+- Hide or show it in the Settings tab or with **`/clog minimap`**. Its position and
   visibility are saved account-wide.
 
 ## Chain Reaction loot (`/cr`)
@@ -271,9 +268,20 @@ The loot and guild windows, tooltips, `/cr` output and the chat announcements fo
 on a Russian (`ruRU`) client, English on any other. The texts live in `Locale.lua`; the fields, kinds and ids that
 Sidekick uploads are the same in any language.
 
-## Upload Logs
+## Game data for the LibForever* libraries
 
-View and upload your logs at **[forever.chronicleclassic.com](https://forever.chronicleclassic.com/?utm_source=github&utm_medium=referral&utm_campaign=log_upload&utm_content=readme_upload)**.
+The addon records what players see in WoW Forever that the LibForever* libraries (LibForeverLoot,
+LibForeverFactions, LibForeverProfessions) are built from: loot windows and the corpses they came from, deaths seen
+on target, focus and nameplates, boss encounters, creatures and where they stand, the NPCs and objects you open a
+window at, vendors' lists and prices per standing, trainers' services, quest turn-ins with the reputation they paid,
+the profession window's recipes and the items met in all of these. The same observation again raises a counter
+instead of making a second record. It keeps them in a second SavedVariables global, `ChainReactionCompanionGameData`,
+one bucket per build, client language and realm; CR Sidekick sends the buckets to cr.danpiel.net, whose merged
+export feeds the libraries' data build. Nothing names a player: no names, GUIDs or guild.
+
+It records only on a WoW Forever client (interface 16000–16999, version 1.N.N) and while CR Sidekick's **Game data**
+switch is on (`features.gamedata` in `LootSync.lua`). `/cr gamedata` tells whether it records, the bucket and its
+counts. See [docs/gamedata.md](docs/gamedata.md) (in Russian); the contract is CR Sidekick's `docs/cr-gamedata.md`.
 
 ## Releasing
 
@@ -281,8 +289,8 @@ Every push and pull request runs the Lua tests (`tests/test_*.lua` under Lua 5.1
 such as `v1.2.0`, also packages the addon with the BigWigs packager and publishes the zip as a GitHub release; raise
 `## Version` in the TOC first. Since 1.9.0 the release carries two zips (see the rename above): `ChainReactionCompanion.zip`
 and `ChronicleCompanionForever.zip`, the same addon in a folder under the old name (`.github/workflows/release.yml`).
-The fork has no CurseForge project, so its TOC carries no `X-Curse-Project-ID`: an
-addon manager then cannot mistake it for the upstream addon and replace it with an upstream update.
+The addon has no CurseForge project, so its TOC carries no `X-Curse-Project-ID`: an addon manager then cannot
+mistake it for another addon and replace it with that addon's update.
 
 ## License
 

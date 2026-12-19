@@ -156,7 +156,7 @@ function P.ToggleGameLoot()
 end
 
 local function create()
-	f = CreateFrame("Frame", "ChronicleLootPopup", UIParent)
+	f = CreateFrame("Frame", "CRLootPopup", UIParent)
 	f:SetSize(W, 160)
 	Style.Window(f, L.POPUP_TITLE, { moved = function(frame) windows().loot = Style.Position(frame) end })
 	Style.Place(f, windows().loot, { "TOPLEFT", 380, -170 })

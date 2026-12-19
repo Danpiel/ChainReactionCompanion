@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Chain Reaction Companion
 ## Notes: Chain Reaction's guild tool (/cr). Combat logging in raids and dungeons as set; the master looter's loot window and rolls by SR > MS+1 > OS with reserves from cr.danpiel.net; the site's raids, signing up for them in game with soft reserves, closing their reserves and sign-up invites; the guild's roster, bank and calendar for the site; settings in /cr config.
-## Version: 1.13.0
+## Version: 1.15.0
 ## IconTexture: Interface\AddOns\ChainReactionCompanion\Media\Guild
-## SavedVariables: ChronicleCompanionForeverDB
+## SavedVariables: ChronicleCompanionForeverDB, ChainReactionCompanionGameData
 ## OptionalDeps: LibForeverProfessions
 
 Libs\LibStub\LibStub.lua
@@ -30,6 +30,7 @@ CommCore.lua
 SignupCore.lua
 CraftCore.lua
 KillCore.lua
+GameDataCore.lua
 LootGame.lua
 InviteCore.lua
 InviteGame.lua
@@ -37,6 +38,8 @@ SignupGame.lua
 RollGame.lua
 CraftGame.lua
 KillGame.lua
+GameDataGame.lua
+GameDataWindows.lua
 LootUI.lua
 LootPopup.lua
 LootAsk.lua

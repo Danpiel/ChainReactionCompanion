@@ -101,6 +101,7 @@ local enUS = {
 		"/cr signup — sign up for the guild's raids with your spec and soft reserves",
 		"/cr craft [query] — craft orders: find a recipe and order it, answer the orders made to you",
 		"/cr rolls — the roll window: the raid's loot and the roll buttons",
+		"/cr gamedata — what the addon records for the LibForever* libraries: on or off, the bucket, the counts",
 		"/cr config — settings",
 	},
 	HELP_OFFICER = {
@@ -422,6 +423,7 @@ local enUS = {
 	SIGNUP_PICKED = "%d of %d",
 	SIGNUP_PICK = "Pick items from the raid's loot list, %d at most.",
 	SIGNUP_COOLDOWN = "A reserve is swapped once every %d seconds; a free one at once.",
+	SIGNUP_COOLDOWN_LEFT = "A reserve can be given back or swapped in %s.",
 	SIGNUP_NO_LOOT = "The raid's loot list did not come: pick soft reserves on the site.",
 	-- The randoms' soft reserves an officer enters (GuestUI.lua, /cr guest).
 	GUEST_TAG = " random",
@@ -581,6 +583,19 @@ local enUS = {
 	CRAFT_TT_ITEM = "item %d",
 	CRAFT_TT_NPC = "creature %d",
 	CRAFT_TT_GOLD = "g", CRAFT_TT_SILVER = "s", CRAFT_TT_COPPER = "c",
+	-- Game data for the LibForever* libraries: /cr gamedata (GameDataGame.lua).
+	GD_PREFIX = "|cfff2c351CR game data:|r ",
+	GD_ON = "recording what you see in the game for the LibForever* libraries; CR Sidekick sends it to the site.",
+	GD_OFF_CLIENT = "not recording: this is not a WoW Forever client (version %s, interface %s).",
+	GD_OFF_FEATURE = "not recording: Game data is switched off in CR Sidekick.",
+	GD_OFF_SIDEKICK = "not recording: no connected CR Sidekick on this computer (it writes LootSync.lua), so nothing would reach the site.",
+	GD_OFF_WAIT = "not recording yet: the game has not loaded the saved data or named the realm.",
+	GD_NO_BUCKET = "nothing recorded on this build, client language and realm yet.",
+	GD_BUCKET = "bucket %s, %s, %s: %d of %d records.",
+	GD_DATASET = "%s %d",
+	GD_DATASETS = { loot = "loot", creatures = "creatures", encounters = "bosses", npcs = "NPCs", vendors = "vendors",
+		trainers = "trainers", turn_ins = "turn-ins", recipes = "recipes", items = "items" },
+	GD_ERRORS = "%d errors, the last: %s",
 }
 
 local ruRU = {
@@ -674,6 +689,7 @@ local ruRU = {
 		"/cr signup — записаться на рейды гильдии со спеком и софт-резервами",
 		"/cr craft [запрос] — заказы крафта: найти рецепт и заказать, ответить на заказы вам",
 		"/cr rolls — окно роллов: добыча рейда и кнопки ролла",
+		"/cr gamedata — что аддон записывает для библиотек LibForever*: включено ли, корзина, счётчики",
 		"/cr config — настройки",
 	},
 	HELP_OFFICER = {
@@ -990,6 +1006,7 @@ local ruRU = {
 	SIGNUP_PICKED = "%d из %d",
 	SIGNUP_PICK = "Выберите предметы из списка лута рейда, не больше %d.",
 	SIGNUP_COOLDOWN = "Замена резерва — раз в %d секунд, свободный слот — сразу.",
+	SIGNUP_COOLDOWN_LEFT = "Снять или заменить резерв можно через %s.",
 	SIGNUP_NO_LOOT = "Список лута рейда не пришёл: софт-резервы выбираются на сайте.",
 	GUEST_TAG = " рандом",
 	GUESTS_HINT = "Рандом не из гильдии называет вам предмет: введите его имя (или возьмите из цели) и отметьте предметы "
@@ -1146,6 +1163,18 @@ local ruRU = {
 	CRAFT_TT_ITEM = "предмет %d",
 	CRAFT_TT_NPC = "существо %d",
 	CRAFT_TT_GOLD = "з", CRAFT_TT_SILVER = "с", CRAFT_TT_COPPER = "м",
+	GD_PREFIX = "|cfff2c351CR данные игры:|r ",
+	GD_ON = "записываю то, что вы видите в игре, для библиотек LibForever*; CR Sidekick отправляет это на сайт.",
+	GD_OFF_CLIENT = "не записываю: это не клиент WoW Forever (версия %s, интерфейс %s).",
+	GD_OFF_FEATURE = "не записываю: «Данные игры» выключены в CR Sidekick.",
+	GD_OFF_SIDEKICK = "не записываю: на этом компьютере нет подключённого CR Sidekick (он пишет LootSync.lua), без него данные не дойдут до сайта.",
+	GD_OFF_WAIT = "пока не записываю: игра ещё не загрузила сохранённые данные или не назвала мир.",
+	GD_NO_BUCKET = "на этой сборке, языке клиента и мире пока ничего не записано.",
+	GD_BUCKET = "корзина %s, %s, %s: записей %d из %d.",
+	GD_DATASET = "%s %d",
+	GD_DATASETS = { loot = "добыча", creatures = "существа", encounters = "боссы", npcs = "NPC", vendors = "торговцы",
+		trainers = "учителя", turn_ins = "сдачи заданий", recipes = "рецепты", items = "предметы" },
+	GD_ERRORS = "ошибок: %d, последняя: %s",
 }
 
 addon.Locales = { enUS = enUS, ruRU = ruRU }
