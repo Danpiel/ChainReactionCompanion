@@ -1,13 +1,13 @@
--- The Guild tab of the /crl window (/crl guild), three cards: how the addon's data stands with the site
--- (SyncStatus.lua), a row and a badge per part; the site's upcoming events with an "Add to calendar" button for those
--- missing from the in-game calendar; the latest roster changes. LootUI.lua owns the window and its tabs; the texts are
--- Locale.lua's.
+-- The Guild tab of the /cr window (/cr guild), in two columns: on the left how the addon's data stands with the site
+-- (SyncStatus.lua), a row and a badge per part; on the right the site's upcoming events with an "Add to calendar"
+-- button for those missing from the in-game calendar, and the latest roster changes. LootUI.lua owns the window and
+-- its tabs; the texts are Locale.lua's.
 local _, addon = ...
 local Core, Guild, L, Style, Sync = addon.GuildCore, addon.Guild, addon.L, addon.Style, addon.SyncStatus
 local UI = {}
 addon.GuildUI = UI
 
-local CW, EVENT_ROWS, ROSTER_ROWS, ADD_W = Style.CW, 6, 6, 128
+local CW, EVENT_ROWS, ROSTER_ROWS, ADD_W = Style.CW, 5, 8, 112
 local FEATURES = { "loot", "roster", "bank", "calendar", "events" }
 local PARTS = { "awards", "roster", "bank", "calendar" }
 local PART_ICONS = { awards = "awards", roster = "roster", bank = "bank", calendar = "calendar" }
@@ -49,12 +49,18 @@ local function addTooltip(self, tt)
 end
 
 local function build(f)
-	v = CreateFrame("Frame", nil, f)
-	v:SetAllPoints(f)
+	v = CreateFrame("Frame", nil, f.body)
+	v:SetAllPoints(f.body)
 	v:Hide()
+	-- The two columns' tops.
+	local left, right = CreateFrame("Frame", nil, v), CreateFrame("Frame", nil, v)
+	left:SetSize(CW, 1)
+	left:SetPoint("TOPLEFT", Style.M + Style.PAD, -Style.M - Style.PADY)
+	right:SetSize(CW, 1)
+	right:SetPoint("TOPLEFT", 2 * Style.M + Style.COL + Style.PAD, -Style.M - Style.PADY)
 
 	-- The sync with the site: the guild and the site's data, then a row per part.
-	v.syncHeader = Style.Section(v, "sync", L.SYNC_HEADER, f.top, 1)
+	v.syncHeader = Style.Section(v, "sync", L.SYNC_HEADER, left, 1)
 	Style.Info(v.syncHeader, L.GUILD_HINT)
 	v.status = text(v, "GameFontHighlightSmall", CW)
 	v.status:SetPoint("TOPLEFT", v.syncHeader, "BOTTOMLEFT", 0, -6)
@@ -63,7 +69,7 @@ local function build(f)
 	local prev = v.status
 	for i, name in ipairs(PARTS) do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(CW, 30)
+		row:SetSize(CW, 34)
 		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
 		row.icon = Style.Icon(row, PART_ICONS[name], 16, "muted")
 		row.icon:SetPoint("LEFT", 0, 0)
@@ -83,7 +89,7 @@ local function build(f)
 	Style.Card(v, v.syncHeader, v.note)
 
 	-- The site's events.
-	v.eventsHeader = Style.Section(v, "events", L.EVENTS_HEADER, v.note)
+	v.eventsHeader = Style.Section(v, "events", L.EVENTS_HEADER, right, 1)
 	v.eventsEmpty = text(v, "GameFontHighlightSmall", CW, "dim")
 	v.eventsEmpty:SetPoint("TOPLEFT", v.eventsHeader, "BOTTOMLEFT", 0, -8)
 	v.events = {}
@@ -173,6 +179,8 @@ function UI.Refresh()
 	local site, t = Core.Site(data), Guild.Safe(time) or 0
 	local st = Sync.Compute(data, ChronicleCompanionForeverDB, t)
 	v.status:SetText(statusText(data, site, guild))
+	addon.LootUI.SetStatus(site and site.generated and string.format(L.SITE_DATA_FROM, at(site.generated),
+		Sync.Ago(L, t - site.generated)) or L.NO_SITE_DATA_GUILD, "sync")
 	for _, name in ipairs(PARTS) do
 		local row, p = v.parts[name], st.parts[name]
 		row.detail:SetText(detail(name, p, db))

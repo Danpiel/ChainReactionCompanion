@@ -49,6 +49,13 @@ function GetLootSlotLink(i) return slots[i] and slots[i].link end
 function GetLootSlotInfo(i) return 'icon', 'name', 1, nil, slots[i].quality end
 function GetMasterLootCandidate(_, i) return ({ 'Данпиэль', 'Тошка', 'Вася', 'Коля' })[i] end
 function GiveMasterLoot(slot, i) given[#given + 1] = { slot = slot, cand = i } end
+function hooksecurefunc(name, hook)
+	local original = _G[name]
+	_G[name] = function(...)
+		original(...)
+		hook(...)
+	end
+end
 
 ChronicleLootSync = { version = 1, generated = clock - 60, raids = { {
 	id = 42, title = 'MC', zone = 2717, instance = 409, starts = clock - 1800, status = 'locked', sr = 1,
@@ -195,6 +202,128 @@ assert(ChronicleCompanionForeverDB.loot.Awards[2].Deleted)
 local tomb = ChronicleCompanionForeverDB.loot.Awards[3]
 assert(tomb.Uid == 'site-5' and tomb.Deleted and tomb.Raid == 42)
 assert(next(Loot.Plus()) == nil)
+
+-- Given from the game's own loot window, outside the rolls: once the server empties the slot, the master looter is
+-- asked what for (Loot.asks, LootAsk.lua's window), and the answer is logged and told to the raid.
+do
+	local db = ChronicleCompanionForeverDB.loot
+	local logged, said, refreshed = #db.Awards, #sent, 0
+	addon.LootAsk = { Refresh = function() refreshed = refreshed + 1 end }
+	GiveMasterLoot(2, 3)
+	assert(#Loot.asks == 0, 'not given yet: the game may refuse')
+	fire('LOOT_SLOT_CLEARED', 1)
+	assert(#Loot.asks == 0, 'another slot')
+	fire('LOOT_SLOT_CLEARED', 2)
+	local q = Loot.asks[1]
+	assert(#Loot.asks == 1 and q.item.id == 16800 and q.name == 'Вася' and q.given and refreshed > 0)
+	assert(#db.Awards == logged and #sent == said, 'nothing logged before the answer')
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 1, 'asked once')
+	Loot.Answer('sr?')
+	assert(#Loot.asks == 1, 'no such answer')
+	Loot.Answer('ms')
+	local rec = db.Awards[logged + 1]
+	assert(#Loot.asks == 0 and rec.Name == 'Вася' and rec.Kind == 'ms' and rec.Item == 16800 and rec.Quality == 4 and rec.Roll == 0)
+	assert(sent[#sent].msg:find(tr('→ Вася (MS, now +1).', '→ Вася (MS, теперь +1).'), 1, true))
+	assert(Loot.Undo(rec.Uid) == nil and rec.Deleted)
+
+	-- Two in a row wait in turn; a disenchant is logged with the awards, adds no +1, can be undone.
+	GiveMasterLoot(2, 4)
+	fire('LOOT_SLOT_CLEARED', 2)
+	GiveMasterLoot(2, 3)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 2 and Loot.asks[1].name == 'Коля' and Loot.asks[2].name == 'Вася')
+	Loot.Answer('de')
+	local de = db.Awards[logged + 2]
+	assert(#Loot.asks == 1 and #db.Awards == logged + 2 and de.Name == 'Коля' and de.Kind == 'de')
+	assert(sent[#sent].msg:find('→ Коля (DE).', 1, true) and next(Loot.Plus()) == nil)
+	local awards = Loot.Awards()
+	assert(#awards == 2 and awards[2].kind == 'de', 'among what the raid got')
+	Loot.Undo(de.Uid)
+	assert(#Loot.Awards() == 1)
+	-- Closed without an answer: not logged, and the chat says how to.
+	said = #sent
+	Loot.DropAsk()
+	assert(#Loot.asks == 0 and #db.Awards == logged + 2 and #sent == said and printed[#printed]:find('/cr award Вася', 1, true))
+	Loot.DropAsk()
+	Loot.Answer('ms')
+	assert(#db.Awards == logged + 2, 'nothing waits')
+
+	-- Nothing to ask: one who reserved the item gets it as SR, and the winner of its rolls as they ended.
+	GiveMasterLoot(1, 2)
+	fire('LOOT_SLOT_CLEARED', 1)
+	rec = db.Awards[#db.Awards]
+	assert(#Loot.asks == 0 and rec.Name == 'Тошка' and rec.Kind == 'sr' and rec.Item == 18814)
+	Loot.Undo(rec.Uid)
+	Loot.Start(Loot.items[2])
+	fire('CHAT_MSG_SYSTEM', roll('Коля', 77, 1, 99))
+	Loot.Stop()
+	GiveMasterLoot(2, 4)
+	fire('LOOT_SLOT_CLEARED', 2)
+	rec = db.Awards[#db.Awards]
+	assert(#Loot.asks == 0 and not Loot.result and rec.Name == 'Коля' and rec.Kind == 'os' and rec.Roll == 77)
+	Loot.Undo(rec.Uid)
+	-- Someone else than the winner: asked, and the result no longer waits.
+	Loot.Start(Loot.items[2])
+	fire('CHAT_MSG_SYSTEM', roll('Коля', 77, 1, 99))
+	Loot.Stop()
+	GiveMasterLoot(2, 3)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 1 and Loot.asks[1].name == 'Вася' and not Loot.result)
+	Loot.DropAsk()
+
+	-- No question: an award of the addon's own, a green nobody reserved, a hand-out the server refused (the loot closes
+	-- with the item in it), loot outside the guild's raids, a master looter who is not an officer.
+	logged = #db.Awards
+	Loot.Award(Loot.items[2], 'Коля', 'os', 0)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 0 and #db.Awards == logged + 1)
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	GiveMasterLoot(3, 3)
+	fire('LOOT_SLOT_CLEARED', 3)
+	GiveMasterLoot(2, 3)
+	fire('LOOT_CLOSED')
+	fire('LOOT_SLOT_CLEARED', 2)
+	function GetInstanceInfo() return "Onyxia's Lair", 'raid', 9, '', 40, 0, false, 249 end
+	GiveMasterLoot(2, 3)
+	fire('LOOT_SLOT_CLEARED', 2)
+	GetInstanceInfo = instanceInfo
+	guildRank = 2
+	GiveMasterLoot(2, 3)
+	fire('LOOT_SLOT_CLEARED', 2)
+	guildRank = 1
+	assert(#Loot.asks == 0 and #db.Awards == logged + 1)
+
+	-- With the loot window's own opening off the question comes all the same: then the game's window gives the loot out.
+	st.AutoOpen = false
+	GiveMasterLoot(2, 3)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 1)
+	Loot.DropAsk()
+	st.AutoOpen = nil
+
+	-- Give (No roll, Give to…): the item goes at once, then the same question; a reserver's goes as SR without it.
+	local n = #given
+	Loot.Give(Loot.items[2], 'Вася')
+	assert(#given == n + 1 and given[#given].slot == 2 and given[#given].cand == 3 and #Loot.asks == 1)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 1, "the addon's own hand-out is not asked twice")
+	Loot.Answer('os')
+	assert(db.Awards[#db.Awards].Kind == 'os' and db.Awards[#db.Awards].Name == 'Вася')
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	Loot.Give(Loot.items[1], 'Тошка')
+	assert(#Loot.asks == 0 and db.Awards[#db.Awards].Kind == 'sr' and db.Awards[#db.Awards].Name == 'Тошка')
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	-- Not in the loot window: the answer is logged, and the player is told to trade it.
+	Loot.Give({ id = 99999, link = '[Thing]', name = 'Thing' }, 'Вася')
+	Loot.Answer('de')
+	assert(printed[#printed]:find(tr('over yourself', 'вручную'), 1, true) and db.Awards[#db.Awards].Item == 99999)
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	addon.LootAsk = nil
+	Loot.Cancel() -- the rolls above, over
+	assert(next(Loot.Plus()) == nil and not Loot.session and not Loot.result)
+	for i = #db.Awards, 4, -1 do db.Awards[i] = nil end
+end
 
 -- Without master loot the award is still logged, and the player is told to trade it.
 GiveMasterLoot = nil

@@ -403,55 +403,55 @@ assert(#due == 2 and due[1].id == 13 and due[2].id == 2)
 -- The cooldown between changes of reserves: a free reserve is filled at any time, a picked one is given back or
 -- swapped SR_COOLDOWN after the last change, wherever it was made.
 do
-	assert(S.SR_COOLDOWN == 300)
+	assert(S.SR_COOLDOWN == 30)
 	assert(S.Removes({ 1, 2 }, { 2 }) and S.Removes({ 1 }, { 2 }) and not S.Removes({ 1 }, { 1, 2 }) and not S.Removes(nil, { 1 }))
-	assert(S.Wait(nil, now) == 0 and S.Wait(0, now) == 0 and S.Wait(now - 100, now) == 200 and S.Wait(now - 400, now) == 0)
+	assert(S.Wait(nil, now) == 0 and S.Wait(0, now) == 0 and S.Wait(now - 10, now) == 20 and S.Wait(now - 40, now) == 0)
 	local loot = { { boss = 'B', items = { 1, 2, 3 } } }
 	local raid = { id = 7, status = 'open', sr = 2, loot = loot, hard = {},
-		mine = { status = 'yes', reserves = { 1 }, srChanged = now - 100 } }
+		mine = { status = 'yes', reserves = { 1 }, srChanged = now - 10 } }
 	-- The last change: the site's, the officer's record's, the player's own in game, whichever came last.
-	local m = { Pending = {}, SRAt = { [7] = now - 250 } }
-	assert(S.LastChange(m, raid) == now - 100 and S.LastChange(nil, raid) == now - 100)
-	m.SRAt[7] = now - 50
-	assert(S.LastChange(m, raid) == now - 50)
-	raid.held = { SRAt = now - 10 }
-	assert(S.LastChange(m, raid) == now - 10)
+	local m = { Pending = {}, SRAt = { [7] = now - 25 } }
+	assert(S.LastChange(m, raid) == now - 10 and S.LastChange(nil, raid) == now - 10)
+	m.SRAt[7] = now - 5
+	assert(S.LastChange(m, raid) == now - 5)
+	raid.held = { SRAt = now - 1 }
+	assert(S.LastChange(m, raid) == now - 1)
 	raid.held = nil
 	assert(S.LastChange({ Pending = {} }, { id = 8, mine = { reserves = {} } }) == 0)
 	-- The member's view: the free reserve at once, the picked one only after the cooldown; "no" gives all back.
 	local shown = S.Shown(m, raid)
-	local rec = S.Edit(shown, raid, { item = 2 }, 250)
+	local rec = S.Edit(shown, raid, { item = 2 }, 25)
 	assert(rec and same(rec.Reserves, { 1, 2 }))
-	local _, why = S.Edit(shown, raid, { item = 1 }, 250)
+	local _, why = S.Edit(shown, raid, { item = 1 }, 25)
 	assert(why == 'cooldown')
 	rec = S.Edit(shown, raid, { item = 1 }, 0)
 	assert(rec and #rec.Reserves == 0)
-	rec = S.Edit(shown, raid, { status = 'no' }, 250)
+	rec = S.Edit(shown, raid, { status = 'no' }, 25)
 	assert(rec and rec.Status == 'no' and #rec.Reserves == 0)
 
 	-- The officer's addon: against the site's last change, then against the record it keeps.
 	local sync = { uploaded = { signups = now - 1000 }, raids = { { id = 7, status = 'open', sr = 2, loot = loot, hard = {},
-		signups = { { name = 'Тошка', slug = 'toshka', status = 'yes', srChanged = now - 100 } }, declined = {},
+		signups = { { name = 'Тошка', slug = 'toshka', status = 'yes', srChanged = now - 10 } }, declined = {},
 		reserves = { { item = 1, name = 'Тошка', slug = 'toshka' } } } } }
 	local site = sync.raids[1]
-	assert(S.Answer(site, 'тошка').srChanged == now - 100)
+	assert(S.Answer(site, 'тошка').srChanged == now - 10)
 	local db = {}
 	local fill = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 1, 2 }, At = now }
 	assert(S.Cooldown(fill, site, db, sync) == 0 and fill.SRAt == now, 'a free reserve is filled at once')
 	local early = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 2 }, At = now }
-	assert(S.Cooldown(early, site, db, sync) == 200, 'a reserve given back within the cooldown')
-	local later = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 2 }, At = now + 200 }
-	assert(S.Cooldown(later, site, db, sync) == 0 and later.SRAt == now + 200)
-	local kept = S.Put(db, later, 'Данпиэль', now + 201)
-	assert(kept.SRAt == now + 200, 'the record keeps the last change')
-	local swap = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 3 }, At = now + 260 }
-	assert(S.Cooldown(swap, site, db, sync) == 240, 'counted from the record kept')
-	local keep = { Raid = 7, Name = 'Тошка', Status = 'maybe', Reserves = { 2 }, At = now + 260 }
-	assert(S.Cooldown(keep, site, db, sync) == 0 and keep.SRAt == now + 200, 'the same reserves keep the last change')
-	local no = { Raid = 7, Name = 'Тошка', Status = 'no', At = now + 260 }
+	assert(S.Cooldown(early, site, db, sync) == 20, 'a reserve given back within the cooldown')
+	local later = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 2 }, At = now + 20 }
+	assert(S.Cooldown(later, site, db, sync) == 0 and later.SRAt == now + 20)
+	local kept = S.Put(db, later, 'Данпиэль', now + 21)
+	assert(kept.SRAt == now + 20, 'the record keeps the last change')
+	local swap = { Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 3 }, At = now + 26 }
+	assert(S.Cooldown(swap, site, db, sync) == 24, 'counted from the record kept')
+	local keep = { Raid = 7, Name = 'Тошка', Status = 'maybe', Reserves = { 2 }, At = now + 26 }
+	assert(S.Cooldown(keep, site, db, sync) == 0 and keep.SRAt == now + 20, 'the same reserves keep the last change')
+	local no = { Raid = 7, Name = 'Тошка', Status = 'no', At = now + 26 }
 	assert(S.Cooldown(no, site, db, sync) == 0)
 	site.status = 'locked'
-	assert(S.Cooldown({ Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 3 }, At = now + 260 }, site, db, sync) == 0,
+	assert(S.Cooldown({ Raid = 7, Name = 'Тошка', Status = 'yes', Reserves = { 3 }, At = now + 26 }, site, db, sync) == 0,
 		'closed reserves are the site\'s to keep')
 
 	-- The member's own changes are forgotten as their signups are.

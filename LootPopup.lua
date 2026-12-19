@@ -1,23 +1,25 @@
--- The master looter's loot window: small and plain. It opens by itself when the master looter opens a boss's loot in
--- a guild raid (LootGame.lua, Loot.AutoOpens), and with every roll. One row per item worth a roll: its icon and link,
--- its reserves (SR, HR) under the name and three buttons: Roll (the guild's rolls), Random (the group numbered in the
--- raid chat, the master looter's /roll 1-N picks one: Loot.Random) and No roll (a list of the group: the item goes to
--- the one picked at once). Under the items, while a roll or a random runs or its result waits: who rolled, the result,
--- and one button for what comes next (Stop, Award, Reroll; when nobody rolled, a list of the group to give the item
--- to) beside Cancel. It closes with the
+-- The master looter's loot window. It opens by itself when the master looter opens a boss's loot in a guild raid
+-- (LootGame.lua, Loot.AutoOpens), and with every roll. Each item worth a roll has a card: its icon and link, its
+-- reserves (SR, HR) under the name and three buttons: Roll (the guild's rolls), Random (the group numbered in the raid
+-- chat, the master looter's /roll 1-N picks one: Loot.Random) and No roll (a list of the group: the item goes to the
+-- one picked at once, and unless they reserved it LootAsk.lua asks what for). While a roll or a random runs or its result waits, it opens under its item's card (or under the
+-- cards, once the item left the loot): the time left, who rolled, the result, and one big button for what comes next
+-- (Stop, Award, Reroll; when nobody rolled, a list of the group to give the item to) beside Cancel. It closes with the
 -- game's loot window unless a roll or a result waits. While it is open with the loot, the game's own loot window goes
 -- see-through for the master looter (Settings.HideGameLoot; the eye in the title brings it back). /cr loot shows or
--- hides it; it stays where it is dragged (settings.windows.loot). The main window's Loot tab shows what the raid got. The window, its rolls and awards are
--- the guild master's and the officers' (Loot.IsOfficer, guild rank 0 or 1, as on the site).
+-- hides it; it stays where it is dragged (settings.windows.loot). The main window's Loot tab shows what the raid got.
+-- The window, its rolls and awards are the guild master's and the officers' (Loot.IsOfficer, guild rank 0 or 1, as on
+-- the site).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local P = {}
 addon.LootPopup = P
 
-local W, PAD = 480, 14
-local ROLL_W, RANDOM_W, GIVE_W, GAP = 58, 70, 96, 4 -- a row's buttons
+local W, PAD, TOP = 500, 14, Style.BAR + 10
+local ROLL_W, RANDOM_W, GIVE_W, GAP = 62, 74, 100, 4 -- a card's buttons
 local ITEMS, ROLLS = 8, 5
-local ROW_H, LINE_H = 36, 15
+local CARD_H, CARD_GAP, LINE_H = 46, 6, 15
+local CW = W - 2 * PAD -- a card's width
 local f
 
 local function windows()
@@ -48,6 +50,7 @@ local function linkButton(parent, width, font)
 	end)
 	return b
 end
+P.LinkButton = linkButton
 
 -- The button under the rolls does what comes next: stop the rolls, award the winner or reroll a tie.
 local function onNext()
@@ -61,22 +64,14 @@ local function onNext()
 	end
 end
 
--- isReserver says name reserved the item in the raid the loot is for: given without a roll, it goes as SR.
-local function isReserver(item, name)
-	for _, res in ipairs(Core.Reserves(Loot.Raid(), item.id)) do
-		if Core.Fold(res.name) == Core.Fold(name) then return true end
-	end
-	return false
-end
-
--- choices are whom an item can go to without a roll: the group, its reservers first (SR), then everyone else (OS).
+-- choices are whom an item can go to without a roll: the group, its reservers first (SR), then everyone else.
 local function choices(item)
 	if not item then return {} end
 	local first, rest = {}, {}
 	for _, name in pairs(Loot.Present()) do
-		local sr = isReserver(item, name)
+		local sr = Loot.IsReserver(item, name)
 		local list = sr and first or rest
-		list[#list + 1] = { value = name, label = name, sub = Core.KIND_NAMES[sr and "sr" or "os"] }
+		list[#list + 1] = { value = name, label = name, sub = sr and Core.KIND_NAMES.sr or nil }
 	end
 	local function byName(a, b) return a.label < b.label end
 	table.sort(first, byName)
@@ -90,13 +85,8 @@ local function giveChoices()
 	return choices(Loot.result and Loot.result.item)
 end
 
--- giveTo gives an item to name without a roll: to a reserver as SR, to anyone else as OS.
-local function giveTo(item, name)
-	if item and name then Loot.Award(item, name, isReserver(item, name) and "sr" or "os", 0) end
-end
-
 local function give(name)
-	giveTo(Loot.result and Loot.result.item, name)
+	Loot.Give(Loot.result and Loot.result.item, name)
 end
 
 -- The game's loot window -------------------------------------------------------------------------------------------
@@ -180,33 +170,34 @@ local function create()
 		tip:SetText(veiled and L.POPUP_GAME_SHOW or L.POPUP_GAME_HIDE)
 	end)
 	-- What the loot holds beyond the rows (money, the items not worth a roll) is in the game's window.
-	f.rest = Style.Button(f, "", W - 2 * PAD, function() P.ToggleGameLoot() end, nil, 22, "loot")
+	f.rest = Style.Button(f, "", CW, function() P.ToggleGameLoot() end, nil, 22, "loot")
 
-	f.empty = text(f, "GameFontHighlightSmall", W - 2 * PAD, "dim")
-	f.empty:SetPoint("TOPLEFT", PAD, -54)
+	f.empty = text(f, "GameFontHighlightSmall", CW, "dim")
+	f.empty:SetPoint("TOPLEFT", PAD, -TOP - 2)
 
 	f.rows = {}
 	for i = 1, ITEMS do
 		local row = CreateFrame("Frame", nil, f)
-		row:SetSize(W - 2 * PAD, ROW_H - 4)
-		row:SetPoint("TOPLEFT", PAD, -52 - (i - 1) * ROW_H)
+		row:SetSize(CW, CARD_H)
+		row.card = Style.Panel(row, row, Style.C.panel, Style.C.line, 8, "BACKGROUND", 1)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(30, 30)
-		row.icon:SetPoint("LEFT", 0, 0)
+		row.icon:SetPoint("LEFT", 8, 0)
 		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
-		local tw = W - 2 * PAD - 30 - 10 - (ROLL_W + RANDOM_W + GIVE_W + 2 * GAP) - 6
+		local tw = CW - 16 - 30 - 10 - (ROLL_W + RANDOM_W + GIVE_W + 2 * GAP) - 8
 		row.link = linkButton(row, tw)
 		row.link:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 0)
+		row.over = Style.OverIcon(row.icon, row.link)
 		row.info = text(row, "GameFontHighlightSmall", tw)
 		row.info:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 10, 1)
 		row.info:SetWordWrap(false)
-		-- No roll: the group to pick from; the item goes at once (a reserver's as SR, anyone else's as OS).
+		-- No roll: the group to pick from; the item goes at once (Loot.Give).
 		row.give = Style.Dropdown(row, GIVE_W, function() return choices(row.item) end, function() return nil end,
-			function(name) giveTo(row.item, name) end, 24)
+			function(name) Loot.Give(row.item, name) end, 24)
 		function row.give:Refresh() self:SetText(L.NO_ROLL) end
 		row.give:Refresh()
-		row.give:SetPoint("RIGHT", 0, 0)
+		row.give:SetPoint("RIGHT", -8, 0)
 		Style.Tooltip(row.give, function(_, tt)
 			tt:AddLine(L.NO_ROLL_TT_HEAD)
 			tt:AddLine(L.NO_ROLL_TT, 1, 1, 1, true)
@@ -223,29 +214,38 @@ local function create()
 		f.rows[i] = row
 	end
 
-	-- The roll under way, on a card of its own.
+	-- The roll under way, opened under its item's card, gold edged.
 	local p = CreateFrame("Frame", nil, f)
-	p:SetSize(W - 2 * PAD, 10)
+	p:SetSize(CW, 10)
 	f.panel = p
-	p.ground = Style.Panel(p, p, Style.C.panel, Style.C.line, 8, "BACKGROUND", 1) -- goes with the card
-	p.item = linkButton(p, W - 2 * PAD - 20, "GameFontNormal")
-	p.item:SetPoint("TOPLEFT", 10, -9)
-	p.state = text(p, "GameFontHighlightSmall", W - 2 * PAD - 20, "muted")
+	p.ground = Style.Panel(p, p, Style.C.bg, Style.C.gold, 8, "BACKGROUND", 1, nil, 0.55)
+	p.item = linkButton(p, CW - 24, "GameFontNormal")
+	p.item:SetPoint("TOPLEFT", 12, -10)
+	p.state = text(p, "GameFontHighlightSmall", CW - 24, "muted")
 	p.state:SetPoint("TOPLEFT", p.item, "BOTTOMLEFT", 0, -3)
+	-- The time left of the rolls: a gold bar that runs down.
+	p.track = CreateFrame("Frame", nil, p)
+	p.track:SetSize(CW - 24, 4)
+	p.track:SetPoint("TOPLEFT", p.state, "BOTTOMLEFT", 0, -6)
+	Style.Round(p.track, p.track, Style.C.line, 1, 2, "ARTWORK", 0)
+	p.fill = CreateFrame("Frame", nil, p.track)
+	p.fill:SetSize(CW - 24, 4)
+	p.fill:SetPoint("LEFT", 0, 0)
+	Style.Round(p.fill, p.fill, Style.C.gold, 1, 2, "ARTWORK", 1)
 	p.lines = {}
 	for i = 1, ROLLS do
-		local fs = text(p, "GameFontHighlightSmall", W - 2 * PAD - 20)
-		fs:SetPoint("TOPLEFT", p.state, "BOTTOMLEFT", 0, -6 - (i - 1) * LINE_H)
+		local fs = text(p, "GameFontHighlightSmall", CW - 24)
+		fs:SetPoint("TOPLEFT", p.track, "BOTTOMLEFT", 0, -8 - (i - 1) * LINE_H)
 		fs:SetWordWrap(false)
 		p.lines[i] = fs
 	end
-	p.result = text(p, "GameFontNormal", W - 2 * PAD - 20, "gold")
-	p.next = Style.Button(p, L.STOP, 196, onNext, "primary", 26)
+	p.result = text(p, "GameFontNormal", CW - 24, "gold")
+	p.next = Style.Button(p, L.STOP, CW - 24 - 110, onNext, "primary", 30)
 	-- Nobody rolled: the item goes to whom the master looter picks from the group. The button keeps its label.
-	p.give = Style.Dropdown(p, 196, giveChoices, function() return nil end, give, 26)
+	p.give = Style.Dropdown(p, CW - 24 - 110, giveChoices, function() return nil end, give, 30)
 	function p.give:Refresh() self:SetText(L.GIVE_TO) end
 	p.give:Refresh()
-	p.cancel = Style.Button(p, L.CANCEL, 96, Loot.Cancel, nil, 26, "close")
+	p.cancel = Style.Button(p, L.CANCEL, 104, Loot.Cancel, nil, 30, "close")
 	p.cancel:SetPoint("LEFT", p.next, "RIGHT", 6, 0)
 end
 
@@ -269,70 +269,32 @@ end
 local function icon(id)
 	return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)) or 134400
 end
+P.Icon = icon
 
-function P.Refresh()
-	if not f or not f:IsShown() then return end
-	local raid, present = Loot.Raid(), Loot.Present()
-	f.subtitle:SetText(raid and raid.title or "")
-	local items = Loot.items or {}
-	local s, r, rr = Loot.session, Loot.result, Loot.random
-	local rolling = s and not s.closed
-	local busy = rolling or rr ~= nil
-	f.empty:SetText(#items == 0 and L.POPUP_EMPTY or "")
-	local y = #items == 0 and -54 - 22 or -52
-	for i, row in ipairs(f.rows) do
-		local it = items[i]
-		row.item = it
-		if it then
-			row.icon:SetTexture(icon(it.id))
-			row.link.link = it.link
-			row.link.text:SetText(it.link)
-			row.info:SetText(P.Label(raid, it, present))
-			row.roll:SetEnabled(not busy)
-			row.random:SetEnabled(not busy)
-			row.give:SetEnabled(not busy)
-			row:Show()
-			y = y - ROW_H
-		else
-			row:Hide()
-		end
-	end
+-- same says whether two loot entries are the same item of the loot.
+local function same(a, b)
+	return a == b or (a and b and a.link ~= nil and a.link == b.link and a.slot == b.slot)
+end
 
-	f.eye:SetShown(lootOpen and gameLoot() ~= nil)
-	local rest = lootOpen and veiled and math.max(0, (Loot.Safe(GetNumLootItems) or 0) - #items) or 0
-	f.rest:ClearAllPoints()
-	if rest > 0 then
-		f.rest:SetPoint("TOPLEFT", PAD, y - 2)
-		f.rest:SetText(string.format(L.POPUP_GAME_REST, rest))
-		f.rest:Show()
-		y = y - 28
-	else
-		f.rest:Hide()
-	end
-
-	local p = f.panel
+-- fillPanel writes the roll under way, a random or their result into the panel and gives its height, or nil when
+-- nothing runs or waits.
+local function fillPanel(p, s, r, rr, rolling, busy)
 	local item = (s and s.item) or (r and r.item) or (rr and rr.item)
-	if not item and #items == 0 and not f.manual then
-		f:Hide() -- the loot is given out or gone and no roll waits
-		return
-	end
-	if not item then
-		p:Hide()
-		f:SetHeight(-y + PAD - 4)
-		return
-	end
-	p:ClearAllPoints()
-	p:SetPoint("TOPLEFT", PAD, y - 4)
+	if not item then return nil end
 	p.item.link = item.link
 	p.item.text:SetText(item.link)
+	local left = rolling and math.max(0, (s.ends or 0) - (Loot.Safe(time) or 0)) or 0
 	if rr then
 		p.state:SetText(string.format(L.POPUP_RANDOM, #rr.names))
 	elseif rolling then
 		p.state:SetText(string.format(L.POPUP_ROLLING, s.mode == "sr" and L.MODE_SR or s.mode == "reroll" and L.MODE_REROLL
-			or "MS / OS", math.max(0, (s.ends or 0) - (Loot.Safe(time) or 0))))
+			or "MS / OS", left))
 	else
 		p.state:SetText(L.POPUP_DONE)
 	end
+	local full = math.max(1, Loot.Seconds and Loot.Seconds() or 20)
+	p.fill:SetWidth(math.max(1, (CW - 24) * math.min(1, left / full)))
+	p.track:SetShown(rolling and true or false)
 	local lines = {}
 	if s then
 		for _, roll in ipairs(s:Sorted()) do
@@ -373,8 +335,11 @@ function P.Refresh()
 		p.result:SetText("")
 	end
 	local resultH = (r and 18 or 0)
-	p.next:ClearAllPoints()
-	p.next:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
+	local function under(b)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
+	end
+	under(p.next)
 	if rolling then
 		p.next:SetText(L.STOP)
 		p.next:SetIcon("stop")
@@ -390,8 +355,7 @@ function P.Refresh()
 	else
 		p.next:Hide()
 	end
-	p.give:ClearAllPoints()
-	p.give:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
+	under(p.give)
 	p.give:SetShown(nobody and not busy and true or false)
 	p.cancel:ClearAllPoints()
 	if p.next:IsShown() then
@@ -399,12 +363,79 @@ function P.Refresh()
 	elseif p.give:IsShown() then
 		p.cancel:SetPoint("LEFT", p.give, "RIGHT", 6, 0)
 	else
-		p.cancel:SetPoint("TOPLEFT", p.lines[shown], "BOTTOMLEFT", 0, -10 - resultH)
+		under(p.cancel)
 	end
-	local ph = 9 + 18 + 3 + 14 + 6 + shown * LINE_H + resultH + 10 + 26 + 10
-	p:SetHeight(ph)
-	p:Show()
-	f:SetHeight(-y + 4 + ph + PAD)
+	return item, 10 + 18 + 3 + 14 + 10 + shown * LINE_H + resultH + 10 + 30 + 12
+end
+
+function P.Refresh()
+	if not f or not f:IsShown() then return end
+	local raid, present = Loot.Raid(), Loot.Present()
+	f.subtitle:SetText(raid and raid.title or "")
+	local items = Loot.items or {}
+	local s, r, rr = Loot.session, Loot.result, Loot.random
+	local rolling = s and not s.closed
+	local busy = rolling or rr ~= nil
+	local p = f.panel
+	local item, ph = fillPanel(p, s, r, rr, rolling, busy)
+	if not item and #items == 0 and not f.manual then
+		f:Hide() -- the loot is given out or gone and no roll waits
+		return
+	end
+	f.empty:SetText(#items == 0 and L.POPUP_EMPTY or "")
+	local y = #items == 0 and -TOP - 22 or -TOP
+	local placed = false
+	p:ClearAllPoints()
+	local function panelHere()
+		p:SetPoint("TOPLEFT", PAD, y + CARD_GAP - 2)
+		y = y - ph - CARD_GAP + 2
+		placed = true
+	end
+	for i, row in ipairs(f.rows) do
+		local it = items[i]
+		row.item = it
+		row:ClearAllPoints()
+		if it then
+			row:SetPoint("TOPLEFT", PAD, y)
+			row.icon:SetTexture(icon(it.id))
+			row.link.link = it.link
+			row.link.text:SetText(it.link)
+			row.info:SetText(P.Label(raid, it, present))
+			row.roll:SetEnabled(not busy)
+			row.random:SetEnabled(not busy)
+			row.give:SetEnabled(not busy)
+			row:Show()
+			y = y - CARD_H - CARD_GAP
+			if item and not placed and same(it, item) then panelHere() end
+		else
+			row:Hide()
+		end
+	end
+
+	f.eye:SetShown(lootOpen and gameLoot() ~= nil)
+	local rest = lootOpen and veiled and math.max(0, (Loot.Safe(GetNumLootItems) or 0) - #items) or 0
+	f.rest:ClearAllPoints()
+	if rest > 0 then
+		f.rest:SetPoint("TOPLEFT", PAD, y)
+		f.rest:SetText(string.format(L.POPUP_GAME_REST, rest))
+		f.rest:Show()
+		y = y - 22 - CARD_GAP
+	else
+		f.rest:Hide()
+	end
+
+	if item and not placed then
+		p:SetPoint("TOPLEFT", PAD, y)
+		y = y - ph - CARD_GAP
+		placed = true
+	end
+	if item then
+		p:SetHeight(ph)
+		p:Show()
+	else
+		p:Hide()
+	end
+	f:SetHeight(-y + PAD - CARD_GAP)
 end
 
 -- Show opens the window (made the first time). One opened by hand (manual: /cr loot, a button) stays without loot;

@@ -162,7 +162,8 @@ function Core.DB(saved)
 	return db
 end
 
-local KINDS = { sr = true, ms = true, os = true }
+-- The rules an item is given by; de: given to be disenchanted.
+local KINDS = { sr = true, ms = true, os = true, de = true }
 Core.KINDS = KINDS
 
 -- Record adds an award to the log: a = {Raid, Zone, Item, ItemName, Quality, Name, Slug, Kind, Roll, At, By}; prefix
@@ -545,7 +546,7 @@ end
 
 -- Texts for the raid chat ------------------------------------------------------------------------------------------
 
-local KIND_NAMES = { sr = "SR", ms = "MS", os = "OS" }
+local KIND_NAMES = { sr = "SR", ms = "MS", os = "OS", de = "DE" }
 Core.KIND_NAMES = KIND_NAMES
 
 local function list(names, max)

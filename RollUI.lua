@@ -1,6 +1,7 @@
--- The loot window of everyone in the raid (RollGame.lua): what the boss dropped, row by row with how each item goes
--- (HR, SR and who reserved it, MS / OS) and how it went; under the rows, the rolls for an item: how long they last,
--- buttons for main spec, off spec and pass (or SR, or the reroll), who rolled what, best first, and how it ended. It
+-- The loot window of everyone in the raid (RollGame.lua). On top, the rolls for an item on a gold-edged card: how long
+-- they last, big buttons for main spec, off spec and pass (or SR, or the reroll), who rolled what, best first, and how
+-- it ended; under it what the boss dropped ("Next in the loot"), row by row with how each item goes (HR, SR and who
+-- reserved it, MS / OS) and how it went. It
 -- opens when the master looter's addon tells what dropped or opens the rolls, unless switched off in the Settings tab,
 -- and goes by itself a while after the last rolls ended, unless the mouse is on it. /cr rolls shows or hides it; it
 -- stays where it is dragged (settings.windows.rolls).
@@ -9,9 +10,9 @@ local Core, R, L, Style = addon.LootCore, addon.Roll, addon.L, addon.Style
 local UI = {}
 addon.RollUI = UI
 
-local W, PAD = 340, 14
+local W, PAD, TOP = 380, 14, Style.BAR + 10
 local ITEMS, ROLLS = 8, 6
-local ROW_H, LINE_H = 34, 15
+local ROW_H, LINE_H, BUTTON_H = 34, 15, 34
 local LINGER = 25 -- seconds the window stays after the last rolls ended
 local f
 
@@ -115,13 +116,13 @@ local function create()
 	end)
 
 	f.empty = text(f, "GameFontHighlightSmall", W - 2 * PAD, "dim")
-	f.empty:SetPoint("TOPLEFT", PAD, -54)
+	f.empty:SetPoint("TOPLEFT", PAD, -TOP - 2)
+	f.lootHead = Style.Head(f, "loot", L.RW_NEXT, W - 2 * PAD)
 
 	f.rows = {}
 	for i = 1, ITEMS do
 		local row = CreateFrame("Frame", nil, f)
 		row:SetSize(W - 2 * PAD, ROW_H - 4)
-		row:SetPoint("TOPLEFT", PAD, -52 - (i - 1) * ROW_H)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(28, 28)
 		row.icon:SetPoint("LEFT", 0, 0)
@@ -130,6 +131,7 @@ local function create()
 		local tw = W - 2 * PAD - 28 - 10 - 96
 		row.link = linkButton(row, tw)
 		row.link:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 0)
+		row.over = Style.OverIcon(row.icon, row.link)
 		row.info = text(row, "GameFontHighlightSmall", tw)
 		row.info:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 10, 1)
 		row.info:SetWordWrap(false)
@@ -144,7 +146,7 @@ local function create()
 	local c = CreateFrame("Frame", nil, f)
 	c:SetSize(W - 2 * PAD, 10)
 	f.card = c
-	c.ground = Style.Panel(c, c, Style.C.panel, Style.C.line, 8, "BACKGROUND", 1)
+	c.ground = Style.Panel(c, c, Style.C.panel, Style.C.gold, 8, "BACKGROUND", 1, nil, 0.55)
 	local iw = W - 2 * PAD - 20
 	c.icon = c:CreateTexture(nil, "ARTWORK")
 	c.icon:SetSize(34, 34)
@@ -153,6 +155,7 @@ local function create()
 	Style.Round(c, c.icon, Style.C.gold, 0.6, 4, "BORDER", 0, -1)
 	c.item = linkButton(c, iw - 44, "GameFontNormal")
 	c.item:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, -1)
+	c.over = Style.OverIcon(c.icon, c.item)
 	c.state = text(c, "GameFontHighlightSmall", iw - 44, "muted")
 	c.state:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 2)
 	c.state:SetWordWrap(false)
@@ -168,7 +171,7 @@ local function create()
 	c.bar.fill:SetWidth(iw)
 	c.buttons = {}
 	for _, choice in ipairs(CHOICES) do
-		local b = Style.Button(c, L.RW_BUTTONS[choice], 96, function() R.Choose(choice) end, LOOK[choice], 28, ICON[choice])
+		local b = Style.Button(c, L.RW_BUTTONS[choice], 96, function() R.Choose(choice) end, LOOK[choice], BUTTON_H, ICON[choice])
 		b.choice = choice
 		c.buttons[choice] = b
 	end
@@ -229,10 +232,29 @@ function UI.Refresh()
 	f.subtitle:SetText((list or r) and string.format(L.RW_BY, (r or list).by or "?") or "")
 	local items = list and list.items or {}
 	f.empty:SetText(#items == 0 and not r and L.RW_EMPTY or "")
-	local y = (#items == 0 and not r) and -54 - 22 or -52
+	local y = (#items == 0 and not r) and -TOP - 22 or -TOP
+	local c = f.card
+	c:ClearAllPoints()
+	if r then
+		c:SetPoint("TOPLEFT", PAD, y)
+		y = y - UI.FillCard(c, r) - 12
+		c:Show()
+	else
+		c:Hide()
+	end
+
+	-- What the boss dropped, under the rolls.
+	f.lootHead:ClearAllPoints()
+	f.lootHead:SetShown(#items > 0)
+	if #items > 0 then
+		f.lootHead:SetPoint("TOPLEFT", PAD, y)
+		y = y - 18 - 6
+	end
 	for i, row in ipairs(f.rows) do
 		local e = items[i]
+		row:ClearAllPoints()
 		if e then
+			row:SetPoint("TOPLEFT", PAD, y)
 			row.icon:SetTexture(icon(e.id))
 			setItem(row.link, e.item)
 			row.info:SetText(rowInfo(e, me))
@@ -243,15 +265,11 @@ function UI.Refresh()
 			row:Hide()
 		end
 	end
+	f:SetHeight(-y + PAD - 4)
+end
 
-	local c = f.card
-	if not r then
-		c:Hide()
-		f:SetHeight(-y + PAD - 4)
-		return
-	end
-	c:ClearAllPoints()
-	c:SetPoint("TOPLEFT", PAD, y - 4)
+-- FillCard writes the rolls r into the card c and gives its height.
+function UI.FillCard(c, r)
 	c.icon:SetTexture(icon(r.item.id))
 	setItem(c.item, r.item)
 	local left = math.max(0, (r.ends or 0) - now())
@@ -276,7 +294,7 @@ function UI.Refresh()
 			b:Show()
 		end
 		c.mine:SetText("")
-		cy = cy - 28 - 8
+		cy = cy - BUTTON_H - 8
 	else
 		local mine = R.Mine()
 		local s = ""
@@ -316,8 +334,7 @@ function UI.Refresh()
 	if res ~= "" then cy = cy - 6 - 16 end
 	local ch = -cy + 10
 	c:SetHeight(ch)
-	c:Show()
-	f:SetHeight(-y + 4 + ch + PAD)
+	return ch
 end
 
 -- Tick keeps the seconds and the bar going, and lets the window go LINGER seconds after the last rolls ended (not

@@ -107,20 +107,22 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
 1.3.0 also makes the module the guild's tool in one window, flat and in the site's colours, with tabs. Since
 1.9.0 the tabs go by guild rank: the guild master and officers have all five, everyone else **Raid** (the signup),
 **Craft** and **Settings**, and the window opens on Raid for them. CR Sidekick is needed by officers; for members it is optional
-(log uploads, the site's data at hand).
+(log uploads, the site's data at hand). The window is wide: the tabs stand in a column on the left, the tab beside
+them (a list on the left and the picked entry's cards on the right, or two columns of cards), and a strip at the
+bottom says how the tab stands.
 
-- **Loot** (officers) — the site raid card (a dropdown picks the raid: by itself, by the instance and the time, or one of the
-  site's raids, the latest first; **Loot window** opens the roll window) and under it
-  everything the raid got and who it went to: icon, item (quality colour, tooltip), → recipient, SR / MS / OS with
-  the +N, time. The latest award is at the bottom, the mouse wheel scrolls, the header counts items and players.
-  Awards from the game's log and those officers entered on the site (marked with a sync icon) are listed;
-  shift-click on the mark undoes an award.
-- **Raid** — for officers, the site's raids as a list (as CR Sidekick wrote them: from 3 days back to 14 days ahead,
-  soonest first); a raid starting within three hours has an **Invite (N)** button on its row. A click on a raid opens
-  its details (title, start, SR per character, Open SR / Close SR / Finish the raid) and below them the sign-ups and
-  **Invite sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid
-  first, "maybe" answers only when ticked. **Randoms' SR** (`/cr guest Name [item]`) enters the soft reserves of a
-  random from outside the guild by hand: the name typed or taken from the target, the items ticked in the raid's loot
+- **Loot** (officers) — on the left the raid the loot is for (by itself, by the instance and the time, or one of the
+  site's raids, the latest first) and **Loot window**, which opens the loot window; on the right everything the raid
+  got and who it went to: icon, item (quality colour, tooltip), recipient, SR / MS / OS with the +N, time. The latest
+  award is at the bottom, the mouse wheel scrolls, the header counts items and players. Awards from the game's log and
+  those officers entered on the site (marked with a sync icon) are listed; shift-click on the arrow of a row undoes an award.
+- **Raid** — for officers, the site's raids listed on the left (as CR Sidekick wrote them: from 3 days back to 14 days
+  ahead, soonest first) and the one picked on the right; with none picked, the first one still to come. A switch over
+  the raid gives it three faces: **My signup**, **Manage** and **Randoms · N**. Manage holds the raid's card (title,
+  start, SR per character), the gathering card, Open SR / Close SR / Finish the raid, and the sign-ups. **Invite the
+  sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid first,
+  "maybe" answers only when ticked. **Randoms** (`/cr guest Name [item]`) enters the soft reserves of a random from
+  outside the guild by hand: the name typed or taken from the target, the items ticked in the raid's loot
   list (until the raid is done, SR closed too, within its SR); they count in the rolls at once and reach the site at
   the next `/reload`, where the random is the raid's guest. The raid the loot is for is picked on the Loot tab. **Gather in guild chat** (`/cr gather [minutes|stop]`) calls the guild to
   the raid in guild chat and, for the minutes set (15 by default, 1–120), invites whoever answers there with an
@@ -135,8 +137,9 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   site's data between themselves when one has newer, and a member's addon may hand on an officer's data (marked so in
   the view) when no officer is online; opening the window asks for fresh data (every 30 s at most). After a login or a reload, a coming raid the character has not answered
   opens its signup by itself, once, never in combat or an instance (off in Settings → Raid).
-- **Craft** (`/cr craft [query]`, everyone) — the guild's craft orders: search the crafts catalog by name, in Russian
-  or English, or shift-click an item while the field is active; pick a recipe, a crafter (not yourself) and a note,
+- **Craft** (`/cr craft [query]`, everyone) — the guild's craft orders: search the crafts catalog by name as you type,
+  in Russian or English, or shift-click an item while the field is active; each recipe shows the item it makes (icon,
+  name in its quality's colour, slot, item level, the game's tooltip on hover); pick a recipe, a crafter (not yourself) and a note,
   and **Order**. **My orders** and **Orders to me** show each order's state in plain words (not sent, with an officer,
   awaits an answer, taken, done, declined, cancelled) with **Cancel**, **Take**, **Done** and **Decline** as the
   site's status allows. The crafters' skill shows in the recipe's colour, as in the game's profession window
@@ -146,18 +149,20 @@ the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
   message to an officer with CR Sidekick online, whose addon keeps them until Sidekick takes them to the site; with
   none online they wait. The chat says once a session how many orders await your answer, and when one of your
   orders was taken, done or declined. See [docs/crafts.md](docs/crafts.md) (in Russian).
-- **Guild** (officers) — how the data stands with the site (when Sidekick wrote it, what of the awards, roster, bank and
-  calendar is uploaded or still waits for a `/reload`), the site's events for the calendar, the roster changes.
-- **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — everyone's cards:
+- **Guild** (officers) — on the left how the data stands with the site (when Sidekick wrote it, what of the awards,
+  roster, bank and calendar is uploaded or still waits for a `/reload`); on the right the site's events for the
+  calendar and the roster changes.
+- **Settings** (`/cr config`, right-click on the icon, or Options → AddOns → Chain Reaction) — everyone's cards, in two columns:
   combat logging with the minimap icon; invites (accept group invites from guild members; invite whoever whispers one
   of the keywords, `inv, инв, +` by default, or writes one in guild chat when that is on; guild members only if
   wanted; keyword invites are on by default for the guild master and officers only); the raid (the signup that opens
   by itself, everyone's roll window). The officers' **Loot** card: the loot window opening with a boss's loot, hiding
   the game's loot window while the loot is given out here, the roll length.
 
-The window's title bar shows a **Waits for /reload: N** pill, only while something does: raid edits, members'
+The window's bottom strip shows a **Waits for /reload: N** pill, only while something does: raid edits, members'
 signups, craft orders and answers, awards and guild data for the site. Its tooltip lists them; a click reloads. It
-counts only what this computer's Sidekick takes, so a member without Sidekick never sees it. `/cr help` gives members
+counts only what this computer's Sidekick takes, so a member without Sidekick never sees it; with nothing waiting, the
+strip says everything is on the site. `/cr help` gives members
 five commands (`/cr`, `/cr signup`, `/cr craft`, `/cr rolls`, `/cr config`) and officers the loot and raid ones
 besides; `/cr awards` (once
 `/cr log`, which still works) prints the raid's awards.
@@ -169,7 +174,7 @@ See [docs/raid.md](docs/raid.md) (in Russian).
 The master looter gets a small loot window, separate from the main window. It opens by itself when the master looter
 opens a boss's loot in a guild raid (loot method Master Looter, you hand out the loot, the site has a raid for this
 instance within a day; Settings → Loot switches this off) and with every roll (`/cr roll`). Each item worth
-rolling (rare or better, or reserved) has a row: icon, link, under it the SR names, the HR note or "MS / OS", and
+rolling (rare or better, or reserved) has a card: icon, link, under it the SR names, the HR note or "MS / OS", and
 reservers who are not in the raid, and three buttons:
 
 - **Roll**: the guild's rolls (SR > MS+1 > OS).
@@ -177,12 +182,13 @@ reservers who are not in the raid, and three buttons:
   candidates for the item while it lies in the loot window, else everyone online) and rolls the game's own `/roll 1-N`
   for you: the server's number picks who gets it, in the chat for all to see. The result waits for **Award**, as OS
   (no +1). Without `RandomRoll` the addon asks you to type `/roll N`.
-- **No roll**: a list of the group (reservers first, as SR, then everyone else, as OS); a pick gives the item at once.
+- **No roll**: a list of the group (reservers first, as SR, then everyone else); a pick gives the item at once, and for
+  anyone but a reserver a window asks what it was for (below).
 
-Under the items, while a roll or a random runs or its result waits: who
-rolled (best first), the result, and one button for what comes next (**Stop** while rolling, **Award** to the winner,
+While a roll or a random runs or its result waits, it opens under its item's card (under all the cards once the item
+left the loot): the seconds left as a bar, who rolled (best first), the result, and one big button for what comes next (**Stop** while rolling, **Award** to the winner,
 **Reroll** on a tie) next to **Cancel**; when nobody rolled, a **Give to…** list of the group (the item's reservers
-first, as SR, then everyone else, as OS) awards the item. The window closes with the game's loot window unless a roll
+first, as SR, then everyone else) gives the item, with the same question. The window closes with the game's loot window unless a roll
 or its result waits. `/cr loot` opens or closes it by hand, as does the **Loot window** button on the Loot tab. It remembers its
 position.
 
@@ -193,6 +199,14 @@ makes it see-through again; the **More in the loot: N · game window** button (m
 same. The game's window is itself again when the loot closes, when this window goes or with the setting off; another
 addon's loot window is left alone.
 
+An item given outside the rolls — from the game's own loot window, with **No roll** or with **Give to…** — brings up a
+small window that asks the master looter what it was for: **MS**, **OS** or **Disenchant** (`LootAsk.lua`). The answer
+logs the award and tells the raid; the close button leaves it out of the log. A reserver's item (SR) and one given to
+the winner of its rolls are logged without asking. A disenchant adds no +1 and goes to the site like any award.
+`/cr award Name sr|ms|os|de [item]` does the same by hand.
+
+An item's tooltip shows under the mouse on its icon as well as on its name.
+
 ### Everyone's roll window
 
 Every addon in the raid or party shows the drop in a roll window of its own (`RollGame.lua`, `RollUI.lua`;
@@ -200,12 +214,12 @@ Every addon in the raid or party shows the drop in a roll window of its own (`Ro
 player: a drop with their reserve, rolls they have buttons in, an item they won or got; other news only refreshes it
 when it is open. The master looter's addon (the guild master's or an officer's)
 tells the group over addon messages what the boss dropped, when the rolls for an item open and how they ended, and who
-got it; only messages from an officer in your group count. The window lists the items with how each goes (HR, SR with
-the reservers and your own SR in gold, MS / OS) and how it went. While rolls run, a card shows the seconds, the +1
-and who rolled, with buttons: **MS** and **OS** when anyone rolls, **SR** for a reserver in an SR roll, **Reroll**
+got it; only messages from an officer in your group count. While rolls run, a card on top shows the seconds as a bar, the +1
+and who rolled, with big buttons: **MS** and **OS** when anyone rolls, **SR** for a reserver in an SR roll, **Reroll**
 for one of those tied, and **Pass**. A roll button runs the game's own `/roll` (1–100 for MS and SR, 1–99 for OS), so
 the number is the server's and the master looter's addon reads it from the chat as before, and whispers the choice
-to the master looter, whose loot window then lists who passed. The window goes by itself a while after the last rolls
+to the master looter, whose loot window then lists who passed. Under the card, **Next in the loot** lists the items
+with how each goes (HR, SR with the reservers and your own SR in gold, MS / OS) and how it went. The window goes by itself a while after the last rolls
 ended, unless it was opened by hand.
 
 **Officers only.** Only the guild master and officers (guild rank index 0 or 1, the site's `GUILD_OFFICER_RANK`) give
@@ -219,7 +233,7 @@ the drops and the results in the roll window.
 
 WoW reads addon files only at login and `/reload`. `LootSync.lua`, which CR Sidekick rewrites about once a minute,
 therefore reaches the game only with a reload: a raid created on the site while you play shows after `/reload`. The
-list's head says from when the site's data is; the title bar's pill counts the changes waiting and reloads.
+Raid tab's bottom strip says from when the site's data is; the pill there counts the changes waiting and reloads.
 
 Changes made in the Raid tab (SR open or closed, finished, title, start, SR per character) are stored in
 `ChronicleCompanionForeverDB.loot.RaidEdits`, one record per raid (`Uid`, `Raid`, `Changed`, `By` and the changed

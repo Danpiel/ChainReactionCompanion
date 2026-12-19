@@ -10,7 +10,7 @@ local P = {}
 addon.LogPrompt = P
 
 local W = 360
-local TOP = 56 -- where the text starts, under the title bar
+local TOP = Style.BAR + 14 -- where the text starts, under the title bar
 local f -- the prompt, made when first due
 
 local function create()

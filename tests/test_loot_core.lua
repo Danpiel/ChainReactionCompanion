@@ -104,6 +104,19 @@ assert(Core.Plus(Core.RaidAwards(db, raid, 1003960))['коля'] == 1)
 Core.Prune(db, 1003000 + Core.KEEP + 750)
 assert(#db.Awards == 2 and Core.Find(db, 'site-1') and Core.Find(db, loose.Uid))
 
+-- A disenchant is an award like the others, but adds no +1.
+do
+	local d, r = Core.DB({}), { id = 7, zone = 2717 }
+	local de = Core.Record(d, { Raid = 7, Item = 5, Quality = 4, Name = 'Вася', Kind = 'de' }, 'P', 100)
+	Core.Record(d, { Raid = 7, Item = 6, Quality = 4, Name = 'Вася', Kind = 'ms' }, 'P', 101)
+	assert(#d.Awards == 2 and d.Awards[1] == de and de.Kind == 'de')
+	local list = Core.RaidAwards(d, r, 200)
+	assert(#list == 2 and list[1].kind == 'de' and list[1].name == 'Вася' and list[2].kind == 'ms')
+	assert(Core.Plus(list)['вася'] == 1, 'the MS win alone')
+	assert(Core.AwardText('[X]', 'Вася', 'de', 1) == '[X] → Вася (DE).')
+	assert(Core.Undo(d, de.Uid, nil, r, 300) and de.Deleted and #Core.RaidAwards(d, r, 300) == 1)
+end
+
 -- Rolls: reservers only, one roll each, 1-100.
 local s = Core.NewSession({ item = { id = 1 }, mode = 'sr', eligible = { 'Тошка', 'Вася' } })
 assert(s:Add('Тошка', 40, 1, 100))

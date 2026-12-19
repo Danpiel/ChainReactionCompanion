@@ -432,11 +432,12 @@ officer.inject('S,42,no,-,-,' .. clock, 'GUILD', 'Тошка-Forever')
 officer.inject('S,42,no,-,-,' .. clock, 'WHISPER', 'Данпиэль-Forever')
 assert(kinds('Данпиэль', mark) == 'N>Тошка N>Тошка', kinds('Данпиэль', mark))
 assert(officer.addon.SignupCore.Find(officer.db(), 42, 'Тошка').Status == 'yes')
--- A signup giving a reserve back within five minutes of the member's last change is refused.
+-- A signup giving a reserve back within 30 seconds of the member's last change is refused (made ten seconds after it:
+-- the game's clock here has run past the cooldown since).
 local tosh = officer.addon.SignupCore.Find(officer.db(), 42, 'Тошка')
 assert(tosh.SRAt == tosh.At and #tosh.Reserves == 2, 'the record keeps when the reserves changed')
 mark = #wire
-officer.inject('S,42,yes,-,18011,' .. clock, 'WHISPER', 'Тошка-Forever')
+officer.inject('S,42,yes,-,18011,' .. (tosh.SRAt + 10), 'WHISPER', 'Тошка-Forever')
 assert(message('Данпиэль', 'N', mark).text:find(',cooldown$'))
 assert(#officer.addon.SignupCore.Find(officer.db(), 42, 'Тошка').Reserves == 2)
 -- Another version's frames, and messages of another prefix, are ignored.

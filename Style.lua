@@ -14,14 +14,21 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 Style.ICON = MEDIA .. "Guild"
 Style.ICON_REC = MEDIA .. "GuildRec"
 
--- The /crl window and its layout: cards stand MARGIN inside the window, their content PAD (sides) and PADY (top and
--- bottom) inside the cards, GAP between cards. CW is the content's width; NEXT puts a card's header under the last
--- line of the card above. TOP is where the first card's header starts.
-Style.W, Style.H = 470, 680
-Style.MARGIN, Style.PAD, Style.PADY, Style.GAP = 12, 12, 9, 8
-Style.CW = Style.W - 2 * (Style.MARGIN + Style.PAD)
+-- The /cr window and its layout. The window is wide: a title bar (BAR high) on top, a column of tabs (NAV wide) on
+-- the left, a status strip (FOOT high) at the bottom, and the tab's view in the body between them (BW by BH). A view
+-- is either a list beside its details (the list's column LW wide, the details RW wide inside their margins) or two
+-- columns of cards (each COL wide, its content CW). M is the margin around a view's content, PAD and PADY the
+-- content's distance from a card's edge, GAP the space between cards; NEXT puts a card's header under the last line of
+-- the card above.
+Style.W, Style.H = 820, 520
+Style.BAR, Style.FOOT, Style.NAV = 42, 30, 104
+Style.BW, Style.BH = Style.W - Style.NAV, Style.H - Style.BAR - Style.FOOT
+Style.M, Style.PAD, Style.PADY, Style.GAP = 12, 12, 9, 8
+Style.LW = 200
+Style.RW = Style.BW - Style.LW - 2 * 14
+Style.COL = math.floor((Style.BW - 3 * Style.M) / 2)
+Style.CW = Style.COL - 2 * Style.PAD
 Style.NEXT = -(2 * Style.PADY + Style.GAP)
-Style.TOP = -92
 
 -- The site's palette (style.css :root) and a few shades of it for hover, as hex for |c codes and as 0..1 for
 -- textures and fonts.
@@ -476,6 +483,17 @@ function Style.IconButton(parent, icon, size, onClick, hoverColor, iconSize)
 	return b
 end
 
+-- OverIcon makes an item's icon (a texture) answer the mouse as the button with the item's name does: the same tooltip,
+-- the same shift-click.
+function Style.OverIcon(icon, link)
+	local b = CreateFrame("Button", nil, link:GetParent())
+	b:SetAllPoints(icon)
+	for _, script in ipairs({ "OnEnter", "OnLeave", "OnClick" }) do
+		b:SetScript(script, function(_, ...) link:GetScript(script)(link, ...) end)
+	end
+	return b
+end
+
 -- Tab is a tab of a segmented strip: an icon and a label, muted until SetActive(true) lifts it onto a soft pill in
 -- gold.
 function Style.Tab(parent, label, w, onClick, icon)
@@ -541,6 +559,12 @@ function Style.Check(parent, label, get, set, w)
 	fs:SetPoint("RIGHT", c, "RIGHT", 0, 0)
 	fs:SetWordWrap(false)
 	fs:SetText(label)
+	-- A label too long for one line takes two.
+	if width(fs) > (w or 300) - 24 then
+		c:SetHeight(28)
+		fs:SetWordWrap(true)
+		if fs.SetMaxLines then fs:SetMaxLines(2) end
+	end
 	c.label = fs
 	local function paint(self)
 		local on, over = self:IsEnabled(), self:IsMouseOver()
@@ -574,7 +598,8 @@ function Style.Edit(parent, w, commit, reset)
 	local e = CreateFrame("EditBox", nil, parent)
 	e:SetSize(w, 24)
 	e:SetAutoFocus(false)
-	e:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+	-- The interface's font, not the chat's: a big chat font would not fit the fields.
+	e:SetFontObject(GameFontHighlight or GameFontHighlightSmall)
 	e:SetTextInsets(9, 9, 0, 0)
 	e:SetMaxLetters(200)
 	local panel = Style.Panel(e, e, C.bg, C.edge, 6, "BACKGROUND", 0)
@@ -604,25 +629,188 @@ function Style.Info(header, text, anchor)
 	return b
 end
 
--- Section is a card's header row under anchor (y below it, the next card's place by default; dx when anchor stands
--- that far right of the content's edge): an icon and a gold title; SetText changes the title, .right is a muted text
--- at its right end. It is as wide as the content (Style.CW).
-function Style.Section(parent, icon, label, anchor, y, dx)
+-- Head is a header row w wide: an icon and a gold title, cut where it would run into .right, a muted text at the
+-- row's right end. SetText changes the title.
+function Style.Head(parent, icon, label, w)
 	local h = CreateFrame("Frame", nil, parent)
-	h:SetSize(Style.CW, 18)
-	h:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -(dx or 0), y or Style.NEXT)
+	h:SetSize(w or Style.CW, 18)
 	h.icon = Style.Icon(h, icon, 15, "gold")
 	h.icon:SetPoint("LEFT", 0, 0)
-	h.label = Style.Text(h, "GameFontNormal", nil, "gold")
-	h.label:SetPoint("LEFT", h.icon, "RIGHT", 7, 0)
-	h.label:SetWordWrap(false)
 	h.right = Style.Text(h, "GameFontHighlightSmall", nil, "muted")
 	h.right:SetPoint("RIGHT", 0, 0)
 	h.right:SetJustifyH("RIGHT")
+	h.label = Style.Text(h, "GameFontNormal", nil, "gold")
+	h.label:SetPoint("LEFT", h.icon, "RIGHT", 7, 0)
+	h.label:SetPoint("RIGHT", h.right, "LEFT", -6, 0)
+	h.label:SetWordWrap(false)
 	function h:SetText(s) self.label:SetText(s) end
 	function h:GetText() return self.label:GetText() end
 	h:SetText(label)
 	return h
+end
+
+-- Section is a card's header (Head) under anchor (y below it, the next card's place by default; dx when anchor stands
+-- that far right of the content's edge), w wide (a column's content by default).
+function Style.Section(parent, icon, label, anchor, y, dx, w)
+	local h = Style.Head(parent, icon, label, w)
+	h:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -(dx or 0), y or Style.NEXT)
+	return h
+end
+
+-- Box is a card of a set size: a frame with the card's rounded ground, to hold what is made on it.
+function Style.Box(parent, w, h, fill, border, radius)
+	local b = CreateFrame("Frame", nil, parent)
+	b:SetSize(w, h)
+	b.panel = Style.Panel(b, b, fill or C.panel, border or C.line, radius or 8, "BACKGROUND", 1)
+	return b
+end
+
+-- Label is a muted caption w wide and h high (a form row's name), its text centred vertically.
+function Style.Label(parent, s, w, h)
+	local fs = Style.Text(parent, "GameFontHighlightSmall", w, "dim")
+	fs:SetHeight(h or 24)
+	fs:SetJustifyV("MIDDLE")
+	fs:SetWordWrap(false)
+	fs:SetText(s or "")
+	return fs
+end
+
+-- Rule is a one pixel line of the cards' border colour across (or, vertical, down) parent; the caller places it.
+function Style.Rule(parent, vertical)
+	local t = parent:CreateTexture(nil, "BORDER")
+	t:SetTexture(WHITE)
+	t:SetVertexColor(rgb(C.line))
+	if vertical then t:SetWidth(1) else t:SetHeight(1) end
+	return t
+end
+
+-- Item is an entry of a list to pick from: a soft card that lights up under the mouse and stands gold-edged while
+-- SetSelected(true). What it shows is made on it by the caller.
+function Style.Item(parent, w, h, onClick)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(w, h)
+	b.panel = Style.Panel(b, b, C.panel, C.line, 7, "BACKGROUND", 0)
+	local function paint(self)
+		if self.selected then
+			self.panel:SetColors(C.glow, 1, C.gold, 0.6)
+		elseif self:IsMouseOver() then
+			self.panel:SetColors(C.hover, 1, C.edge, 1)
+		else
+			self.panel:SetColors(C.panel, 1, C.line, 1)
+		end
+	end
+	function b:SetSelected(on)
+		self.selected = on and true or false
+		paint(self)
+	end
+	b:SetScript("OnEnter", paint)
+	b:SetScript("OnLeave", paint)
+	if onClick then b:SetScript("OnClick", onClick) end
+	paint(b)
+	return b
+end
+
+-- Entry is an Item of a list column (w wide, 52 high) with three lines: .top (the date, gold) and .tag (a small
+-- coloured word at the right), .title, and .sub (a dim line). Set(top, tag, title, sub) fills them.
+function Style.Entry(parent, w, onClick)
+	local e = Style.Item(parent, w, 52, onClick)
+	e.top = Style.Text(e, "GameFontHighlightSmall", nil, "gold")
+	e.top:SetPoint("TOPLEFT", 9, -6)
+	e.top:SetWordWrap(false)
+	e.tag = Style.Text(e, "GameFontHighlightSmall", nil, "muted")
+	e.tag:SetPoint("TOPRIGHT", -8, -6)
+	e.tag:SetJustifyH("RIGHT")
+	e.tag:SetWordWrap(false)
+	e.title = Style.Text(e, "GameFontHighlightSmall", w - 18, "text")
+	e.title:SetPoint("TOPLEFT", e.top, "BOTTOMLEFT", 0, -3)
+	e.title:SetWordWrap(false)
+	e.sub = Style.Text(e, "GameFontHighlightSmall", w - 18, "dim")
+	e.sub:SetPoint("TOPLEFT", e.title, "BOTTOMLEFT", 0, -3)
+	e.sub:SetWordWrap(false)
+	function e:Set(top, tag, title, sub)
+		self.top:SetText(top or "")
+		self.tag:SetText(tag or "")
+		self.title:SetText(title or "")
+		self.sub:SetText(sub or "")
+	end
+	return e
+end
+
+-- Pane is the head of a view's details, w wide at the top of parent (x, y from its top left): .title (large, gold),
+-- under it .info (muted) and a .badge right after the info.
+function Style.Pane(parent, w, x, y)
+	local p = CreateFrame("Frame", nil, parent)
+	p:SetSize(w, 38)
+	p:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	p.title = Style.Text(p, "GameFontNormalLarge", w, "gold")
+	p.title:SetPoint("TOPLEFT", 0, 0)
+	p.title:SetWordWrap(false)
+	p.info = Style.Text(p, "GameFontHighlightSmall", nil, "muted")
+	p.info:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -5)
+	p.info:SetWordWrap(false)
+	p.badge = Style.Badge(p)
+	p.badge:SetPoint("LEFT", p.info, "RIGHT", 8, 0)
+	return p
+end
+
+-- Nav is a tab of the window's left column: an icon and a label, muted until SetActive(true) puts it on a soft
+-- gold-edged ground.
+function Style.Nav(parent, label, w, onClick, icon)
+	local t = CreateFrame("Button", nil, parent)
+	t:SetSize(w, 28)
+	t.pill = Style.Panel(t, t, C.glow, C.gold, 7, "BACKGROUND", 0, 1, 0.35)
+	t.hover = Style.Round(t, t, C.hover, 0.7, 7, "BACKGROUND", 2)
+	t.icon = Style.Icon(t, icon or "dot", 15, "muted", "OVERLAY")
+	t.icon:SetPoint("LEFT", 9, 0)
+	local fs = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fs:SetWordWrap(false)
+	fs:SetJustifyH("LEFT")
+	fs:SetPoint("LEFT", t.icon, "RIGHT", 7, 0)
+	fs:SetPoint("RIGHT", t, "RIGHT", -4, 0)
+	t:SetFontString(fs)
+	local function paint(self)
+		local color = self.active and C.gold or (self:IsMouseOver() and C.text or C.muted)
+		fs:SetTextColor(rgb(color))
+		self.icon:SetVertexColor(rgb(color))
+		self.pill:SetShown(self.active and true or false)
+		self.hover:SetShown(not self.active and self:IsMouseOver())
+	end
+	function t:SetActive(active)
+		self.active = active
+		paint(self)
+	end
+	t:SetScript("OnEnter", paint)
+	t:SetScript("OnLeave", paint)
+	t:SetScript("OnClick", onClick)
+	t:SetText(Style.Glyphs(label))
+	t:SetActive(false)
+	return t
+end
+
+-- Scroll is a slim mark of where a list scrolled by the mouse wheel stands: a track h high with a thumb.
+-- Set(offset, shown, total) moves it; it hides while everything fits.
+function Style.Scroll(parent, h)
+	local s = CreateFrame("Frame", nil, parent)
+	s:SetSize(3, h)
+	Style.Fill(s, C.line, 0.6)
+	s.thumb = s:CreateTexture(nil, "ARTWORK")
+	s.thumb:SetTexture(WHITE)
+	s.thumb:SetVertexColor(rgb(C.edge))
+	s.thumb:SetWidth(3)
+	function s:Set(offset, shown, total)
+		if (total or 0) <= (shown or 0) then
+			self:Hide()
+			return
+		end
+		local th = math.max(14, math.floor(h * shown / total))
+		local y = math.floor((h - th) * math.max(0, math.min(1, offset / (total - shown))))
+		self.thumb:SetHeight(th)
+		self.thumb:ClearAllPoints()
+		self.thumb:SetPoint("TOP", self, "TOP", 0, -y)
+		self:Show()
+	end
+	s:Hide()
+	return s
 end
 
 -- Card puts a rounded card behind the content from header down to last, whose left edge stands dx right of the
@@ -683,7 +871,7 @@ function Style.Window(frame, title, opts)
 	local bar = CreateFrame("Frame", nil, frame)
 	bar:SetPoint("TOPLEFT", 1, -1)
 	bar:SetPoint("TOPRIGHT", -1, -1)
-	bar:SetHeight(42)
+	bar:SetHeight(Style.BAR)
 	bar:EnableMouse(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function() frame:StartMoving() end)

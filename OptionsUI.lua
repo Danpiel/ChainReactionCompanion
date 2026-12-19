@@ -1,8 +1,8 @@
--- The Settings tab of the /cr window (/cr config, right-click on the minimap icon). Everyone's cards: combat logging
--- with the minimap icon, group invites, and the raid (the signup that opens by itself, the roll window); the guild
--- master's and officers' loot card comes last (the loot window they give the loot out in). Each card's hint sits in the
--- tooltip of the "i" in its header. The game's own Options → AddOns list gets a page that opens it. The values live in
--- Options.lua and the loot data (LootGame.lua); LootUI.lua owns the window.
+-- The Settings tab of the /cr window (/cr config, right-click on the minimap icon), in two columns. Everyone's cards:
+-- combat logging with the minimap icon and group invites on the left, the raid (the signup that opens by itself, the
+-- roll window) on the right; under it the guild master's and officers' loot card (the loot window they give the loot
+-- out in). Each card's hint sits in the tooltip of the "i" in its header. The game's own Options → AddOns list gets a
+-- page that opens it. The values live in Options.lua and the loot data (LootGame.lua); LootUI.lua owns the window.
 local _, addon = ...
 local Options, Invite, L, Style = addon.Options, addon.InviteCore, addon.L, addon.Style
 local function Loot() return addon.Loot end
@@ -56,12 +56,17 @@ local function section(icon, label, hint, anchor, dx, parent)
 end
 
 local function build(f)
-	v = CreateFrame("Frame", nil, f)
-	v:SetAllPoints(f)
+	v = CreateFrame("Frame", nil, f.body)
+	v:SetAllPoints(f.body)
 	v:Hide()
+	local left, right = CreateFrame("Frame", nil, v), CreateFrame("Frame", nil, v)
+	left:SetSize(CW, 1)
+	left:SetPoint("TOPLEFT", Style.M + Style.PAD, -Style.M - Style.PADY)
+	right:SetSize(CW, 1)
+	right:SetPoint("TOPLEFT", 2 * Style.M + Style.COL + Style.PAD, -Style.M - Style.PADY)
 
 	-- Combat logs: the switch, where it applies, and the minimap icon that shows it.
-	v.logHeader = Style.Section(v, "activity", L.OPT_LOG_HEADER, f.top, 1)
+	v.logHeader = Style.Section(v, "activity", L.OPT_LOG_HEADER, left, 1)
 	Style.Info(v.logHeader, L.OPT_LOG_HINT)
 	v.autoLog = check(L.OPT_AUTOLOG, "AutoLog", v.logHeader, 0, -8, relog)
 	v.logRaid = check(L.OPT_LOG_RAID, "LogRaid", v.autoLog, SUB, -4, relog)
@@ -80,7 +85,7 @@ local function build(f)
 	v.keywordsLabel = Style.Text(v, "GameFontHighlightSmall", CW - SUB, "muted")
 	v.keywordsLabel:SetPoint("TOPLEFT", v.autoInvite, "BOTTOMLEFT", SUB, -9)
 	v.keywordsLabel:SetText(L.OPT_KEYWORDS)
-	v.keywords = Style.Edit(v, 250, function(text)
+	v.keywords = Style.Edit(v, CW - SUB - 126, function(text)
 		s().Keywords = table.concat(Invite.Keywords(text), ", ")
 		UI.Refresh()
 	end, function() return s().Keywords end)
@@ -98,7 +103,8 @@ local function build(f)
 
 	-- The raid: the signup that opens by itself (SignupGame.lua) and the roll window (RollUI.lua). Both live in the
 	-- loot data.
-	v.raidHeader = section("raid", L.OPT_RAID_HEADER, L.OPT_RAID_HINT, v.guildOnly, SUB)
+	v.raidHeader = Style.Section(v, "raid", L.OPT_RAID_HEADER, right, 1)
+	Style.Info(v.raidHeader, L.OPT_RAID_HINT)
 	v.autoSignup = own(L.OPT_AUTOSIGNUP, function() return settings().AutoSignup ~= false end,
 		function(on) settings().AutoSignup = on end, v.raidHeader)
 	v.rollWindow = own(L.OPT_ROLLWINDOW, function() return settings().RollWindow ~= false end,

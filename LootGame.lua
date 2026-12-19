@@ -1,10 +1,10 @@
 -- Chain Reaction loot in the game: rolls announced in the raid chat and read from /roll lines, master loot,
--- the award log, the raid edits, item tooltips and /cr. The rules are LootCore.lua's; the windows are LootUI.lua's and
--- LootPopup.lua's; the texts are
+-- the award log, the raid edits, item tooltips and /cr. The rules are LootCore.lua's; the windows are LootUI.lua's,
+-- LootPopup.lua's and LootAsk.lua's; the texts are
 -- Locale.lua's.
 local ADDON_NAME, addon = ...
 local Core, L = addon.LootCore, addon.L
-local Loot = { items = {} }
+local Loot = { items = {}, asks = {} }
 addon.Loot = Loot
 
 local DEFAULT_SECONDS = 12
@@ -38,6 +38,7 @@ Loot.Print = say
 local function refresh()
 	if addon.LootUI then addon.LootUI.Refresh() end
 	if addon.LootPopup then addon.LootPopup.Refresh() end
+	if addon.LootAsk then addon.LootAsk.Refresh() end
 end
 Loot.Refresh = refresh
 
@@ -465,6 +466,8 @@ end
 
 -- Awards -------------------------------------------------------------------------------------------------------------
 
+local handing = false -- giveMasterLoot's own call runs: the hook of GiveMasterLoot lets it be
+
 -- giveMasterLoot hands the item from the open loot window to the character: true, or false and why.
 local function giveMasterLoot(item, name)
 	if type(GiveMasterLoot) ~= "function" or type(GetMasterLootCandidate) ~= "function" then
@@ -477,7 +480,10 @@ local function giveMasterLoot(item, name)
 			for i = 1, 40 do
 				local cand = safe(GetMasterLootCandidate, slot, i)
 				if type(cand) == "string" and Core.Fold(cand) == key then
-					if pcall(GiveMasterLoot, slot, i) then return true end
+					handing = true
+					local ok = pcall(GiveMasterLoot, slot, i)
+					handing = false
+					if ok then return true end
 					return false, L.ML_REFUSED
 				end
 			end
@@ -487,10 +493,9 @@ local function giveMasterLoot(item, name)
 	return false, L.ML_NOT_IN_WINDOW
 end
 
--- Award gives an item to a character by a rule (sr, ms, os) and logs it, with the item's quality (an MS win below
--- epic adds no +1); Sidekick uploads the log to the site. Only for the guild master and officers.
-function Loot.Award(item, name, kind, roll)
-	if not item or not name or not Core.KINDS[kind] or not Loot.Allowed() then return end
+-- record logs an item given to a character by a rule (sr, ms, os, de), with the item's quality (an MS win below epic
+-- adds no +1), and tells the raid; given and why are giveMasterLoot's. Sidekick uploads the log to the site.
+local function record(item, name, kind, roll, given, why)
 	local raid, db, t = Loot.Raid(), Loot.DB(), now()
 	local me = safe(UnitName, "player")
 	local quality = Loot.Quality(item)
@@ -500,13 +505,76 @@ function Loot.Award(item, name, kind, roll)
 		Slug = Core.SlugOf(raid, name), Kind = kind, Roll = roll or 0, At = t,
 		By = type(me) == "string" and not secret(me) and me or "",
 	}, safe(UnitGUID, "player") or me or "?", t)
-	local given, why = giveMasterLoot(item, name)
 	local plus = Core.Plus(Core.RaidAwards(db, raid, t), gameQuality)[Core.Fold(name)] or 0
 	Loot.Announce(Core.AwardText(item.link, name, kind, plus, not Core.CountsPlus(quality)))
 	if not given then say(string.format(L.TRADE_MANUALLY, item.link, why)) end
 	if not raid then say(L.AWARD_NO_RAID) end
 	if addon.Roll then addon.Roll.Given(item, name, kind) end
+	refresh()
+end
+
+-- settle ends the wait of an item's result: the item is given.
+local function settle(item)
 	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
+end
+
+-- Award gives an item to a character by a rule and logs it. Only for the guild master and officers.
+function Loot.Award(item, name, kind, roll)
+	if not item or not name or not Core.KINDS[kind] or not Loot.Allowed() then return end
+	settle(item)
+	record(item, name, kind, roll, giveMasterLoot(item, name))
+end
+
+-- Given without a roll ---------------------------------------------------------------------------------------------------
+
+-- An item given outside the rolls says nothing of what it went for, so the master looter is asked: MS, OS or
+-- disenchant (LootAsk.lua). Loot.asks are the items that wait for the answer, oldest first: { item, name, given, why }
+-- (the last two giveMasterLoot's). Answer logs the first, DropAsk leaves it out of the log.
+
+-- IsReserver says name reserved the item in the raid the loot is for: given without a roll, it goes as SR.
+function Loot.IsReserver(item, name)
+	for _, res in ipairs(Core.Reserves(Loot.Raid(), item.id)) do
+		if Core.Fold(res.name) == Core.Fold(name) then return true end
+	end
+	return false
+end
+
+-- known is the rule an item went by when there is nothing to ask, and its roll: name won the item's rolls, which
+-- waited for Award, or reserved it. nil when it is not known.
+local function known(item, name)
+	local r = Loot.result
+	if r and r.item.id == item.id and #r.winners == 1 and Core.Fold(r.winners[1]) == Core.Fold(name) then
+		return r.kind, r.roll
+	end
+	if Loot.IsReserver(item, name) then return "sr", 0 end
+end
+
+local function handedOut(item, name, given, why)
+	local kind, roll = known(item, name)
+	settle(item)
+	if kind then return record(item, name, kind, roll, given, why) end
+	Loot.asks[#Loot.asks + 1] = { item = item, name = name, given = given, why = why }
+	refresh()
+end
+
+-- Give gives an item to a character without a roll: to a reserver as SR, to anyone else as the master looter then
+-- answers. Only for the guild master and officers.
+function Loot.Give(item, name)
+	if not item or not name or not Loot.Allowed() then return end
+	handedOut(item, name, giveMasterLoot(item, name))
+end
+
+function Loot.Answer(kind)
+	local q = Loot.asks[1]
+	if not q or not Core.KINDS[kind] then return end
+	table.remove(Loot.asks, 1)
+	record(q.item, q.name, kind, 0, q.given, q.why)
+end
+
+function Loot.DropAsk()
+	local q = table.remove(Loot.asks, 1)
+	if not q then return end
+	say(string.format(L.ASK_DROPPED, q.item.link, q.name, q.name))
 	refresh()
 end
 
@@ -536,29 +604,34 @@ function Loot.IsMasterLooter()
 	return party == 0 or (type(raid) == "number" and safe(UnitIsUnit, "raid" .. raid, "player") == true)
 end
 
--- ScanLoot reads the open loot window: items of rare quality and above, and any reserved.
+-- lootItem is the item in a slot of the open loot window when it is worth a roll: of rare quality and above, or
+-- reserved; nil otherwise.
+local function lootItem(raid, slot)
+	local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
+	if not it then return nil end
+	local quality = select(5, safe(GetLootSlotInfo, slot))
+	it.quality = type(quality) == "number" and quality or 0
+	if it.quality >= 3 or #Core.Reserves(raid, it.id) > 0 or Core.Hard(raid, it.id) then return it end
+end
+
+-- ScanLoot reads the open loot window: the items worth a roll.
 function Loot.ScanLoot()
 	local raid, out = Loot.Raid(), {}
-	for slot = 1, safe(GetNumLootItems) or 0 do
-		local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
-		if it then
-			local quality = select(5, safe(GetLootSlotInfo, slot))
-			it.quality = type(quality) == "number" and quality or 0
-			if it.quality >= 3 or #Core.Reserves(raid, it.id) > 0 or Core.Hard(raid, it.id) then
-				out[#out + 1] = it
-			end
-		end
-	end
+	for slot = 1, safe(GetNumLootItems) or 0 do out[#out + 1] = lootItem(raid, slot) end
 	Loot.items = out
 	return out
 end
 
--- wanted says whether the loot window belongs open with a boss's loot here: with the setting on (AutoOpen), only where
--- it is needed: the loot method is master loot, the player gives the loot out, and the guild's site has a raid for
--- this instance now (LootCore.GuildRaid). /cr loot opens it anywhere.
-local function wanted()
-	if Loot.DB().Settings.AutoOpen == false then return false end
+-- guildLoot says the loot here is the guild's and the player's to give out: the loot method is master loot, the player
+-- gives the loot out, and the guild's site has a raid for this instance now (LootCore.GuildRaid).
+local function guildLoot()
 	return Loot.IsMasterLooter() and Core.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, Loot.Instance(), now()) ~= nil
+end
+
+-- wanted says whether the loot window belongs open with a boss's loot here: with the setting on (AutoOpen), only where
+-- it is needed (guildLoot). /cr loot opens it anywhere.
+local function wanted()
+	return Loot.DB().Settings.AutoOpen ~= false and guildLoot()
 end
 
 -- AutoOpens says whether the loot window opens by itself with a boss's loot: where the settings ask for it (wanted),
@@ -580,6 +653,35 @@ local function lootOpened()
 			Loot.toldOfficersOnly = true
 			say(L.OFFICERS_ONLY)
 		end
+	end
+	refresh()
+end
+
+-- The master looter may also give an item from the game's own loot window. The addon sees that call (a hook of
+-- GiveMasterLoot), keeps what went to whom by slot, and takes it as given once the server empties the slot: a refusal
+-- (full bags, too far) leaves the slot as it was. Only the guild's loot, and the items worth a roll.
+local handed = {} -- slot → { item, name }
+
+local function onGiveMasterLoot(slot, candidate)
+	if type(slot) ~= "number" then return end
+	handed[slot] = nil
+	if handing or not Loot.IsOfficer() or not guildLoot() then return end
+	local item, name = lootItem(Loot.Raid(), slot), safe(GetMasterLootCandidate, slot, candidate)
+	if item and type(name) == "string" and not secret(name) and name ~= "" then
+		handed[slot] = { item = item, name = name }
+	end
+end
+if type(hooksecurefunc) == "function" and type(GiveMasterLoot) == "function" then
+	hooksecurefunc("GiveMasterLoot", onGiveMasterLoot)
+end
+
+local function slotCleared(slot)
+	Loot.ScanLoot()
+	if addon.LootPopup then addon.LootPopup.LootChanged() end
+	local h = slot and handed[slot]
+	if h then
+		handed[slot] = nil
+		handedOut(h.item, h.name, true)
 	end
 	refresh()
 end
@@ -741,13 +843,9 @@ local handlers = {
 	CHAT_MSG_SYSTEM = Loot.OnRoll,
 	LOOT_OPENED = lootOpened,
 	LOOT_READY = lootOpened,
-	LOOT_SLOT_CLEARED = function()
-		Loot.ScanLoot()
-		if addon.LootPopup then addon.LootPopup.LootChanged() end
-		refresh()
-	end,
+	LOOT_SLOT_CLEARED = slotCleared,
 	LOOT_CLOSED = function()
-		Loot.items = {}
+		Loot.items, handed = {}, {}
 		if addon.LootPopup then addon.LootPopup.LootClosed() end
 		refresh()
 	end,

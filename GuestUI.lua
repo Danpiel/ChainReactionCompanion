@@ -1,25 +1,25 @@
--- The randoms of a raid, a page of the Raid tab's management (RaidUI.lua: the raid's details → «Randoms' SR»). A random
--- from outside the guild tells the guild master, an officer or the master looter the items it reserves, and they enter
--- them here (SignupCore's randoms, SignupGame.Guest): the random's name typed or taken from the target, or one of the
--- raid's randoms picked from its buttons, then the raid's loot list, boss by boss, ticked as for a member's signup
--- (SignupUI.LootRow). The reserves count in the loot window's rolls at once and reach the site at the next /reload,
+-- The randoms of a raid, a face of the Raid tab for the guild master and officers (RaidUI.lua: the switch over the
+-- raid's details → «Randoms»). A random from outside the guild tells the guild master, an officer or the master
+-- looter the items it reserves, and they enter them here (SignupCore's randoms, SignupGame.Guest): the random's name
+-- typed or taken from the target, or one of the raid's randoms picked from its buttons, then the raid's loot list,
+-- boss by boss, picked as in a member's signup (SignupUI.PickBox). The reserves count in the loot window's rolls at once and reach the site at the next /reload,
 -- where the random is the raid's guest. /cr guest does the same from the chat (UI.Command).
 local _, addon = ...
 local L, Style, Core, LootCore = addon.L, addon.Style, addon.SignupCore, addon.LootCore
 local UI = {}
 addon.GuestUI = UI
 
-local CW = Style.CW
-local LOOT_ROWS = 12
+local LW, RW = Style.LW, Style.RW
+local X = LW + 14
+local PICK_ROWS = 8
 local CHIP_COLS, CHIP_ROWS = 4, 2
-local CHIP_W = math.floor((CW - (CHIP_COLS - 1) * 6) / CHIP_COLS)
-local LABEL_W = 70
+local LABEL_W = 64
+local CHIP_W = math.floor((RW - LABEL_W - (CHIP_COLS - 1) * 6) / CHIP_COLS)
 local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }
 local v, f -- the page (made when first shown) and the window
 local openID -- the raid whose randoms are shown; nil: the page is closed
 local chosenIn, chosen -- the raid of the last page shown and the random chosen there (as SignupCore.GuestName keeps
 -- the name; nil: none yet)
-local offset = 0 -- the loot list's first row shown
 local hint, hintName -- why the last change was not taken (GUEST_CANNOT's key) and for whom, until the next one
 
 local function Signup() return addon.Signup end
@@ -46,7 +46,6 @@ local function choose(name)
 	elseif name and name ~= "" then
 		hint, hintName = "name", name
 	end
-	offset = 0
 	refresh()
 end
 
@@ -63,79 +62,60 @@ local function change(fields)
 	refresh()
 end
 
-local function scroll(delta)
-	offset = offset - delta * 3
-	refresh()
-end
-
 -- The page ----------------------------------------------------------------------------------------------------------------
 
 local function build(parent)
 	v = CreateFrame("Frame", nil, parent)
 	v:SetAllPoints(parent)
 	v:Hide()
-
-	v.header = Style.Section(v, "roster", L.GUESTS_HEADER, f.top, 1)
-	v.back = Style.Button(v.header, L.GUESTS_BACK, 96, function() UI.Close() end, nil, 20, "undo")
-	v.back:SetPoint("RIGHT", v.header, "RIGHT", 0, 0)
-	v.badge = Style.Badge(v.header)
-	v.badge:SetPoint("RIGHT", v.back, "LEFT", -8, 0)
-	v.header.right:SetPoint("RIGHT", v.badge, "LEFT", -8, 0) -- the randoms past the buttons
-	v.info = text(v, "GameFontHighlightSmall", CW)
-	v.info:SetPoint("TOPLEFT", v.header, "BOTTOMLEFT", 0, -6)
-	v.info:SetSpacing(3)
+	v.pane = Style.Pane(v, RW, X, -12)
+	v.content = CreateFrame("Frame", nil, v)
+	v.content:SetSize(RW, 1)
+	local c = v.content
+	v.info = Style.Info(v.pane, L.GUESTS_HINT)
+	v.info:ClearAllPoints()
+	v.info:SetPoint("TOPRIGHT", v.pane, "TOPRIGHT", 0, 0)
 
 	-- The random: typed (Enter takes it), from the target, or one of the raid's below.
-	v.nameLabel = text(v, "GameFontHighlightSmall", LABEL_W - 8, "muted")
-	v.nameLabel:SetPoint("TOPLEFT", v.info, "BOTTOMLEFT", 0, -10)
-	v.nameLabel:SetHeight(24)
-	v.nameLabel:SetJustifyV("MIDDLE")
-	v.nameLabel:SetText(L.GUEST_NAME)
-	v.name = Style.Edit(v, 150, choose, function() return chosen or "" end)
+	v.nameLabel = Style.Label(c, L.GUEST_NAME, LABEL_W - 6)
+	v.nameLabel:SetPoint("TOPLEFT", 0, 0)
+	v.name = Style.Edit(c, 150, choose, function() return chosen or "" end)
 	v.name:SetMaxLetters(48)
 	v.name:SetPoint("LEFT", v.nameLabel, "LEFT", LABEL_W, 0)
-	v.target = Style.Button(v, L.GUEST_TARGET, 96, function()
+	v.target = Style.Button(c, L.GUEST_TARGET, 104, function()
 		local name = Signup().TargetName()
 		if name then return choose(name) end
 		hint, hintName = "target", nil
 		refresh()
 	end, nil, 24, "roster")
 	v.target:SetPoint("LEFT", v.name, "RIGHT", 6, 0)
-	v.remove = Style.Button(v, L.GUEST_REMOVE, 96, function() change({ remove = true }) end, nil, 24, "close")
+	v.remove = Style.Button(c, L.GUEST_REMOVE, 140, function() change({ remove = true }) end, nil, 24, "close")
 	v.remove:SetPoint("LEFT", v.target, "RIGHT", 6, 0)
 
 	-- The raid's randoms: a click chooses one.
+	v.chipsLabel = Style.Label(c, L.GUESTS_IN_RAID, LABEL_W - 6, 22)
+	v.chipsLabel:SetPoint("TOPLEFT", v.nameLabel, "BOTTOMLEFT", 0, -6)
 	v.chips = {}
 	for i = 1, CHIP_COLS * CHIP_ROWS do
 		local col, row = (i - 1) % CHIP_COLS, math.floor((i - 1) / CHIP_COLS)
-		local b = Style.Button(v, "", CHIP_W, function(self) if self.guest then choose(self.guest) end end, nil, 22)
-		b:SetPoint("TOPLEFT", v.nameLabel, "BOTTOMLEFT", col * (CHIP_W + 6), -8 - row * 26)
+		local b = Style.Button(c, "", CHIP_W, function(self) if self.guest then choose(self.guest) end end, nil, 22)
+		b:SetPoint("TOPLEFT", v.chipsLabel, "TOPLEFT", LABEL_W + col * (CHIP_W + 6), -row * 26)
 		v.chips[i] = b
 	end
-	v.none = text(v, "GameFontHighlightSmall", CW, "dim")
-	v.none:SetPoint("TOPLEFT", v.nameLabel, "BOTTOMLEFT", 0, -12)
-	v.last = CreateFrame("Frame", nil, v)
-	v.last:SetSize(CW, 1)
-	v.last:SetPoint("TOPLEFT", v.nameLabel, "BOTTOMLEFT", 0, -8 - CHIP_ROWS * 26)
-	Style.Card(v, v.header, v.last)
+	v.none = text(c, "GameFontHighlightSmall", RW - LABEL_W, "dim")
+	v.none:SetPoint("LEFT", v.chipsLabel, "LEFT", LABEL_W, 0)
 
-	-- The chosen random's reserves, boss by boss; the mouse wheel scrolls.
-	v.lootHeader = Style.Section(v, "loot", L.SIGNUP_RESERVES, v.last)
-	Style.Info(v.lootHeader, L.GUESTS_HINT)
-	v.lootHeader.right:SetPoint("RIGHT", -22, 0)
-	v.note = text(v, "GameFontHighlightSmall", CW, "dim")
-	v.note:SetPoint("TOPLEFT", v.lootHeader, "BOTTOMLEFT", 0, -6)
-	v.rows = {}
-	local prev = v.note
-	for i = 1, LOOT_ROWS do
-		v.rows[i] = Rows().LootRow(v, prev, i == 1, function(item) change({ item = item }) end, scroll)
-		prev = v.rows[i]
-	end
-	v.more = text(v, "GameFontHighlightSmall", CW, "dim")
-	v.more:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -4)
-	v.lootCard = Style.Card(v, v.lootHeader, v.more)
-	v.lootCard:EnableMouseWheel(true)
-	v.lootCard:SetScript("OnMouseWheel", function(_, delta) scroll(delta) end)
+	-- The chosen random's reserves: a click on one gives it back.
+	v.srLabel = Style.Label(c, L.SIGNUP_RESERVE, LABEL_W - 6)
+	v.srLabel:SetPoint("TOPLEFT", v.chipsLabel, "BOTTOMLEFT", 0, -4 - (CHIP_ROWS - 1) * 26)
+	v.reserves = Rows().Chips(c, v.srLabel, 150, function(item) change({ item = item }) end)
+	v.note = text(c, "GameFontHighlightSmall", RW, "dim")
+	v.note:SetPoint("TOPLEFT", v.srLabel, "BOTTOMLEFT", 0, -6)
+	v.note:SetWordWrap(false)
+
+	-- The raid's loot list, boss by boss.
+	v.box = Rows().PickBox(c, RW, PICK_ROWS * 24 + 10, function(item) change({ item = item }) end, refresh, PICK_ROWS)
+	v.box:SetPoint("TOPLEFT", v.note, "BOTTOMLEFT", 0, -8)
 end
 
 -- Attach makes the page in the Raid tab's view (parent) of the window frame, the first time.
@@ -159,7 +139,7 @@ end
 -- given (else the one chosen last in that raid).
 function UI.Open(id, name)
 	if addon.RaidUI then addon.RaidUI.Open(id) end
-	if chosenIn ~= id then chosen, offset = nil, 0 end
+	if chosenIn ~= id then chosen = nil end
 	openID, chosenIn, hint = id, id, nil
 	if name then chosen = Core.GuestName(name) or chosen end
 	refresh()
@@ -176,7 +156,7 @@ function UI.Show(id, name)
 	UI.Open(id, name)
 end
 
--- Close goes back to the raid's details.
+-- Close goes back to the raid's management.
 function UI.Close()
 	openID, hint = nil, nil
 	refresh()
@@ -189,9 +169,12 @@ function UI.Refresh(r)
 	if not v then return end
 	r = r or raid()
 	if not r then return end
-	v.badge:Set(STATUS_COLOR[r.status] or "muted", L.RAID_STATUS[r.status] or r.status or "?")
-	v.info:SetText(string.format(L.GUESTS_INFO, r.zoneName and r.zoneName ~= "" and r.zoneName or "?",
+	v.pane.title:SetText(r.title or "?")
+	v.pane.info:SetText(string.format(L.GUESTS_INFO, r.zoneName and r.zoneName ~= "" and r.zoneName or "?",
 		Loot().Date(r.starts or 0), r.sr or 0))
+	v.pane.badge:Set(STATUS_COLOR[r.status] or "muted", L.RAID_STATUS[r.status] or r.status or "?")
+	v.content:ClearAllPoints()
+	v.content:SetPoint("TOPLEFT", v:GetParent(), "TOPLEFT", X, addon.RaidUI.Top())
 	if not v.name:HasFocus() then v.name:SetText(chosen or "") end
 	local live = r.status ~= "done"
 	v.target:SetEnabled(live)
@@ -217,14 +200,14 @@ function UI.Refresh(r)
 	end
 	local extra = #guests - #v.chips
 	v.none:SetText(#guests == 0 and L.GUESTS_NONE or "")
-	v.header.right:SetText(extra > 0 and string.format(L.INV_MORE, extra) or "")
+	if extra > 0 then v.none:SetText(string.format(L.INV_MORE, extra)) end
 
 	-- The chosen random's reserves.
 	local held = chosen and Core.Answer(r, chosen).reserves or {}
 	local picked = {}
 	for _, id in ipairs(held) do picked[id] = true end
-	v.lootHeader.right:SetText(chosen and string.format(L.SIGNUP_PICKED, #held, r.sr or 0) or "")
-	local rows, listed = Rows().LootRows(r, held, chosen and string.format(L.GUESTS_MINE, chosen))
+	v.reserves:Set(r, held, r.sr or 0, live and chosen ~= nil, chosen and string.format(L.GUESTS_MINE, chosen) or nil)
+	local listed = v.box:Show(r, picked, function() return live and chosen ~= nil end)
 	local note
 	if hint and L.GUEST_CANNOT[hint] then
 		note = Style.Color("warn", string.format(L.GUEST_CANNOT[hint], hintName or chosen or "?"))
@@ -237,20 +220,14 @@ function UI.Refresh(r)
 	elseif not listed then
 		note = L.GUESTS_NO_LOOT
 	else
-		local rec = Core.Find(Loot().DB(), r.id, chosen)
-		note = string.format(L.GUESTS_PICK, chosen, r.sr or 0) .. "\n" ..
-			(rec and Core.Pending(rec, Loot().SiteSync()) and Style.Color("warn", L.GUESTS_PENDING) or "")
+		note = string.format(L.GUESTS_PICK, chosen, r.sr or 0)
 	end
 	v.note:SetText(note)
-	offset = math.max(0, math.min(offset, #rows - LOOT_ROWS))
-	for i, row in ipairs(v.rows) do
-		local x = rows[offset + i]
-		Rows().PaintLootRow(row, r, x, x and x.item and picked[x.item] or false, live and chosen ~= nil)
-	end
-	if #rows > LOOT_ROWS then
-		v.more:SetText(string.format(L.AWARDED_SCROLL, offset + 1, offset + LOOT_ROWS, #rows))
+	local rec = chosen and Core.Find(Loot().DB(), r.id, chosen)
+	if rec and Core.Pending(rec, Loot().SiteSync()) then
+		addon.LootUI.SetStatus(Style.Color("warn", L.GUESTS_PENDING), "clock", "warn")
 	else
-		v.more:SetText("")
+		addon.LootUI.SetStatus(L.GUESTS_STATUS, "roster")
 	end
 end
 

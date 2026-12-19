@@ -39,6 +39,7 @@ CraftGame.lua
 KillGame.lua
 LootUI.lua
 LootPopup.lua
+LootAsk.lua
 RollUI.lua
 GuildCore.lua
 GuildGame.lua
