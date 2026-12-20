@@ -27,8 +27,8 @@ settings are in `/cr config`.
 - Enables combat logging and Advanced Combat Logging when you enter an instance.
 - Automatically stops combat logging when you leave the instance, if the addon switched it on: logging you started
   yourself (`/combatlog`) is left alone.
-- Logs dungeons, raids, arenas, scenarios, and other non-battleground instances; each of the three kinds, or
-  automatic logging as a whole, can be switched off in the Settings tab (`/cr config`).
+- Logs raids by default; dungeons and other non-battleground instances (arenas, scenarios) once switched on in the
+  Settings tab (`/cr config`), where raids or automatic logging as a whole can be switched off too.
 - Does not record battlegrounds.
 - Retries after loading screens when WoW Forever temporarily ignores a logging request, and keeps trying (every few
   seconds, on entering combat and on a boss pull) for as long as logging is off where it belongs on. If it is still
@@ -39,6 +39,8 @@ settings are in `/cr config`.
 - The Chain Reaction window (`/cr`) has a combat log switch in its title bar (a record icon, a red stop while the
   combat log is being written; the tooltip says which); `/clog start`, `/clog stop` and shift-click on the minimap
   icon do the same, `/clog` alone tells whether logging runs.
+- The `/cr` window (in a Russian client the addon is «CR Компаньон») is sized by its bottom right corner: dragging
+  it scales the whole window, a double-click brings it back to its own size, and both size and place are kept.
 - Shows the guild's icon at the minimap, with a green dot while recording.
 - Craft orders in the game for every guild member (the **Craft** tab, `/cr craft [query]`): find a recipe in the
   guild's crafts catalog, order it from a guild crafter with a note, and take, finish or decline the orders made to

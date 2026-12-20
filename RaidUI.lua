@@ -18,10 +18,10 @@ addon.RaidUI = UI
 
 local LW, RW = Style.LW, Style.RW
 local X = LW + 14 -- the details' left edge in the body
-local LIST_ROWS = 6
+local LIST_ROWS = Style.Rows(6, 57)
 local HALF = math.floor((RW - 8) / 2) -- a card of two side by side
 local LABEL_W = 64
-local NAME_COLS, NAME_ROWS = 3, 6
+local NAME_COLS, NAME_ROWS = 3, Style.Rows(6, 16)
 local NAME_W = math.floor((RW - 24) / NAME_COLS)
 local STATE_COLOR = { me = "gold", group = "good", online = "text", offline = "dim", unknown = "muted" }
 local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }

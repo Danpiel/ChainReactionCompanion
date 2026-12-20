@@ -19,12 +19,14 @@ Style.ICON_REC = MEDIA .. "GuildRec"
 -- is either a list beside its details (the list's column LW wide, the details RW wide inside their margins) or two
 -- columns of cards (each COL wide, its content CW). M is the margin around a view's content, PAD and PADY the
 -- content's distance from a card's edge, GAP the space between cards; NEXT puts a card's header under the last line of
--- the card above.
-Style.W, Style.H = 820, 520
-Style.BAR, Style.FOOT, Style.NAV = 42, 30, 104
+-- the card above. EXTRA is how much taller the body is than it was before 1.17.0 (448): the views give it to their lists
+-- (Style.Rows).
+Style.W, Style.H = 960, 620
+Style.BAR, Style.FOOT, Style.NAV = 42, 30, 120
 Style.BW, Style.BH = Style.W - Style.NAV, Style.H - Style.BAR - Style.FOOT
+Style.EXTRA = Style.BH - 448
 Style.M, Style.PAD, Style.PADY, Style.GAP = 12, 12, 9, 8
-Style.LW = 200
+Style.LW = 240
 Style.RW = Style.BW - Style.LW - 2 * 14
 Style.COL = math.floor((Style.BW - 3 * Style.M) / 2)
 Style.CW = Style.COL - 2 * Style.PAD
@@ -911,6 +913,101 @@ function Style.Window(frame, title, opts)
 	local name = frame:GetName()
 	if opts.escape ~= false and name and UISpecialFrames then table.insert(UISpecialFrames, name) end
 	return frame
+end
+
+-- Rows is how many rows of a list fit: n as the list had them before 1.17.0, and as many more of rowH as the taller
+-- body (Style.EXTRA) holds.
+function Style.Rows(n, rowH)
+	return n + math.max(0, math.floor(Style.EXTRA / rowH))
+end
+
+-- Resizer puts a grip in frame's bottom right corner: dragging it scales the whole window, which keeps its top left
+-- corner, from opts.min (0.7) of its size up to opts.max (1.6) or the screen; the window's layout stays as it is, only
+-- bigger or smaller. A double-click goes back to its own size. opts.scaled(frame) is told when the size is set.
+function Style.Resizer(frame, opts)
+	opts = opts or {}
+	local g = CreateFrame("Button", nil, frame)
+	g:SetSize(20, 20)
+	g:SetPoint("BOTTOMRIGHT", -2, 2)
+	g:SetFrameLevel((frame:GetFrameLevel() or 0) + 30)
+	g.dots = {}
+	-- Six dots in a triangle, the corner's grip.
+	for _, d in ipairs({ { 4, 4 }, { 9, 4 }, { 14, 4 }, { 4, 9 }, { 9, 9 }, { 4, 14 } }) do
+		local t = g:CreateTexture(nil, "OVERLAY")
+		t:SetTexture(WHITE)
+		t:SetSize(2, 2)
+		t:SetPoint("BOTTOMRIGHT", -d[1] + 2, d[2] - 2)
+		g.dots[#g.dots + 1] = t
+	end
+	local function paint(color)
+		for _, t in ipairs(g.dots) do t:SetVertexColor(rgb(C[color])) end
+	end
+	paint("dim")
+	local function bounds()
+		local w, h = frame:GetWidth(), frame:GetHeight()
+		local max = opts.max or 1.6
+		if UIParent and UIParent.GetWidth and type(w) == "number" and w > 0 and type(h) == "number" and h > 0 then
+			local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+			if type(sw) == "number" and sw > 0 and type(sh) == "number" and sh > 0 then
+				max = math.min(max, sw / w, sh / h)
+			end
+		end
+		return opts.min or 0.7, math.max(opts.min or 0.7, max)
+	end
+	-- set gives frame the scale, its top left corner where it was on the screen (left, top in pixels).
+	local function set(scale, left, top)
+		local lo, hi = bounds()
+		scale = math.max(lo, math.min(hi, scale))
+		frame:SetScale(scale)
+		local eff = frame:GetEffectiveScale()
+		if type(left) == "number" and type(top) == "number" and type(eff) == "number" and eff > 0 then
+			frame:ClearAllPoints()
+			frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / eff, top / eff)
+		end
+	end
+	local function corner()
+		local eff, l, t = frame:GetEffectiveScale(), frame:GetLeft(), frame:GetTop()
+		if type(eff) ~= "number" or type(l) ~= "number" or type(t) ~= "number" then return nil end
+		return l * eff, t * eff
+	end
+	g:SetScript("OnMouseDown", function(self)
+		local x, y = GetCursorPosition()
+		local left, top = corner()
+		local eff, w, h = frame:GetEffectiveScale(), frame:GetWidth(), frame:GetHeight()
+		if type(x) ~= "number" or not left or type(w) ~= "number" or w <= 0 or type(h) ~= "number" or h <= 0 then return end
+		local from = { x = x, y = y, left = left, top = top, scale = frame:GetScale() or 1, w = w * eff, h = h * eff }
+		self:SetScript("OnUpdate", function()
+			local cx, cy = GetCursorPosition()
+			if type(cx) ~= "number" then return end
+			-- How far the corner went, right and down, as a share of the window's size on the screen.
+			local grow = ((from.w + cx - from.x) / from.w + (from.h + from.y - cy) / from.h) / 2
+			set(from.scale * grow, from.left, from.top)
+		end)
+	end)
+	local function done(self)
+		self:SetScript("OnUpdate", nil)
+		if opts.scaled then opts.scaled(frame) end
+	end
+	g:SetScript("OnMouseUp", done)
+	g:SetScript("OnDoubleClick", function(self)
+		local left, top = corner()
+		set(1, left, top)
+		done(self)
+	end)
+	g:SetScript("OnEnter", function(self)
+		paint("gold")
+		if opts.tooltip then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			opts.tooltip(GameTooltip)
+			GameTooltip:Show()
+		end
+	end)
+	g:SetScript("OnLeave", function()
+		paint("dim")
+		GameTooltip:Hide()
+	end)
+	frame.resizer = g
+	return g
 end
 
 -- Position is where frame stands, to save: { point, relative, x, y } against UIParent, or nil.

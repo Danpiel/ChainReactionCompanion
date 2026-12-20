@@ -7,7 +7,7 @@ local Core, Guild, L, Style, Sync = addon.GuildCore, addon.Guild, addon.L, addon
 local UI = {}
 addon.GuildUI = UI
 
-local CW, EVENT_ROWS, ROSTER_ROWS, ADD_W = Style.CW, 5, 8, 112
+local CW, EVENT_ROWS, ROSTER_ROWS, ADD_W = Style.CW, 5, Style.Rows(8, 16), 112
 local FEATURES = { "loot", "roster", "bank", "calendar", "events" }
 local PARTS = { "awards", "roster", "bank", "calendar" }
 local PART_ICONS = { awards = "awards", roster = "roster", bank = "bank", calendar = "calendar" }

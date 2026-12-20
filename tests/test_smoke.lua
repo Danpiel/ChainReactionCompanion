@@ -320,7 +320,7 @@ for _, m in ipairs(printed) do
 	if m == string.format(L.LOG_AUTO_STARTED, "Molten Core") then announced = announced + 1 end
 end
 assert(announced == 1, "one chat line for the instance, not one per retry")
-assert(#categories == 1 and categories[1].name == "Chain Reaction", "a page in Options → AddOns")
+assert(#categories == 1 and categories[1].name == (LOCALE == "ruRU" and "CR Компаньон" or "Chain Reaction"), "a page in Options → AddOns")
 local icon = LibStub("LibDBIcon-1.0").objects["Chain Reaction"]
 assert(icon and icon.db == ChronicleCompanionForeverDB.settings.minimap and not icon.db.hide)
 fire("GUILD_ROSTER_UPDATE")
@@ -405,6 +405,36 @@ end
 -- holds in the instance.
 local logButton = UI.Frame().logButton
 UI.Show("loot")
+
+-- The corner's grip scales the window: a drag right and down grows it, kept with its place, up to 1.6 or the screen;
+-- a double-click resets it. The auto pick of the loot's raid says what it is.
+do
+	local win, scale = UI.Frame(), 1
+	win.SetScale = function(_, x) scale = x end
+	win.GetScale = function() return scale end
+	win.GetWidth = function() return 960 end
+	win.GetHeight = function() return 620 end
+	UIParent.GetWidth = function() return 1920 end
+	UIParent.GetHeight = function() return 1080 end
+	local cx, cy = 500, 500
+	GetCursorPosition = function() return cx, cy end
+	local g = win.resizer
+	g.scripts.OnMouseDown(g)
+	cx, cy = 500 + 192, 500 - 124 -- a fifth of the window right and down
+	g.scripts.OnUpdate(g)
+	g.scripts.OnMouseUp(g)
+	local w = addon.Options.Get().windows
+	assert(math.abs(scale - 1.2) < 0.01 and math.abs(w.mainScale - 1.2) < 0.01, 'the grip scales the window: ' .. tostring(scale) .. ' ' .. tostring(w.mainScale))
+	g.scripts.OnMouseDown(g)
+	cx, cy = 5000, -5000
+	g.scripts.OnUpdate(g)
+	g.scripts.OnMouseUp(g)
+	assert(math.abs(scale - 1.6) < 0.01, 'at most 1.6')
+	g.scripts.OnDoubleClick(g)
+	assert(scale == 1 and w.mainScale == 1, 'a double-click resets')
+	UIParent.GetWidth, UIParent.GetHeight, GetCursorPosition = nil, nil, nil
+	assert(win.raidEntries[1].top.text == L.RAID_PICK_AUTO_SHORT and win.raidEntries[1].title.text == L.RAID_PICK_AUTO)
+end
 assert(logging and logButton:IsVisible() and logButton.logging)
 logButton.scripts.OnClick(logButton, "LeftButton")
 assert(not logging and not logButton.logging)

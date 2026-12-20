@@ -2,21 +2,21 @@
 -- column on the left holds the tabs; the strip at the bottom says how the tab's data stands and, while something
 -- waits for a reload, holds the pill that reloads (a click). The tab's view fills the body between them (f.body).
 --
--- Loot, here: on the left the raid the loot is for (by itself, or one of the site's raids picked by hand) and the
+-- Loot, here: on the left the raid the loot is for (found automatically, or one of the site's raids picked by hand) and the
 -- button that opens the master looter's loot window (LootPopup.lua); on the right what the raid got and who it went
 -- to. Raid (RaidUI.lua): the site's raids, the members' signup and the officers' management. Craft (CraftUI.lua): the
 -- craft orders, everyone's. Guild (GuildUI.lua): the sync with the site, its events for the calendar, the roster.
 -- Settings (OptionsUI.lua). Loot and Guild are the guild master's and the officers' (UI.Tabs): a member needs no CR
 -- Sidekick and sees the Raid tab's signup, the Craft tab and the Settings. The window stays where the player drags it
--- (settings.windows.main).
+-- (settings.windows.main) at the size they dragged its corner to (settings.windows.mainScale).
 local _, addon = ...
 local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local UI = {}
 addon.LootUI = UI
 
 local W, H, LW, RW = Style.W, Style.H, Style.LW, Style.RW
-local RAID_ENTRIES = 6
-local AWARD_ROWS, AWARD_H = 15, 22
+local RAID_ENTRIES = Style.Rows(6, 57)
+local AWARD_ROWS, AWARD_H = Style.Rows(15, 22), 22
 UI.W, UI.H = W, H
 -- The tabs by rank: the guild master and officers have all five; anyone else the Raid tab, the Craft tab and the
 -- Settings. A member sees the drops and the rolls in the roll window (RollUI.lua).
@@ -195,7 +195,10 @@ end
 local function create()
 	f = CreateFrame("Frame", "CRLootFrame", UIParent)
 	f:SetSize(W, H)
-	Style.Window(f, "Chain Reaction", { moved = function(frame) windows().main = Style.Position(frame) end })
+	Style.Window(f, L.ADDON_NAME, { moved = function(frame) windows().main = Style.Position(frame) end })
+	-- The size the player dragged it to (the corner's grip scales the whole window), then where they left it.
+	local scale = tonumber(windows().mainScale)
+	if scale and scale >= 0.5 and scale <= 2 then f:SetScale(scale) end
 	Style.Place(f, windows().main, { "CENTER", 200, 40 })
 	f:Hide()
 	f:SetScript("OnShow", function()
@@ -248,7 +251,7 @@ local function create()
 	f.status:SetPoint("LEFT", 12, 0)
 	f.status:SetWordWrap(false)
 	f.pill = Style.Button(foot, "", 132, function() Loot.Reload() end, "primary", 22, "sync")
-	f.pill:SetPoint("RIGHT", -6, 0)
+	f.pill:SetPoint("RIGHT", -26, 0) -- clear of the corner's grip
 	f.pill:Hide()
 	Style.Tooltip(f.pill, function(_, tt)
 		local edits, signups, sync, orders = UI.Waiting()
@@ -260,7 +263,7 @@ local function create()
 		tt:AddLine(L.RELOAD_TT_HINT, 0.7, 0.7, 0.7, true)
 	end)
 	f.synced = text(foot, "GameFontHighlightSmall", nil, "dim")
-	f.synced:SetPoint("RIGHT", -12, 0)
+	f.synced:SetPoint("RIGHT", -28, 0)
 	f.synced:SetJustifyH("RIGHT")
 	f.synced:SetText(Style.Inline("check", 11, "good") .. " " .. L.FOOT_SYNCED)
 	f.status:SetPoint("RIGHT", f.synced, "LEFT", -12, 0)
@@ -269,6 +272,18 @@ local function create()
 	f.body = CreateFrame("Frame", nil, f)
 	f.body:SetPoint("TOPLEFT", Style.NAV, -Style.BAR)
 	f.body:SetPoint("BOTTOMRIGHT", -1, Style.FOOT)
+
+	-- The corner's grip: the window's size, kept with its place.
+	Style.Resizer(f, {
+		scaled = function(frame)
+			windows().mainScale = frame:GetScale()
+			windows().main = Style.Position(frame)
+		end,
+		tooltip = function(tt)
+			tt:AddLine(L.RESIZE_TT)
+			tt:AddLine(L.RESIZE_TT_HINT, 0.7, 0.7, 0.7)
+		end,
+	})
 
 	local v = CreateFrame("Frame", nil, f.body)
 	v:SetAllPoints(f.body)
@@ -299,8 +314,10 @@ local function refreshRaids(sync, raid)
 		local c = choices[i]
 		e.value = c and c.value or nil
 		if c and c.value == 0 then
+			-- Automatic: the raid it found now, or that none fits.
 			local auto = chosen == 0
-			e:Set(L.RAID_PICK_AUTO_SHORT, "", L.RAID_PICK_AUTO, auto and raid and Style.Color("gold", raid.title or "?") or "")
+			e:Set(L.RAID_PICK_AUTO_SHORT, "", L.RAID_PICK_AUTO, auto and (raid and string.format(L.RAID_PICK_NOW,
+				Style.Color("gold", raid.title or "?")) or L.RAID_PICK_NONE) or "")
 			e:SetSelected(auto)
 			e:Show()
 		elseif c then

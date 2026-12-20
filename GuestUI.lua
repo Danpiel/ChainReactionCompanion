@@ -11,7 +11,7 @@ addon.GuestUI = UI
 
 local LW, RW = Style.LW, Style.RW
 local X = LW + 14
-local PICK_ROWS = 8
+local PICK_ROWS = Style.Rows(8, 24)
 local CHIP_COLS, CHIP_ROWS = 4, 2
 local LABEL_W = 64
 local CHIP_W = math.floor((RW - LABEL_W - (CHIP_COLS - 1) * 6) / CHIP_COLS)

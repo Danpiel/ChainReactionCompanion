@@ -14,10 +14,10 @@ addon.SignupUI = UI
 
 local LW, RW = Style.LW, Style.RW
 local X = LW + 14
-local LIST_ROWS = 5
+local LIST_ROWS = Style.Rows(5, 57)
 local LABEL_W = 64
 local MAX_SPECS, MAX_SR = 4, 3 -- the most specs a class has; the most soft reserves a raid gives
-local BOSS_W, PICK_ROW, PICK_ROWS = 156, 24, 9
+local BOSS_W, PICK_ROW, PICK_ROWS = 156, 24, Style.Rows(9, 24)
 local ANSWER_COLOR = { yes = "good", maybe = "warn", no = "bad" }
 local ANSWER_ICONS = { yes = "check", maybe = "clock", no = "close" }
 local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }

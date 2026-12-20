@@ -12,7 +12,7 @@ addon.CraftUI = UI
 local CL = 270 -- the search's column
 local RX, RCW = CL + 14, Style.BW - CL - 28 -- the right side's left edge and width
 local CW = RCW - 2 * Style.PAD -- a card's content
-local RESULT_ROWS, RESULT_H, ORDER_ROWS, ROW_H = 6, 56, 3, 30
+local RESULT_ROWS, RESULT_H, ORDER_ROWS, ROW_H = Style.Rows(6, 60), 56, Style.Rows(3, 60), 30
 local ICON = 34 -- a result's item icon
 -- The search as the player types: once the typing pauses (longer for a member, whose search goes to an officer as an
 -- addon message), from two letters or an item id.

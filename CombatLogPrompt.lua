@@ -17,7 +17,7 @@ local function create()
 	f = CreateFrame("Frame", nil, UIParent)
 	f:SetSize(W, 150)
 	local windows = addon.Options.Get().windows
-	Style.Window(f, "Chain Reaction", { strata = "DIALOG", escape = false,
+	Style.Window(f, L.ADDON_NAME, { strata = "DIALOG", escape = false,
 		moved = function(frame) addon.Options.Get().windows.prompt = Style.Position(frame) end })
 	Style.Place(f, windows.prompt, { "TOP", 0, -140 })
 	f.subtitle:SetText(L.OPT_LOG_HEADER)
