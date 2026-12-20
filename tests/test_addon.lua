@@ -112,6 +112,12 @@ assert(frame.events.PLAYER_ENTERING_WORLD)
 assert(frame.events.ZONE_CHANGED_NEW_AREA)
 assert(type(addon.ReconcileLogging) == "function")
 
+-- A dungeon logs only once switched on in the settings: raids alone by default.
+enter(true, "party")
+assert(state.logging == false and #state.loggingCalls == 0, "dungeons are off by default")
+enter(false, "none")
+addon.Options.Get().LogDungeon = true
+
 -- A dungeon: on, advanced logging on, six retries; the addon remembers it switched logging on.
 enter(true, "party")
 assert(state.logging == true)
@@ -127,7 +133,10 @@ assert(state.advanced == "1", "advanced logging may remain enabled")
 assert(#state.loggingCalls == 1 and state.loggingCalls[1] == false)
 assert(ChronicleCompanionForeverDB.LoggingByAddon == nil)
 
--- Arenas and scenarios count as "other" instances, on by default.
+-- Arenas and scenarios count as "other" instances: off by default, logged once switched on.
+enter(true, "arena")
+assert(state.logging == false, "other instances are off by default")
+addon.Options.Get().LogOther = true
 enter(true, "arena")
 assert(state.logging == true, "arenas are non-battleground instances")
 enter(true, "scenario")
@@ -387,12 +396,14 @@ frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", true, false)
 assert(not Log.IsLogging(), "a new login does not")
 rawLoggingCombat = answering
 
--- Without Options.lua: upstream's rule, every instance but battlegrounds.
+-- Without Options.lua: the defaults, raids only.
 ChronicleCompanionForeverDB = {}
 addon, frame = load(false)
-state.inInstance, state.instanceType = true, "party"
+state.inInstance, state.instanceType = true, "raid"
 assert(addon.ShouldLogCombat() == true)
-state.instanceType = "pvp"
-assert(addon.ShouldLogCombat() == false)
+for _, kind in ipairs({ "party", "pvp", "arena" }) do
+	state.instanceType = kind
+	assert(addon.ShouldLogCombat() == false, kind)
+end
 
 print("addon behavior tests passed")

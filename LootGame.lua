@@ -7,7 +7,7 @@ local Core, L = addon.LootCore, addon.L
 local Loot = { items = {}, asks = {} }
 addon.Loot = Loot
 
-local DEFAULT_SECONDS = 12
+local DEFAULT_SECONDS = 30 -- how long a roll lasts until the master looter sets it (/cr time, the Settings tab)
 local MAX_CHAT = 250 -- bytes; the game takes 255
 local RANDOM_WAIT, RANDOM_WAIT_BY_HAND = 15, 60 -- seconds a random waits for the master looter's /roll line
 

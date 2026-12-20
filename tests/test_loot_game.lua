@@ -153,7 +153,7 @@ assert(Loot.result == nil)
 -- Open rolls: MS /roll, OS /roll 99; Вася has +1 from the site, so Коля's lower roll wins.
 Loot.Start(Loot.items[2])
 local s = Loot.session
-assert(s and s.mode == 'open' and s.ends == clock + 12)
+assert(s and s.mode == 'open' and s.ends == clock + 30, 'a roll lasts 30 s until set')
 assert(sent[#sent].msg:find('+1: Вася +1', 1, true))
 fire('CHAT_MSG_SYSTEM', roll('Вася', 90, 1, 100))
 fire('CHAT_MSG_SYSTEM', roll('Коля', 30, 1, 100))
@@ -162,7 +162,7 @@ fire('CHAT_MSG_SYSTEM', roll('Коля', 100, 1, 100)) -- a second roll does not
 fire('CHAT_MSG_SYSTEM', 'Someone says hi')
 assert(#s.rolls == 3 and #s.ignored == 1)
 local ticker = timers[#timers]
-clock = clock + 10
+clock = clock + 28
 ticker.fn()
 assert(sent[#sent].msg:find('— 2…', 1, true))
 clock = clock + 2

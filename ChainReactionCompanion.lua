@@ -27,17 +27,16 @@ local function settings()
 	if addon.Options and type(ChronicleCompanionForeverDB) == "table" then
 		return addon.Options.DB(ChronicleCompanionForeverDB)
 	end
-	-- Before the saved variables, or without Options.lua: upstream's rule, every instance but battlegrounds.
-	return { AutoLog = true, LogRaid = true, LogDungeon = true, LogOther = true }
+	-- Before the saved variables, or without Options.lua: the defaults, raids only.
+	return { AutoLog = true, LogRaid = true }
 end
 
 local function shouldLogCombat()
 	local inInstance, instanceType = IsInInstance()
 	if addon.Options then return addon.Options.ShouldLog(settings(), inInstance, instanceType) end
 
-	-- Battlegrounds report "pvp". Other instanced content, including arenas,
-	-- dungeons, raids, and scenarios, should be logged.
-	return inInstance and instanceType ~= "pvp"
+	-- Without Options.lua: raids only, as by default.
+	return inInstance and instanceType == "raid"
 end
 
 local function enableAdvancedCombatLogging()

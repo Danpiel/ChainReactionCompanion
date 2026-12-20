@@ -96,8 +96,7 @@ local tt = { lines = {} }
 function tt:AddLine(text) self.lines[#self.lines + 1] = text end
 broker.OnTooltipShow(tt)
 assert(tt.lines[1] == NAME and tt.lines[3] == L.MM_NOT_RECORDING)
-assert(tt.lines[4] == string.format(L.MM_AUTO_KINDS, table.concat({ L.LOG_KINDS.raid, L.LOG_KINDS.dungeon,
-	L.LOG_KINDS.other }, ", ")), tt.lines[4])
+assert(tt.lines[4] == string.format(L.MM_AUTO_KINDS, L.LOG_KINDS.raid), tt.lines[4])
 assert(tt.lines[5] == L.MM_SYNC_NONE)
 assert(tt.lines[#tt.lines] == L.MM_DRAG and tt.lines[#tt.lines - 1] == L.MM_SHIFT)
 addon.Options.Get().AutoLog = false

@@ -401,6 +401,7 @@ assert(not liana.addon.Roll.Dropped({ { id = 17078 }, { id = 18815 } }), 'the sa
 
 -- The SR rolls: only the reservers roll; one passes.
 local drape = { id = 17078, link = '[Sapphiron Drape]', name = 'Sapphiron Drape' }
+liana.addon.Loot.DB().Settings.Seconds = 12 -- the master looter's rolls last 12 s, as she set
 liana.addon.Loot.Start(drape)
 advance(1)
 local r = toshka.addon.Roll.roll

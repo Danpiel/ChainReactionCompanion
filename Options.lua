@@ -6,13 +6,15 @@ local Options = {}
 addon.Options = Options
 
 Options.DEFAULT_KEYWORDS = "inv, инв, +"
-Options.VERSION = 2 -- the settings' shape (settings.Version); 2 (1.9.0): AutoInvite goes by rank until set
+-- The settings' shape (settings.Version): 2 (1.9.0) AutoInvite goes by rank until set; 3 (1.17.0) dungeons and other
+-- instances are not logged until set.
+Options.VERSION = 3
 
 Options.DEFAULTS = {
 	AutoLog = true, -- switch combat logging on in instances of the kinds below
 	LogRaid = true,
-	LogDungeon = true,
-	LogOther = true, -- arenas, scenarios and other instanced content; never battlegrounds
+	-- LogDungeon and LogOther (arenas, scenarios and other instanced content; never battlegrounds) have no default
+	-- here: nil is off until the player switches them on (Options.ShouldLog), so raids alone are logged by default.
 	AcceptGuild = true, -- accept group invites from guild members
 	-- AutoInvite (invite who sends one of the keywords) has no default here: nil goes by rank (Options.AutoInvite).
 	InviteWhisper = true,
@@ -35,6 +37,11 @@ function Options.DB(saved)
 	-- Before 2 the defaults filled AutoInvite with true for everyone: once, a true goes back to "by rank". A false
 	-- was always the player's own, so it stays.
 	if (tonumber(s.Version) or 1) < 2 and s.AutoInvite == true or type(s.AutoInvite) ~= "boolean" then s.AutoInvite = nil end
+	-- Before 3 the defaults filled LogDungeon and LogOther with true for everyone: once, a true goes back to "not
+	-- set" (off). A false was the player's own, so it stays.
+	for _, k in ipairs({ "LogDungeon", "LogOther" }) do
+		if (tonumber(s.Version) or 1) < 3 and s[k] == true or type(s[k]) ~= "boolean" then s[k] = nil end
+	end
 	s.Version = Options.VERSION
 	if type(s.minimap) ~= "table" then s.minimap = {} end
 	if type(s.windows) ~= "table" then s.windows = {} end
@@ -58,7 +65,8 @@ function Options.Get()
 end
 
 -- ShouldLog says whether combat logging belongs on in an instance of instanceType (IsInInstance's second value):
--- raids, dungeons ("party") and the rest as set, battlegrounds ("pvp") and the open world never.
+-- raids, dungeons ("party") and the rest as set (dungeons and the rest only once switched on), battlegrounds ("pvp")
+-- and the open world never.
 function Options.ShouldLog(s, inInstance, instanceType)
 	if not s.AutoLog or not inInstance then return false end
 	if instanceType == "raid" then return s.LogRaid == true end
