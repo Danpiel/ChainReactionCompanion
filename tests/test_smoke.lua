@@ -22,7 +22,10 @@ function securecall(fn, ...) return fn(...) end
 local widgets, methods = {}, {}
 local function widget(kind, name, parent)
 	local w = { kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, text = "" }
-	setmetatable(w, { __index = function(_, k) return methods[k] or function() end end })
+	setmetatable(w, { __index = function(_, k) 
+		-- (a field the addon has not set is nothing: the client's methods start with a capital)
+		return methods[k] or type(k) == "string" and k:find("^%u") and function() end or nil
+	end })
 	widgets[#widgets + 1] = w
 	if name then _G[name] = w end
 	return w
@@ -140,6 +143,7 @@ local printed, sent = {}, {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
 SendChatMessage = function(msg, channel) sent[#sent + 1] = { msg = msg, channel = channel } end
 SlashCmdList = {}
+LibDanpielUI_1, LibForeverUI_1 = nil, nil -- the shared settings window of the run before
 RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
 
 local logging, refuse, cvars = false, false, {}
@@ -398,6 +402,65 @@ for _, view in ipairs({ "loot", "raid", "craft", "guild", "options" }) do
 	UI.Show(view)
 	UI.Refresh()
 	assert(UI.Frame():IsShown(), view)
+	runTimers()
+end
+
+-- The page in the settings window Danpiel's addons share (/daddons): every switch of every tab goes over and back,
+-- the text boxes store what the Settings tab would, and the loot part is the officers' only.
+do
+	local shared = LibDanpielUI_1
+	UI.Show("options")
+	SlashCmdList.LIBFOREVERUI()
+	assert(shared.active == "ChainReactionCompanion" and shared.frame:IsShown())
+	local host = shared.frame.hosts.ChainReactionCompanion
+	local function under(w, p)
+		while w do
+			if w == p then return true end
+			w = rawget(w, "parent")
+		end
+	end
+	local s, n = addon.Options.Get(), 0
+	for _, tab in ipairs(host.tabs.buttons) do
+		tab.scripts.OnClick(tab)
+		assert(host.pages[tab.key]:IsShown())
+		for _, w in ipairs(visible("CheckButton")) do
+			if under(w, host) then
+				local was = w:GetChecked()
+				w.scripts.OnClick(w)
+				assert(w:GetChecked() ~= was, "switch " .. n .. " of " .. tab.key)
+				w.scripts.OnClick(w)
+				assert(w:GetChecked() == was)
+				n = n + 1
+			end
+		end
+	end
+	assert(n == 14, "every switch: " .. n)
+	local boxes = {}
+	for _, w in ipairs(widgets) do
+		if w.kind == "EditBox" and under(w, host) then boxes[#boxes + 1] = w end
+	end
+	local function type_(box, text)
+		box:SetText(text)
+		box.scripts.OnEditFocusLost(box)
+	end
+	local kept, seconds = s.Keywords, addon.Loot.Seconds()
+	type_(boxes[1], "raid ,  +")
+	assert(s.Keywords == "raid, +" and boxes[1]:GetText() == "raid, +")
+	type_(boxes[1], kept)
+	type_(boxes[2], "99")
+	assert(addon.Loot.Seconds() == seconds and boxes[2]:GetText() == tostring(seconds), "out of range: not taken")
+	type_(boxes[2], "12")
+	assert(addon.Loot.Seconds() == 12)
+	type_(boxes[2], tostring(seconds))
+	assert(host.pages.raid.officers:IsShown())
+	local officer = addon.Loot.IsOfficer
+	addon.Loot.IsOfficer = function() return false end
+	shared:Menu("ChainReactionCompanion")
+	assert(not host.pages.raid.officers:IsShown(), "the loot part is the officers'")
+	addon.Loot.IsOfficer = officer
+	UI.Toggle()
+	host.open.scripts.OnClick(host.open)
+	assert(not shared.frame:IsShown() and UI.Frame():IsShown(), "the button opens the addon's own settings")
 	runTimers()
 end
 

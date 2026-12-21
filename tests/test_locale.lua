@@ -61,7 +61,7 @@ end
 local used = {}
 for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'LootUI.lua', 'LootPopup.lua', 'LootAsk.lua', 'GuildCore.lua', 'GuildGame.lua', 'GuildUI.lua',
 	'MinimapButton.lua', 'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChainReactionCompanion.lua', 'Style.lua',
-	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'RaidUI.lua', 'OptionsUI.lua', 'CommCore.lua',
+	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'RaidUI.lua', 'OptionsUI.lua', 'SharedSettings.lua', 'CommCore.lua',
 	'SignupCore.lua', 'SignupGame.lua', 'SignupUI.lua', 'GuestUI.lua', 'RollGame.lua', 'RollUI.lua',
 	'CraftCore.lua', 'CraftGame.lua', 'CraftUI.lua', 'CraftRecipes.lua', 'CombatLogPrompt.lua', 'GameDataCore.lua',
 	'GameDataGame.lua', 'GameDataWindows.lua' }) do

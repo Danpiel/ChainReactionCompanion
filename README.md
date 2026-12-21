@@ -157,7 +157,8 @@ bottom says how the tab stands.
   of the keywords, `inv, инв, +` by default, or writes one in guild chat when that is on; guild members only if
   wanted; keyword invites are on by default for the guild master and officers only); the raid (the signup that opens
   by itself, everyone's roll window). The officers' **Loot** card: the loot window opening with a boss's loot, hiding
-  the game's loot window while the loot is given out here, the roll length.
+  the game's loot window while the loot is given out here, the roll length. The same settings are a page of the
+  settings window Danpiel's addons share (`/daddons`, `SharedSettings.lua`).
 
 The window's bottom strip shows a **Waits for /reload: N** pill, only while something does: raid edits, members'
 signups, craft orders and answers, awards and guild data for the site. Its tooltip lists them; a click reloads. It
