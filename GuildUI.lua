@@ -67,10 +67,10 @@ local function build(f)
 	v.status:SetSpacing(3)
 	v.parts = {}
 	local prev = v.status
-	for i, name in ipairs(PARTS) do
+	for _, name in ipairs(PARTS) do
 		local row = CreateFrame("Frame", nil, v)
-		row:SetSize(CW, 34)
-		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or 0)
+		row:SetSize(CW, 32)
+		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
 		row.icon = Style.Icon(row, PART_ICONS[name], 16, "muted")
 		row.icon:SetPoint("LEFT", 0, 0)
 		row.label = text(row, "GameFontHighlightSmall", CW - 140)
@@ -215,7 +215,7 @@ function UI.Refresh()
 		local e = events[i]
 		row.event = e
 		if e then
-			row.text:SetText(string.format(L.EVENT_ROW, Style.Color("muted", when(e.starts)), e.title, e.signups))
+			row.text:SetText(string.format(L.EVENT_ROW, Style.Color("muted", when(e.starts)), e.signups, e.title))
 			local offer = e.missing and can
 			row.add:SetShown(offer and true or false)
 			local state = ""

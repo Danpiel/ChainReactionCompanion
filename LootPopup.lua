@@ -15,7 +15,7 @@ local Core, Loot, L, Style = addon.LootCore, addon.Loot, addon.L, addon.Style
 local P = {}
 addon.LootPopup = P
 
-local W, PAD, TOP = 500, 14, Style.BAR + 10
+local W, PAD, TOP = 560, 14, Style.BAR + 10
 local ROLL_W, RANDOM_W, GIVE_W, GAP = 62, 74, 100, 4 -- a card's buttons
 local ITEMS, ROLLS = 8, 5
 local CARD_H, CARD_GAP, LINE_H = 46, 6, 15
@@ -185,7 +185,7 @@ local function create()
 		row.icon:SetPoint("LEFT", 8, 0)
 		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
-		local tw = CW - 16 - 30 - 10 - (ROLL_W + RANDOM_W + GIVE_W + 2 * GAP) - 8
+		local tw = CW - 16 - 30 - 10 - (ROLL_W + RANDOM_W + GIVE_W + 2 * GAP) - 14
 		row.link = linkButton(row, tw)
 		row.link:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 0)
 		row.over = Style.OverIcon(row.icon, row.link)

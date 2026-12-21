@@ -25,6 +25,7 @@ local NAME_COLS, NAME_ROWS = 3, Style.Rows(6, 16)
 local NAME_W = math.floor((RW - 24) / NAME_COLS)
 local STATE_COLOR = { me = "gold", group = "good", online = "text", offline = "dim", unknown = "muted" }
 local STATUS_COLOR = { open = "good", locked = "warn", done = "muted" }
+local ROLES = { "tank", "healer", "dps" } -- in the order the sign-ups are listed
 local ROLE_ICONS = { tank = "tank", healer = "healer", dps = "dps" }
 local SR_MIN, SR_MAX, TITLE_MAX = 1, 3, 80 -- as the site takes them
 local v
@@ -39,7 +40,7 @@ local function Loot() return addon.Loot end
 -- roles is the legend of the role icons, for the sign-ups' tooltip.
 local function roles()
 	local out = {}
-	for _, role in ipairs({ "tank", "healer", "dps" }) do
+	for _, role in ipairs(ROLES) do
 		out[#out + 1] = Style.Inline(ROLE_ICONS[role], 12, "muted") .. " " .. L.ROLES[role]
 	end
 	return table.concat(out, "    ")
@@ -357,7 +358,8 @@ local function refreshList(raids, raid)
 			if r.edit then
 				sub = Style.Color("warn", L.RAIDS_WAITS_SHORT)
 			elseif forLoot and forLoot.id == r.id then
-				sub = sub .. Style.Color("gold", L.RAIDS_FOR_LOOT)
+				-- Without the reserves: the line has no room for all three.
+				sub = string.format(L.RAIDS_SIGNED_SHORT, signed) .. Style.Color("gold", L.RAIDS_FOR_LOOT)
 			end
 			e:Set(loot.Date(r.starts or 0), Style.Color(STATUS_COLOR[r.status] or "muted", L.RAID_STATUS[r.status] or r.status or "?"),
 				r.title or "?", sub)
@@ -368,6 +370,30 @@ local function refreshList(raids, raid)
 		end
 	end
 	l.more:SetText(#raids > LIST_ROWS and string.format(L.INV_MORE, #raids - LIST_ROWS) or "")
+end
+
+-- byRole orders the sign-ups shown: tanks, healers, damage; in a role those who come before the maybes, then by name.
+local function byRole(a, b)
+	local function rank(role)
+		for i, r in ipairs(ROLES) do
+			if r == role then return i end
+		end
+		return #ROLES + 1
+	end
+	local ra, rb = rank(a.su.role), rank(b.su.role)
+	if ra ~= rb then return ra < rb end
+	if a.su.status ~= b.su.status then return a.su.status == "yes" end
+	return LootCore.Fold(a.su.name) < LootCore.Fold(b.su.name)
+end
+
+-- roleCounts is how many of the sign-ups shown play each role, the maybes among them.
+local function roleCounts(shown)
+	local n, out = {}, {}
+	for _, x in ipairs(shown) do n[x.su.role or ""] = (n[x.su.role or ""] or 0) + 1 end
+	for i, role in ipairs(ROLES) do
+		out[i] = Style.Inline(ROLE_ICONS[role], 11, "muted") .. " " .. (n[role] or 0)
+	end
+	return table.concat(out, "  ")
 end
 
 local function refreshDetail(raid)
@@ -406,6 +432,7 @@ local function refreshDetail(raid)
 	local s = Options.Get()
 	local signups = raid.signups
 	local shown, cnt, plan = {}, { group = 0, online = 0, offline = 0, me = 0, unknown = 0 }, nil
+	local rosterKnown = false
 	if type(signups) == "table" then
 		local opts = Invite.Opts(s.InviteMaybe)
 		plan = Core.Plan(signups, opts)
@@ -419,13 +446,17 @@ local function refreshDetail(raid)
 				shown[#shown + 1] = { su = su, state = state }
 			end
 		end
+		table.sort(shown, byRole)
+		-- Until the game gives the guild's roster nobody is in it: that says nothing of anyone.
+		rosterKnown = next(opts.online or {}) ~= nil
 	end
 	if not plan then
 		d.summary:SetText(Style.Color("warn", L.INV_NO_SIGNUPS_DATA))
 	elseif #shown == 0 then
 		d.summary:SetText(Style.Color("dim", L.INV_NONE))
 	else
-		d.summary:SetText(string.format(L.INV_SUMMARY, plan.yes, plan.maybe, cnt.group + cnt.me, cnt.online, cnt.offline))
+		d.summary:SetText(string.format(L.INV_SUMMARY, plan.yes, plan.maybe, cnt.group + cnt.me, cnt.online, cnt.offline)
+			.. "    " .. roleCounts(shown))
 	end
 	local _, reserves, reservers = counts(raid)
 	local hard = type(raid.hard) == "table" and #raid.hard or 0
@@ -434,11 +465,13 @@ local function refreshDetail(raid)
 		local x = shown[i]
 		if x then
 			local su = x.su
+			local state = L.INV_STATE[x.state]
+			if x.state == "unknown" and (su.guest or not rosterKnown) then state = "" end -- a random has a tag of its own
 			-- A signup taken in the game that has not reached the site yet carries a clock.
-			fs:SetText(string.format("%s %s  %s%s%s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
-				Style.Color(STATE_COLOR[x.state], su.name), Style.Color("dim", L.INV_STATE[x.state]),
+			fs:SetText(string.format("%s %s%s%s  %s%s", Style.Inline(ROLE_ICONS[su.role] or "dot", 11, "muted"),
+				Style.Color(STATE_COLOR[x.state], su.name),
 				su.guest and Style.Color("info", L.GUEST_TAG) or "",
-				su.status == "maybe" and Style.Color("warn", L.INV_MAYBE_TAG) or "",
+				su.status == "maybe" and Style.Color("warn", L.INV_MAYBE_TAG) or "", Style.Color("dim", state),
 				su.pending and " " .. Style.Inline("clock", 11, "warn") or ""))
 		else
 			fs:SetText("")

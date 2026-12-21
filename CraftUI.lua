@@ -211,13 +211,13 @@ local function build(f)
 		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
 		local tw = CL - 20 - 8 - ICON - 8 - 8
 		row.name = text(row, "GameFontHighlightSmall", tw)
-		row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 1)
+		row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 4)
 		row.name:SetWordWrap(false)
 		row.about = text(row, "GameFontHighlightSmall", tw, "muted")
-		row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+		row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
 		row.about:SetWordWrap(false)
 		row.who = text(row, "GameFontHighlightSmall", tw, "dim")
-		row.who:SetPoint("TOPLEFT", row.about, "BOTTOMLEFT", 0, -3)
+		row.who:SetPoint("TOPLEFT", row.about, "BOTTOMLEFT", 0, -2)
 		row.who:SetWordWrap(false)
 		-- The game's own tooltip of the item, and who crafts it.
 		Style.Tooltip(row, function(self, tt)
@@ -240,7 +240,7 @@ local function build(f)
 	end
 
 	-- The order of the recipe picked: whom from, a note, the order itself; a hint until one is picked.
-	local p = card("craft", "", 26 + 3 * 30 + 2 * Style.PADY + 6)
+	local p = card("craft", "", 26 + 3 * 30 + 16 + 2 * Style.PADY)
 	v.pick = p
 	p.hint = text(p, "GameFontHighlightSmall", CW, "dim")
 	p.hint:SetPoint("TOPLEFT", p.head, "BOTTOMLEFT", 0, -8)
@@ -271,8 +271,8 @@ local function build(f)
 		UI.Refresh()
 	end, nil, 24, "undo")
 	p.back:SetPoint("LEFT", p.order, "RIGHT", 6, 0)
-	p.how = text(p.form, "GameFontHighlightSmall", CW - LABEL_W - 222, "dim")
-	p.how:SetPoint("LEFT", p.back, "RIGHT", 8, 0)
+	p.how = text(p.form, "GameFontHighlightSmall", CW - LABEL_W, "dim")
+	p.how:SetPoint("TOPLEFT", p.order, "BOTTOMLEFT", 0, -5)
 	p.how:SetWordWrap(false)
 
 	-- The player's orders, newest first.
@@ -411,6 +411,7 @@ local function refreshSearch(view)
 	v.status:SetText(searchStatus(view))
 	local s = view.search
 	local list = s and s.state == "done" and s.results or {}
+	v.status:SetHeight(#list > 0 and 28 or 0) -- with no results the hint may take the lines it needs
 	v.pick.form:SetShown(picked ~= nil)
 	v.pick.hint:SetShown(picked == nil)
 	v.pick.head:SetText(picked and L.CRAFT_ORDER_HEADER or L.CRAFT_ORDER_HEADER_NONE)

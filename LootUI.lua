@@ -323,9 +323,18 @@ local function refreshRaids(sync, raid)
 		elseif c then
 			local r = c.raid
 			local mine = raid and raid.id == r.id
+			-- The place, unless the title says it already: then how many signed up.
+			local sub = r.zoneName or ""
+			if sub == (r.title or "") then
+				local signed = 0
+				for _, su in ipairs(type(r.signups) == "table" and r.signups or {}) do
+					if su.status == "yes" or su.status == "maybe" then signed = signed + 1 end
+				end
+				sub = type(r.signups) == "table" and string.format(L.RAIDS_SIGNED_SHORT, signed) or ""
+			end
 			e:Set(Loot.Date(r.starts or 0), Style.Color(STATUS_COLOR[r.status] or "muted", L.RAID_STATUS[r.status] or r.status or "?"),
 				r.title or "?", mine and Style.Color("gold", L.LOOT_IS_FOR .. (Loot.IsMasterLooter() and L.YOU_ML or "")) or
-				(r.zoneName or ""))
+				sub)
 			e:SetSelected(chosen == r.id)
 			e:Show()
 		else

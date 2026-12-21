@@ -96,8 +96,8 @@ win adds +1 only for an epic or better: below epic the MS roll ignores the +1 an
 loot, and an award log that [CR Sidekick](https://github.com/Danpiel/cr-sidekick) uploads back to the raid's page. The reserves
 arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [docs/loot.md](docs/loot.md) (in Russian).
 
-Since 1.3.0 the module also records for the site what only the game shows: roster changes read from the system chat
-(joins, leaves, kicks, invites, promotions and demotions), the guild bank's tabs, money and transaction log when you
+Since 1.3.0 the module also records for the site what only the game shows: roster changes (since 1.6.0 from the
+guild's event log, on a client without it from the system chat: joins, leaves, kicks, invites, promotions and demotions), the guild bank's tabs, money and transaction log when you
 open the bank, and the guild calendar's events after login. They are kept in `ChronicleCompanionForeverDB.guild` and
 Sidekick uploads them. `/cr guild` shows the site's upcoming events and, for officers who may create guild events,
 adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
@@ -118,7 +118,8 @@ bottom says how the tab stands.
 - **Raid** — for officers, the site's raids listed on the left (as CR Sidekick wrote them: from 3 days back to 14 days
   ahead, soonest first) and the one picked on the right; with none picked, the first one still to come. A switch over
   the raid gives it three faces: **My signup**, **Manage** and **Randoms · N**. Manage holds the raid's card (title,
-  start, SR per character), the gathering card, Open SR / Close SR / Finish the raid, and the sign-ups. **Invite the
+  start, SR per character), the gathering card, Open SR / Close SR / Finish the raid, and the sign-ups by role
+  (tanks, healers, damage; in a role "maybe" last) with a count of each. **Invite the
   sign-ups** (`/cr invite`): who is online gets an invite, a party that cannot take everyone becomes a raid first,
   "maybe" answers only when ticked. **Randoms** (`/cr guest Name [item]`) enters the soft reserves of a random from
   outside the guild by hand: the name typed or taken from the target, the items ticked in the raid's loot
