@@ -23,7 +23,10 @@ LibForeverFactions и LibForeverProfessions: окна добычи и убийс
    `ChronicleLootSync.features.gamedata ~= false` (`GuildCore.Feature`; без переключателя в нём — включено). В
    релизе `LootSync.lua` пустой, так что игра без Sidekick ничего не копит: отправить это было бы некому. Выключенный
    Sidekick пишет `features.gamedata = false`, и после `/reload` аддон перестаёт записывать.
-3. **Игра загрузила SavedVariables** (`ADDON_LOADED`) и назвала мир и язык клиента.
+3. **Игра загрузила SavedVariables** (`ADDON_LOADED`) и назвала язык клиента. Мир берётся из `GetRealmName()`, иначе
+   из `GetNormalizedRealmName()` или `UnitFullName("player")`; клиент WoW Forever на некоторых сборках не называет
+   никакого (пустое или «секретное» значение), и тогда корзина идёт под миром `Forever` (`GameDataCore.NO_REALM`):
+   миров у Forever по сути нет, а сайт проверяет сборку клиента, не мир. До 1.17.0 такой клиент не записывал ничего.
 
 ## Где лежит
 

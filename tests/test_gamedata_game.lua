@@ -769,4 +769,19 @@ everything('Creature-0-5250-0-12-299-0000123450')
 assert(addon.GameData.errors == 0, addon.GameData.lastError)
 assert(ChainReactionCompanionGameData.buckets[1].creatures.creatures[299].deaths == 1)
 
+-- A client that names no realm (WoW Forever gives GetRealmName() nothing on some builds): the realm from
+-- GetNormalizedRealmName or UnitFullName if they give one, else Forever's own; it records all the same.
+for _, case in ipairs({ { '', nil, nil, 'Forever' }, { SECRET, nil, nil, 'Forever' }, { '', 'Обычный', nil, 'Обычный' },
+	{ '', nil, 'Thunder', 'Thunder' } }) do
+	function GetRealmName() return case[1] end
+	function GetNormalizedRealmName() return case[2] end
+	function UnitFullName(unit) if unit == 'player' then return PLAYER.name, case[3] end end
+	ChainReactionCompanionGameData = nil
+	ChronicleLootSync = { version = 1, features = { gamedata = true } }
+	boot()
+	assert(addon.GameData.Why() == nil, tostring(addon.GameData.Why()))
+	assert(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm == case[4],
+		case[4] .. ': ' .. tostring(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm))
+end
+
 print('game data game tests passed')

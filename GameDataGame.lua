@@ -118,7 +118,13 @@ function GD.Client()
 	if c.ok then
 		c.build = version .. "." .. build
 		c.locale = str(safe(GetLocale))
-		c.realm = str(safe(GetRealmName))
+		c.realm = str(safe(GetRealmName)) or str(safe(GetNormalizedRealmName))
+		if not c.realm then
+			local _, realm = safe(UnitFullName, "player")
+			c.realm = str(realm)
+		end
+		-- A client that names no realm (Core.NO_REALM): the data goes under Forever's, once the game knows the language.
+		if not c.realm and c.locale then c.realm = Core.NO_REALM end
 		c.region = int(safe(GetCurrentRegion))
 		local portal = str(safe(GetCVar, "portal"))
 		if not portal and type(C_CVar) == "table" then portal = str(safe(C_CVar.GetCVar, "portal")) end
@@ -147,7 +153,7 @@ local function featureOn()
 end
 
 -- Why says why nothing is recorded now: "loading" (before the SavedVariables), "client" (not WoW Forever), "realm"
--- (the game has not named the realm or locale yet), "sidekick" (no connected Sidekick wrote LootSync.lua here), "off"
+-- (the game has not named the client's language yet; a realm it does not name is Core.NO_REALM), "sidekick" (no connected Sidekick wrote LootSync.lua here), "off"
 -- (Sidekick's switch); nil while recording.
 function GD.Why()
 	if not loaded then return "loading" end
@@ -646,8 +652,11 @@ function GD.Status()
 	if why == "client" then
 		say(string.format(L.GD_OFF_CLIENT, c.version or "?", tostring(c.interface or "?")))
 		return
-	elseif why == "loading" or why == "realm" then
+	elseif why == "loading" then
 		say(L.GD_OFF_WAIT)
+		return
+	elseif why == "realm" then
+		say(L.GD_OFF_LOCALE)
 		return
 	end
 	local b

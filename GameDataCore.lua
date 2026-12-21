@@ -10,6 +10,10 @@ local Core = {}
 addon.GameDataCore = Core
 
 Core.FORMAT = 1
+-- NO_REALM is the bucket's realm when the client names none: WoW Forever has no realms to speak of, its client gives
+-- GetRealmName() nothing (an empty or secret value) on some builds, and the site checks the client's build, not the
+-- realm.
+Core.NO_REALM = "Forever"
 Core.BUCKETS = 6 -- buckets kept; a seventh drops the one recorded into longest ago
 Core.RECORDS = 20000 -- records a bucket holds at most, its datasets together; counters of existing ones still rise
 Core.POSITIONS = 20 -- positions a record keeps; a further one adds to the nearest's count
