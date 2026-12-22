@@ -37,7 +37,7 @@ LibForeverFactions и LibForeverProfessions: окна добычи и убийс
 ChainReactionCompanionGameData = {
 	format = 1,
 	buckets = {
-		{ build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Thunderstrike", region = 3,
+		{ build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Thunderstrike", region = 3, axes = 1,
 		  portal = "eu", project = 14, first = 1797400000, last = 1797460000,
 		  loot = { sources = { ... }, kills = { ... } },
 		  creatures = { creatures = { [299] = { ... } } },
@@ -63,9 +63,10 @@ ChainReactionCompanionGameData = {
   цвет рецепта на навыке (`difficulty[навык][цвет]`), `usable` и `learned` (`"true"`/`"false"`). У каждой записи
   `first` и `last` (unix-секунды).
 - **Позиции** — `{ instance, uiMap, mapX, mapY, worldX, worldY, n }`: где стоял персонаж; `mapX`, `mapY` — 0–1 на
-  карте `uiMap` (4 знака), `worldX`, `worldY` — ярды на `instance` (1 знак, `UnitPosition`), каждая часть только если
+  карте `uiMap` (4 знака), `worldX` (на север), `worldY` (на запад) — ярды на `instance` (1 знак, `UnitPosition`), как у EG Link, каждая часть только если
   игра её дала. Позиции ближе 5 ярдов (0,005 карты, где ярдов нет) — одна, с числом `n`; не больше 20 на запись,
-  следующая прибавляется к ближайшей.
+  следующая прибавляется к ближайшей. До 1.21.0 включительно `worldX` и `worldY` стояли наоборот: корзину без отметки
+  `axes = 1` аддон один раз переворачивает, когда начинает в неё писать, а сайт — когда читает.
 - **Ни имён игроков, ни GUID, ни гильдии.** Сдача задания говорит только уровень, расу и сторону персонажа.
 
 ## Что и откуда

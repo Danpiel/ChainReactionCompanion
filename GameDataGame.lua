@@ -176,10 +176,10 @@ function GD.Bucket()
 end
 
 -- Position is where the player stands: { instance, uiMap, mapX, mapY, worldX, worldY }, each part only when the game
--- gives it (UnitPosition gives y first; inside instances the map often has none).
+-- gives it (UnitPosition gives the way north first, then west: worldX and worldY as EG Link has them; inside instances the map often has none).
 function GD.Position()
 	local p = {}
-	local y, x, _, instance = safe(UnitPosition, "player")
+	local x, y, _, instance = safe(UnitPosition, "player")
 	x, y = num(x), num(y)
 	if x and y then p.worldX, p.worldY = x, y end
 	p.instance = int(instance) or int((select(8, safe(GetInstanceInfo))))

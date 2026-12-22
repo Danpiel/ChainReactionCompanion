@@ -84,7 +84,7 @@ function GetInstanceInfo()
 		instanceMap
 end
 local here = { x = -9460.34, y = 62.51, map = 1429, mapX = 0.41712, mapY = 0.65394 }
-function UnitPosition(unit) if unit == 'player' and here.x then return here.y, here.x, 0, instanceMap end end
+function UnitPosition(unit) if unit == 'player' and here.x then return here.x, here.y, 0, instanceMap end end
 C_Map = {
 	GetBestMapForUnit = function() return here.map end,
 	GetPlayerMapPosition = function()

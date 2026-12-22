@@ -21,13 +21,24 @@ local root = Core.Root(nil)
 assert(root.format == 1 and #root.buckets == 0)
 assert(Core.Root({ format = 1, buckets = { 'junk', { build = '1.60.1.71542' } } }).buckets[1].build == '1.60.1.71542')
 assert(#Core.Root({ format = 2, buckets = { { build = 'x' } } }).buckets == 0, 'an unknown format starts again')
+-- A bucket from before the axes' mark has worldX and worldY the other way round: turned once, never twice.
+local old = { format = 1, buckets = { { build = '1.60.1.71542',
+	loot = { sources = { ['npc:1'] = { positions = { { instance = 0, uiMap = 1429, mapX = 0.4, mapY = 0.6, worldX = 62.5,
+		worldY = -9460.3, n = 2 }, { uiMap = 1429, mapX = 0.1, mapY = 0.2, n = 1 } } } } },
+	vendors = { vendors = { [5] = { positions = { { instance = 1, worldX = 1, worldY = 2, n = 1 } } } } } } } }
+for _ = 1, 2 do
+	local x = Core.Root(old).buckets[1]
+	local p = x.loot.sources['npc:1'].positions
+	assert(x.axes == 1 and p[1].worldX == -9460.3 and p[1].worldY == 62.5 and p[1].mapX == 0.4 and p[1].mapY == 0.6)
+	assert(p[2].worldX == nil and x.vendors.vendors[5].positions[1].worldX == 2)
+end
 local function info(realm, locale, build)
 	return { build = build or '1.60.1.71542', interface = 16001, locale = locale or 'ruRU', realm = realm,
 		region = 3, portal = 'eu', project = 14 }
 end
 local b1 = Core.Bucket(root, info('Thunderstrike'), 100)
 assert(b1.build == '1.60.1.71542' and b1.interface == 16001 and b1.locale == 'ruRU' and b1.realm == 'Thunderstrike'
-	and b1.region == 3 and b1.portal == 'eu' and b1.project == 14 and b1.first == 100 and b1.last == 100)
+	and b1.axes == 1 and b1.region == 3 and b1.portal == 'eu' and b1.project == 14 and b1.first == 100 and b1.last == 100)
 assert(Core.Bucket(root, info('Thunderstrike'), 150) == b1 and b1.first == 100 and b1.last == 150, 'the same bucket')
 assert(Core.Bucket(root, info('Thunderstrike', 'enUS'), 160) ~= b1, 'another locale')
 assert(Core.Bucket(root, info('Thunderstrike', nil, '1.60.2.72000'), 170) ~= b1, 'another build')

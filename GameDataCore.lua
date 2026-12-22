@@ -10,6 +10,9 @@ local Core = {}
 addon.GameDataCore = Core
 
 Core.FORMAT = 1
+-- AXES marks a bucket whose worldX is north and worldY west, as EG Link has them. Up to 1.21.0 the addon kept the two
+-- the other way round and buckets had no mark: Root turns those once.
+Core.AXES = 1
 -- NO_REALM is the bucket's realm when the client names none: WoW Forever has no realms to speak of, its client gives
 -- GetRealmName() nothing (an empty or secret value) on some builds, and the site checks the client's build, not the
 -- realm.
@@ -100,12 +103,26 @@ end
 
 -- Buckets ----------------------------------------------------------------------------------------------------------------
 
+-- turn swaps worldX and worldY of every position kept under t.
+local function turn(t)
+	if t.worldX and t.worldY then t.worldX, t.worldY = t.worldY, t.worldX end
+	for _, v in pairs(t) do
+		if type(v) == "table" then turn(v) end
+	end
+end
+
 -- Root is the SavedVariables global as the contract has it ({ format = 1, buckets = { ... } }), made or mended.
 function Core.Root(saved)
 	if type(saved) ~= "table" or saved.format ~= Core.FORMAT then saved = { format = Core.FORMAT } end
 	local kept = {}
 	for _, b in ipairs(type(saved.buckets) == "table" and saved.buckets or {}) do
-		if type(b) == "table" and type(b.build) == "string" then kept[#kept + 1] = b end
+		if type(b) == "table" and type(b.build) == "string" then
+			if b.axes == nil then
+				turn(b)
+				b.axes = Core.AXES
+			end
+			kept[#kept + 1] = b
+		end
 	end
 	saved.buckets = kept
 	return saved
@@ -135,7 +152,7 @@ function Core.Bucket(root, info, now)
 			end
 			table.remove(root.buckets, oldest)
 		end
-		b = { build = info.build, locale = info.locale, realm = info.realm, first = now }
+		b = { build = info.build, locale = info.locale, realm = info.realm, first = now, axes = Core.AXES }
 		root.buckets[#root.buckets + 1] = b
 	end
 	b.interface, b.region, b.portal, b.project = info.interface, info.region, info.portal, info.project
@@ -197,7 +214,7 @@ end
 
 -- Positions ------------------------------------------------------------------------------------------------------------
 -- { instance, uiMap, mapX, mapY, worldX, worldY, n } as EG Link has them: mapX and mapY 0–1 on uiMap (4 decimals),
--- worldX and worldY yards on instance (1 decimal), each part left out when the game would not give it.
+-- worldX (north) and worldY (west) yards on instance (1 decimal), each part left out when the game would not give it.
 
 -- Position is p made fit to keep: rounded, parts out of range left out; nil when nothing is left.
 function Core.Position(p)
