@@ -23,10 +23,9 @@ LibForeverFactions и LibForeverProfessions: окна добычи и убийс
    `ChainReactionLootSync.features.gamedata ~= false` (`GuildCore.Feature`; без переключателя в нём — включено). В
    релизе `LootSync.lua` пустой, так что игра без Sidekick ничего не копит: отправить это было бы некому. Выключенный
    Sidekick пишет `features.gamedata = false`, и после `/reload` аддон перестаёт записывать.
-3. **Игра загрузила SavedVariables** (`ADDON_LOADED`) и назвала язык клиента. Мир берётся из `GetRealmName()`, иначе
-   из `GetNormalizedRealmName()` или `UnitFullName("player")`; клиент WoW Forever на некоторых сборках не называет
-   никакого (пустое или «секретное» значение), и тогда корзина идёт под миром `Forever` (`GameDataCore.NO_REALM`):
-   миров у Forever по сути нет, а сайт проверяет сборку клиента, не мир. До 1.17.0 такой клиент не записывал ничего.
+3. **Игра загрузила SavedVariables** (`ADDON_LOADED`) и назвала язык клиента. Мир у WoW Forever один, поэтому `realm` корзины всегда
+   `Forever` (`GameDataCore.REALM`), и клиент о нём не спрашивается: второе значение `UnitFullName("player")` — фамилия
+   персонажа, и до 1.21.1 аддон принимал её за мир и заводил корзину на каждую фамилию.
 
 ## Где лежит
 
@@ -37,7 +36,7 @@ LibForeverFactions и LibForeverProfessions: окна добычи и убийс
 ChainReactionCompanionGameData = {
 	format = 1,
 	buckets = {
-		{ build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Thunderstrike", region = 3, axes = 1,
+		{ build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Forever", region = 3, axes = 1,
 		  portal = "eu", project = 14, first = 1797400000, last = 1797460000,
 		  loot = { sources = { ... }, kills = { ... } },
 		  creatures = { creatures = { [299] = { ... } } },

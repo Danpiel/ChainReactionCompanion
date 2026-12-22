@@ -118,20 +118,14 @@ function GD.Client()
 	if c.ok then
 		c.build = version .. "." .. build
 		c.locale = str(safe(GetLocale))
-		c.realm = str(safe(GetRealmName)) or str(safe(GetNormalizedRealmName))
-		if not c.realm then
-			local _, realm = safe(UnitFullName, "player")
-			c.realm = str(realm)
-		end
-		-- A client that names no realm (Core.NO_REALM): the data goes under Forever's, once the game knows the language.
-		if not c.realm and c.locale then c.realm = Core.NO_REALM end
+		c.realm = Core.REALM
 		c.region = int(safe(GetCurrentRegion))
 		local portal = str(safe(GetCVar, "portal"))
 		if not portal and type(C_CVar) == "table" then portal = str(safe(C_CVar.GetCVar, "portal")) end
 		c.portal = portal and portal:lower() or nil
 		c.project = int(WOW_PROJECT_ID)
 	end
-	if not c.ok or (c.locale and c.realm) then client = c end
+	if not c.ok or c.locale then client = c end
 	return c
 end
 
@@ -152,14 +146,14 @@ local function featureOn()
 	return type(f) ~= "table" or f.gamedata ~= false
 end
 
--- Why says why nothing is recorded now: "loading" (before the SavedVariables), "client" (not WoW Forever), "realm"
--- (the game has not named the client's language yet; a realm it does not name is Core.NO_REALM), "sidekick" (no connected Sidekick wrote LootSync.lua here), "off"
+-- Why says why nothing is recorded now: "loading" (before the SavedVariables), "client" (not WoW Forever), "locale"
+-- (the game has not named the client's language yet), "sidekick" (no connected Sidekick wrote LootSync.lua here), "off"
 -- (Sidekick's switch); nil while recording.
 function GD.Why()
 	if not loaded then return "loading" end
 	local c = GD.Client()
 	if not c.ok then return "client" end
-	if not c.locale or not c.realm then return "realm" end
+	if not c.locale then return "locale" end
 	if not sidekickHere() then return "sidekick" end
 	if not featureOn() then return "off" end
 	return nil
@@ -712,7 +706,7 @@ function GD.Status()
 	elseif why == "loading" then
 		say(L.GD_OFF_WAIT)
 		return
-	elseif why == "realm" then
+	elseif why == "locale" then
 		say(L.GD_OFF_LOCALE)
 		return
 	end
@@ -729,7 +723,7 @@ function GD.Status()
 		return
 	end
 	local counts, total = Core.Counts(b)
-	say(string.format(L.GD_BUCKET, b.build, b.locale, b.realm, total, Core.RECORDS))
+	say(string.format(L.GD_BUCKET, b.build, b.locale, total, Core.RECORDS))
 	local parts = {}
 	for _, ds in ipairs(Core.DATASETS) do
 		parts[#parts + 1] = string.format(L.GD_DATASET, L.GD_DATASETS[ds], counts[ds])

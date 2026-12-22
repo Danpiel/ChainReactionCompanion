@@ -311,7 +311,7 @@ units.target = { guid = WOLF1, name = 'Diseased Young Wolf', level = 2, reaction
 fire('PLAYER_TARGET_CHANGED')
 fire('PLAYER_TARGET_CHANGED')
 local b = bucket()
-assert(b and b.build == '1.60.1.71542' and b.interface == 16001 and b.locale == 'enUS' and b.realm == 'Thunderstrike'
+assert(b and b.build == '1.60.1.71542' and b.interface == 16001 and b.locale == 'enUS' and b.realm == 'Forever'
 	and b.region == 3 and b.portal == 'eu' and b.project == 14 and b.first == clock)
 local wolf = ds('creatures', 'creatures')[299]
 assert(wolf.name == 'Diseased Young Wolf' and wolf.seen == 1 and wolf.levels[2] == 1 and wolf.classifications.normal == 1
@@ -647,7 +647,7 @@ printed = {}
 GD.Status()
 assert(printed[1] == L.GD_PREFIX .. L.GD_ON)
 local counts, total = addon.GameDataCore.Counts(bucket())
-assert(printed[2] == L.GD_PREFIX .. string.format(L.GD_BUCKET, '1.60.1.71542', 'enUS', 'Thunderstrike', total, 20000))
+assert(printed[2] == L.GD_PREFIX .. string.format(L.GD_BUCKET, '1.60.1.71542', 'enUS', total, 20000))
 assert(printed[3]:find(string.format(L.GD_DATASET, L.GD_DATASETS.vendors, counts.vendors), 1, true))
 assert(#printed == 3, 'no errors')
 
@@ -731,7 +731,7 @@ assert(printed[1] == L.GD_PREFIX .. L.GD_OFF_SIDEKICK, printed[1])
 ChainReactionLootSync = { version = 1, features = { loot = true, gamedata = false } }
 printed = {}
 GD.Status()
-assert(printed[1] == L.GD_PREFIX .. L.GD_OFF_FEATURE and printed[2]:find('Thunderstrike', 1, true))
+assert(printed[1] == L.GD_PREFIX .. L.GD_OFF_FEATURE and printed[2]:find('1.60.1.71542', 1, true))
 -- On again.
 ChainReactionLootSync.features.gamedata = nil
 everything('Creature-0-5250-0-12-299-0000123431')
@@ -820,10 +820,9 @@ do
 	CreateFrame, units = make, {}
 end
 
--- A client that names no realm (WoW Forever gives GetRealmName() nothing on some builds): the realm from
--- GetNormalizedRealmName or UnitFullName if they give one, else Forever's own; it records all the same.
-for _, case in ipairs({ { '', nil, nil, 'Forever' }, { SECRET, nil, nil, 'Forever' }, { '', 'Обычный', nil, 'Обычный' },
-	{ '', nil, 'Thunder', 'Thunder' } }) do
+-- WoW Forever is one world: whatever the client gives in a realm's place (nothing, a ruleset, the character's surname
+-- from UnitFullName), the bucket is Forever's.
+for _, case in ipairs({ { '', nil, nil }, { SECRET, nil, nil }, { '', 'Обычный', nil }, { '', nil, 'Ликсна' } }) do
 	function GetRealmName() return case[1] end
 	function GetNormalizedRealmName() return case[2] end
 	function UnitFullName(unit) if unit == 'player' then return PLAYER.name, case[3] end end
@@ -831,8 +830,8 @@ for _, case in ipairs({ { '', nil, nil, 'Forever' }, { SECRET, nil, nil, 'Foreve
 	ChainReactionLootSync = { version = 1, features = { gamedata = true } }
 	boot()
 	assert(addon.GameData.Why() == nil, tostring(addon.GameData.Why()))
-	assert(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm == case[4],
-		case[4] .. ': ' .. tostring(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm))
+	assert(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm == 'Forever',
+		tostring(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm))
 end
 
 print('game data game tests passed')

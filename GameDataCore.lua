@@ -1,9 +1,9 @@
 -- Chain Reaction game data, without the game: what players see in WoW Forever, kept as running totals for the
 -- LibForever* libraries (LibForeverLoot, LibForeverFactions, LibForeverProfessions). GameDataGame.lua and
 -- GameDataWindows.lua read the game; this file keeps the records in ChainReactionCompanionGameData by the rules of the
--- contract (CR Sidekick's docs/cr-gamedata.md): one bucket per build, locale and realm; the same observation raises a
--- counter instead of making a second record; values that can disagree are counted per value; positions closer than
--- 5 yards are one. CR Sidekick sends the buckets to cr.danpiel.net, whose export the libraries' data build reads
+-- contract (CR Sidekick's docs/cr-gamedata.md): one bucket per build and locale (its realm is always REALM); the same
+-- observation raises a counter instead of making a second record; values that can disagree are counted per value;
+-- positions closer than 5 yards are one. CR Sidekick sends the buckets to cr.danpiel.net, whose export the libraries' data build reads
 -- (docs/gamedata.md).
 local _, addon = ...
 local Core = {}
@@ -13,10 +13,9 @@ Core.FORMAT = 1
 -- AXES marks a bucket whose worldX is north and worldY west, as EG Link has them. Up to 1.21.0 the addon kept the two
 -- the other way round and buckets had no mark: Root turns those once.
 Core.AXES = 1
--- NO_REALM is the bucket's realm when the client names none: WoW Forever has no realms to speak of, its client gives
--- GetRealmName() nothing (an empty or secret value) on some builds, and the site checks the client's build, not the
--- realm.
-Core.NO_REALM = "Forever"
+-- REALM is every bucket's realm: WoW Forever is one world. What its client gives in a realm's place is no realm: up to
+-- 1.21.1 UnitFullName's second value, the character's surname, was taken for one, and each surname had its own bucket.
+Core.REALM = "Forever"
 Core.BUCKETS = 6 -- buckets kept; a seventh drops the one recorded into longest ago
 Core.RECORDS = 20000 -- records a bucket holds at most, its datasets together; counters of existing ones still rise
 Core.POSITIONS = 20 -- positions a record keeps; a further one adds to the nearest's count

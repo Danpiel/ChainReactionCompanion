@@ -1201,7 +1201,7 @@ C_AddOns = nil
 -- bucket.
 assert(addon.GameData.errors == 0, addon.GameData.lastError)
 local gamedata = addon.GameDataCore.FindBucket(ChainReactionCompanionGameData,
-	{ build = "1.60.1.71542", locale = LOCALE, realm = "Thunderstrike" })
+	{ build = "1.60.1.71542", locale = LOCALE, realm = addon.GameDataCore.REALM })
 assert(gamedata and gamedata.encounters.encounters[663].kills == 1, "the game data's bucket: the event twice is one kill")
 
 print("smoke tests passed (" .. LOCALE .. ")")

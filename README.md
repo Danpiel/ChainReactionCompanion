@@ -281,7 +281,7 @@ on target, focus and nameplates, boss encounters, creatures and where they stand
 window at, vendors' lists and prices per standing, trainers' services, quest turn-ins with the reputation they paid,
 the profession window's recipes and the items met in all of these. The same observation again raises a counter
 instead of making a second record. It keeps them in a second SavedVariables global, `ChainReactionCompanionGameData`,
-one bucket per build, client language and realm; CR Sidekick sends the buckets to cr.danpiel.net, whose merged
+one bucket per build and client language; CR Sidekick sends the buckets to cr.danpiel.net, whose merged
 export feeds the libraries' data build. Nothing names a player: no names, GUIDs or guild.
 
 It records only on a WoW Forever client (interface 16000–16999, version 1.N.N) and while CR Sidekick's **Game data**
