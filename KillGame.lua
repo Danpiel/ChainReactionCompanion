@@ -71,6 +71,50 @@ function Kill.Saved()
 	return out
 end
 
+-- unitName is a unit's name with its surname: on Forever the second value of UnitFullName is the surname, not a realm.
+local function unitName(unit)
+	local name, surname = safe(UnitFullName, unit)
+	name, surname = str(name), str(surname)
+	if not name then name = str((safe(UnitName, unit))) end
+	return name and (surname and name .. " " .. surname or name)
+end
+
+-- Here lists those of the group who are at the kill (KillCore.Group's members): the player, and each member online who
+-- is near or in the player's zone by the raid's list. One in the group but offline, or still in a city, was not
+-- there; where the client does not tell a member's zone, being online is enough.
+function Kill.Here()
+	local out = {}
+	local function add(unit)
+		local _, class = safe(UnitClass, unit)
+		out[#out + 1] = { Name = unitName(unit), Class = str(class) }
+	end
+	local n = num(safe(GetNumGroupMembers)) or 0
+	if safe(IsInRaid) ~= true then
+		add("player")
+		for i = 1, n - 1 do
+			local unit = "party" .. i
+			if safe(UnitIsConnected, unit) and safe(UnitIsVisible, unit) ~= false then add(unit) end
+		end
+		return out
+	end
+	local zones, mine = {}, nil
+	for i = 1, n do
+		local _, _, _, _, _, _, zone = safe(GetRaidRosterInfo, i)
+		zones[i] = str(zone)
+		if safe(UnitIsUnit, "raid" .. i, "player") then mine = zones[i] end
+	end
+	for i = 1, n do
+		local unit = "raid" .. i
+		if safe(UnitIsUnit, unit, "player") then
+			add(unit)
+		elseif safe(UnitIsConnected, unit)
+			and (safe(UnitIsVisible, unit) or not mine or not zones[i] or zones[i] == mine) then
+			add(unit)
+		end
+	end
+	return out
+end
+
 -- Events -------------------------------------------------------------------------------------------------------------
 
 -- OnEncounterEnd records a boss killed (success 1) in a raid instance, by the guild master's or an officer's addon
@@ -89,7 +133,7 @@ function Kill.OnEncounterEnd(encounter, name, _, _, success)
 	local raid = LootCore.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, num(instance), t)
 	if not raid then return end
 	Core.Record(Kill.DB(), { Raid = raid.id, Instance = num(instance), Zone = str(zone) or "", Encounter = encounter,
-		Name = name, At = t, By = str(safe(UnitName, "player")) or "" }, t)
+		Name = name, At = t, By = str(safe(UnitName, "player")) or "", Group = Core.Group(Kill.Here()) }, t)
 	Kill.Ask()
 	if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
 		safe(C_Timer.After, ASK_AGAIN, function()

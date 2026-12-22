@@ -25,6 +25,27 @@ end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
 SlashCmdList = {}
 function UnitName(unit) if unit == 'player' then return 'Данпиэль' end end
+-- The raid: the player, one near, one far off but in the instance, one in a city, one offline; no surname for the third.
+local group = {}
+local RAID = {
+	{ 'Данпиэль', 'Вечнорастущий', 'DRUID', 'Molten Core', true, true },
+	{ 'Тошка', 'Быстрая', 'MAGE', 'Molten Core', true, true },
+	{ 'Далёкий', nil, 'PRIEST', 'Molten Core', true, false },
+	{ 'Городской', 'Житель', 'ROGUE', 'Orgrimmar', true, false },
+	{ 'Спящий', 'Дом', 'WARRIOR', 'Molten Core', false, false },
+}
+local function member(unit)
+	if unit == 'player' then return RAID[1] end
+	return group[tonumber(unit:match('^raid(%d+)$'))]
+end
+function IsInRaid() return #group > 0 end
+function GetNumGroupMembers() return #group end
+function GetRaidRosterInfo(i) local m = group[i]; if m then return m[1], 0, 1, 60, m[3], m[3], m[4], m[5], false end end
+function UnitFullName(u) local m = member(u); if m then return m[1], m[2] end end
+function UnitClass(u) local m = member(u); if m then return m[3], m[3] end end
+function UnitIsConnected(u) local m = member(u); return m and m[5] or false end
+function UnitIsVisible(u) local m = member(u); return m and m[6] or false end
+function UnitIsUnit(a, b) return member(a) ~= nil and member(a) == member(b) end
 function UnitGUID() return 'Player-1-ABC' end
 local guildRank = 1 -- an officer; 0 is the guild master, nil outside a guild
 function GetGuildInfo(unit) if unit == 'player' and guildRank then return 'Chain Reaction', 'Officer', guildRank end end
@@ -85,8 +106,11 @@ assert(#kills() == 0 and asked == 0)
 
 -- The kill in the guild raid: one record for the site's raid 42, then the saved instances are asked for, now and
 -- again a little later while the record waits for its lockout.
+group = RAID
 fire('ENCOUNTER_END', 664, 'Magmadar', 9, 40, 1)
+group = {}
 local rec = kills()[1]
+assert(rec.Group == 'Далёкий:PRIEST;Данпиэль Вечнорастущий:DRUID;Тошка Быстрая:MAGE', rec.Group)
 assert(#kills() == 1 and asked == 1)
 assert(rec.Uid == 'k:42:664' and rec.Raid == 42 and rec.Instance == 409 and rec.Zone == 'Molten Core' and
 	rec.Encounter == 664 and rec.Name == 'Magmadar' and rec.At == clock and rec.By == 'Данпиэль')
@@ -119,6 +143,7 @@ withMapID = false
 fire('ENCOUNTER_END', 672, 'Ragnaros', 9, 40, 1)
 local rag = kills()[2]
 assert(#kills() == 2 and rag.Uid == 'k:42:672' and rag.Index == nil)
+assert(rag.Group == 'Данпиэль Вечнорастущий:DRUID', 'without a raid group: the player')
 fire('UPDATE_INSTANCE_INFO')
 assert(rag.Index == 10 and rag.Count == 10 and rag.Resets == clock + saved[2].reset)
 withMapID = true
@@ -157,8 +182,12 @@ ChainReactionCompanionDB.loot.ActiveRaid = nil
 local calls = { RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo }
 RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo = nil, nil, nil, nil
 C_Timer = nil
+local unitCalls = { UnitFullName, UnitClass, GetNumGroupMembers, IsInRaid }
+UnitFullName, UnitClass, GetNumGroupMembers, IsInRaid = nil, nil, nil, nil
 fire('ENCOUNTER_END', 666, 'Garr', 9, 40, 1)
 local garr = kills()[#kills()]
+assert(garr.Group == 'Данпиэль:', 'the name alone')
+UnitFullName, UnitClass, GetNumGroupMembers, IsInRaid = unpack(unitCalls)
 assert(garr.Uid == 'k:42:666')
 fire('UPDATE_INSTANCE_INFO')
 fire('PLAYER_LOGIN')

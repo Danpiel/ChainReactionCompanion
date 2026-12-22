@@ -33,6 +33,12 @@ assert(Core.Record(db, { Instance = 409, Encounter = 665, Name = 'Gehennas' }, n
 assert(Core.Record(db, { Raid = 42, Instance = 409, Name = 'Gehennas' }, now) == nil and #db.Kills == 3)
 assert(Core.Waiting(db) and Core.Missing(rec))
 
+-- Group: those at the kill in one string, in order, each once; the separators leave the names; nobody is nil.
+assert(Core.Group({ { Name = 'Б Я', Class = 'MAGE' }, { Name = ' A;:b ', Class = 'x' }, { Name = 'Б Я', Class = 'MAGE' }, {} }) ==
+	'Ab:;Б Я:MAGE')
+assert(Core.Group({}) == nil and Core.Group(nil) == nil)
+assert(Core.Record({}, { Raid = 1, Encounter = 2, Group = 'A:MAGE' }, now).Group == 'A:MAGE')
+
 -- Fill by the map id: the boss's place among the lockout's bosses, their count, and when the lockout resets.
 local bosses = { 'Lucifron', 'Magmadar', 'Gehennas', 'Garr', 'Baron Geddon', 'Shazzrah', 'Sulfuron Harbinger',
 	'Golemagg the Incinerator', 'Majordomo Executus', 'Ragnaros' }

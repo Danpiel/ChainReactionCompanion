@@ -16,7 +16,8 @@ Core.SLACK = 3600 -- seconds the reset may lie past LOCKOUT: the two clocks it i
 -- Raid is the site's raid id, Instance the instance's map id (GetInstanceInfo's 8th value) and Zone its name,
 -- Encounter and Name the boss as ENCOUNTER_END gives them, At when it died and By the officer whose addon saw it. Once
 -- the game has told the lockout, the record also has Index and Count (the boss's place among the lockout's bosses and
--- how many there are) and Resets (when the lockout resets, by this computer's clock). CR Sidekick uploads the records
+-- how many there are) and Resets (when the lockout resets, by this computer's clock). Group is who was there when the
+-- boss died (Core.Group), absent when the game told nobody: the site shows it beside the raid's sign-ups. CR Sidekick uploads the records
 -- after a /reload or logout; a record that changes goes again, so the details are set once and never moved.
 
 function Core.Records(db)
@@ -47,7 +48,23 @@ function Core.Prune(db, now)
 	db.Kills = kept
 end
 
--- Record keeps a boss kill k = { Raid, Instance, Zone, Encounter, Name, At, By }, old records dropped first. A boss
+-- Group is the text of those at a kill, one string so that the record stays flat: "Name Surname:CLASS;Name:CLASS", in
+-- order. members = { { Name, Class } }, Name as the game shows it (with the surname when it tells one), Class the
+-- game's class token or nil. nil for nobody.
+function Core.Group(members)
+	local out, seen = {}, {}
+	for _, m in ipairs(members or {}) do
+		local name = type(m.Name) == "string" and m.Name:gsub("[:;]", ""):match("^%s*(.-)%s*$") or ""
+		if name ~= "" and not seen[name] then
+			seen[name] = true
+			out[#out + 1] = name .. ":" .. (type(m.Class) == "string" and m.Class:match("^%u+$") or "")
+		end
+	end
+	table.sort(out)
+	return out[1] and table.concat(out, ";") or nil
+end
+
+-- Record keeps a boss kill k = { Raid, Instance, Zone, Encounter, Name, At, By, Group }, old records dropped first. A boss
 -- dies once in a raid, so a kill already kept (the same Uid: the event came again) stays as it was, its At and its
 -- lockout's details too. Returns the record and whether it is new; nil without a raid or an encounter.
 function Core.Record(db, k, now)
@@ -57,7 +74,7 @@ function Core.Record(db, k, now)
 	local old = Core.Find(db, uid)
 	if old then return old, false end
 	local rec = { Uid = uid, Raid = k.Raid, Instance = k.Instance, Zone = k.Zone or "", Encounter = k.Encounter,
-		Name = k.Name or "", At = k.At or now, By = k.By or "" }
+		Name = k.Name or "", At = k.At or now, By = k.By or "", Group = k.Group }
 	local recs = Core.Records(db)
 	recs[#recs + 1] = rec
 	return rec, true
