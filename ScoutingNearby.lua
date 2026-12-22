@@ -53,7 +53,7 @@ function roster:Refresh(guid)
 	if unit then nearby:Forget(unit) end
 end
 function nearby:Toggle()
-	local db = ChronicleCompanionForeverDB
+	local db = ChainReactionCompanionDB
 	if type(db) ~= "table" then return end
 	db.scouting_nearby_enabled = db.scouting_nearby_enabled ~= true
 	self.byGUID, self.byUnit = {}, {}
@@ -74,8 +74,8 @@ for _, event in ipairs({"PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_
 end
 frame:SetScript("OnEvent", function(_, event, unit)
 	if event == "ADDON_LOADED" then
-		if unit == ADDON_NAME and type(ChronicleCompanionForeverDB) == "table" and ChronicleCompanionForeverDB.scouting_nearby_enabled == nil then
-			ChronicleCompanionForeverDB.scouting_nearby_enabled = false
+		if unit == ADDON_NAME and type(ChainReactionCompanionDB) == "table" and ChainReactionCompanionDB.scouting_nearby_enabled == nil then
+			ChainReactionCompanionDB.scouting_nearby_enabled = false
 		end
 	elseif event == "PLAYER_TARGET_CHANGED" then nearby:Observe("target")
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then nearby:Observe("mouseover")

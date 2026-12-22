@@ -75,7 +75,7 @@ assert(S.Ago(L, 7300) == string.format(L.AGO_HOUR, 2))
 assert(S.Ago(L, 3 * 86400 + 5) == string.format(L.AGO_DAY, 3))
 
 -- Now reads the game's globals.
-ChronicleLootSync, ChronicleCompanionForeverDB = { version = 1, generated = now - 60 }, saved
+ChainReactionLootSync, ChainReactionCompanionDB = { version = 1, generated = now - 60 }, saved
 function time() return now end
 st = S.Now()
 assert(st.site and st.age == 60 and st.parts.awards.count == 3)

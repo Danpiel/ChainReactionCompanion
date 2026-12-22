@@ -11,7 +11,7 @@ Core.KEEP = 14 * 86400 -- a kill older than this is dropped: its lockout has res
 Core.LOCKOUT = 7 * 86400 -- the longest raid lockout: one that resets later than this after a kill is a later week's
 Core.SLACK = 3600 -- seconds the reset may lie past LOCKOUT: the two clocks it is read from round apart
 
--- The records (ChronicleCompanionForeverDB.loot.Kills) ---------------------------------------------------------------
+-- The records (ChainReactionCompanionDB.loot.Kills) ---------------------------------------------------------------
 -- One record per boss and site raid: { Uid = "k:<raid>:<encounter>", Raid, Instance, Zone, Encounter, Name, At, By }.
 -- Raid is the site's raid id, Instance the instance's map id (GetInstanceInfo's 8th value) and Zone its name,
 -- Encounter and Name the boss as ENCOUNTER_END gives them, At when it died and By the officer whose addon saw it. Once

@@ -1,5 +1,5 @@
 -- Chain Reaction boss kills in the game: the addon of the guild master or an officer records each boss killed in a
--- guild raid (ENCOUNTER_END) into ChronicleCompanionForeverDB.loot.Kills, then asks the server for the saved instances
+-- guild raid (ENCOUNTER_END) into ChainReactionCompanionDB.loot.Kills, then asks the server for the saved instances
 -- (RequestRaidInfo), whose answer (UPDATE_INSTANCE_INFO) tells the lockout the kill belongs to. The rules are
 -- KillCore.lua's; CR Sidekick uploads the records. There is no window: the site shows what they say. None of the
 -- game calls below is verified on the WoW Forever client: each one is checked for existence and called under pcall,

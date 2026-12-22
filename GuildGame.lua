@@ -1,6 +1,6 @@
 -- Chain Reaction guild data in the game: roster changes from the guild's event log (or the system chat), the guild
 -- bank when the player opens it, the guild calendar after login, and the site's events added to the in-game calendar on a click. Everything goes
--- into ChronicleCompanionForeverDB.guild with the contract's field names (docs/guild.md); the rules are
+-- into ChainReactionCompanionDB.guild with the contract's field names (docs/guild.md); the rules are
 -- GuildCore.lua's and the view is GuildUI.lua's. None of the game calls below is verified on the WoW Forever client:
 -- each one is checked for existence and called under pcall.
 local ADDON_NAME, addon = ...
@@ -56,13 +56,13 @@ end
 -- Data ---------------------------------------------------------------------------------------------------------------
 
 function Guild.DB()
-	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
-	return Core.DB(ChronicleCompanionForeverDB)
+	if type(ChainReactionCompanionDB) ~= "table" then ChainReactionCompanionDB = {} end
+	return Core.DB(ChainReactionCompanionDB)
 end
 
 -- Data is the site's data Sidekick wrote (LootSync.lua): features, events, the guild's name.
 function Guild.Data()
-	return _G.ChronicleLootSync
+	return _G.ChainReactionLootSync
 end
 
 -- Name is the player's guild as the game shows it; nil outside a guild or before the game knows it.

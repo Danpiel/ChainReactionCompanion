@@ -31,7 +31,7 @@ function GetPlayerInfoByGUID(guid)
  return 'Warrior', 'WARRIOR', 'Localized race', guidRaces[guid], 3, 'Mr Forever', realms[guid], 999
 end
 SlashCmdList = {}
-ChronicleCompanionForeverDB = {sidekick_enabled=true, scouting_nearby_enabled=true, minimapHidden=true}
+ChainReactionCompanionDB = {sidekick_enabled=true, scouting_nearby_enabled=true, minimapHidden=true}
 assert(loadfile('Locale.lua'))('test', addon)
 for _, file in ipairs({'ScoutingStorage.lua', 'ScoutingRoster.lua', 'ScoutingNearby.lua'}) do assert(loadfile(file))('test', addon) end
 for _, f in ipairs(frames) do f.OnEvent(f, 'ADDON_LOADED', 'test') end

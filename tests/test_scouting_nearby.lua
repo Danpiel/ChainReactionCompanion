@@ -19,11 +19,11 @@ function UnitInParty(u) return grouped and (units[u] == 'near' or units[u] == 's
 function UnitInRaid() return nil end
 local forwarded
 SlashCmdList = {CRCLOG = function(message) forwarded = message end}
-ChronicleCompanionForeverDB = {sidekick_enabled=true, minimapHidden=true, other=10}
+ChainReactionCompanionDB = {sidekick_enabled=true, minimapHidden=true, other=10}
 assert(loadfile('Locale.lua'))('test', addon)
 for _, file in ipairs({'ScoutingStorage.lua','ScoutingRoster.lua','ScoutingNearby.lua'}) do assert(loadfile(file))('test', addon) end
 for _, f in ipairs(frames) do f.OnEvent(f, 'ADDON_LOADED', 'test') end
-local r, n, db = addon.ScoutingRoster, addon.ScoutingNearby, ChronicleCompanionForeverDB
+local r, n, db = addon.ScoutingRoster, addon.ScoutingNearby, ChainReactionCompanionDB
 assert(db.scouting_nearby_enabled == false)
 n:Observe('target'); assert(not r.store.players.near)
 SlashCmdList.CRCLOG(' SCOUT ')

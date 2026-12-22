@@ -144,8 +144,8 @@ local function newClient(name, opts)
 		end,
 		SendAddonMessage = function(prefix, text, channel, target) return serverSend(c, prefix, text, channel, target) end,
 	}
-	env.ChronicleLootSync = opts.sync
-	env.ChronicleCompanionForeverDB = opts.saved
+	env.ChainReactionLootSync = opts.sync
+	env.ChainReactionCompanionDB = opts.saved
 	c.addon = {}
 	for _, file in ipairs(FILES) do
 		local chunk = assert(loadfile(file))
@@ -170,7 +170,7 @@ local function newClient(name, opts)
 	end
 	function c.db() return c.addon.Loot.DB() end
 	function c.m() return c.G.Member() end
-	function c.saved() return copy(env.ChronicleCompanionForeverDB) end
+	function c.saved() return copy(env.ChainReactionCompanionDB) end
 	-- inject hands the addon a message as if sender had sent it.
 	local n = 0
 	function c.inject(payload, channel, sender)
@@ -320,7 +320,7 @@ local mc = m.Raids[2]
 assert(mc.title == 'MC, четверг' and mc.zoneName == 'Огненные Недра' and mc.sr == 2 and mc.status == 'open')
 assert(#mc.loot == 10 and mc.loot[1].boss == 'Lucifron' and #mc.loot[10].items == 9)
 assert(mc.items[18011].name == 'Item 1 of Lucifron' and mc.items[17076].quality == 5 and mc.hard[1].item == 17076)
-assert(m.From == 'Данпиэль' and m.At and m.Generated == officer.env.ChronicleLootSync.generated)
+assert(m.From == 'Данпиэль' and m.At and m.Generated == officer.env.ChainReactionLootSync.generated)
 view = member.G.View()
 assert(view.officer and view.officer.name == 'Данпиэль' and view.from == 'Данпиэль' and not view.asking)
 assert(member.G.Best().name == 'Данпиэль')
@@ -519,7 +519,7 @@ assert(kinds('Тошка', mark) == 'S>Данпиэль' and m.Pending[42].State
 assert(officer.addon.SignupCore.Find(officer.db(), 42, 'Тошка').Status == 'no')
 local sent = message('Тошка', 'S', mark).text
 assert(sent:match('^S,42,no,priest_healer,%-,%d+$'), 'no reserves with a "no": ' .. sent)
-local generated = officer.env.ChronicleLootSync.generated
+local generated = officer.env.ChainReactionLootSync.generated
 logout(officer)
 officer = newClient('Данпиэль', { rank = 1, level = 60, class = 'MAGE', sync = siteData({ generated = generated }),
 	saved = saved })
@@ -549,7 +549,7 @@ advance(30)
 assert(kinds('Тошка', mark) == 'Q>Данпиэль', kinds('Тошка', mark))
 assert(m.Pending[42] == nil and shownOf(member, 42).state == 'site' and shownOf(member, 42).status == 'no')
 assert(m.Pending[43].State == 'draft', 'the draft waits for an answer')
-assert(m.Uploaded == officer.env.ChronicleLootSync.uploaded.signups)
+assert(m.Uploaded == officer.env.ChainReactionLootSync.uploaded.signups)
 
 -- The player's own signups that wait for an officer go into their addon's records once it keeps signups itself
 -- (Sidekick came to this computer, or the player became an officer); one for a finished raid is dropped.

@@ -54,7 +54,7 @@ function GetSavedInstanceEncounterInfo(i, j)
 	if name then return name, 0, false end
 end
 
-ChronicleLootSync = { version = 1, generated = clock - 60, raids = {
+ChainReactionLootSync = { version = 1, generated = clock - 60, raids = {
 	{ id = 42, title = 'MC', zone = 2717, instance = 409, starts = clock - 1800, status = 'locked', sr = 1,
 		reserves = {}, hard = {}, items = {}, awards = {} },
 	{ id = 41, title = 'MC last week', zone = 2717, instance = 409, starts = clock - 7 * DAY, status = 'done', sr = 1,
@@ -71,9 +71,9 @@ local Kill = addon.Kill
 local events = frames[#frames]
 local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
 assert(events.events.ENCOUNTER_END and events.events.UPDATE_INSTANCE_INFO and events.events.PLAYER_LOGIN)
-ChronicleCompanionForeverDB = {}
+ChainReactionCompanionDB = {}
 frames[1].scripts.OnEvent(frames[1], 'ADDON_LOADED', 'ChainReactionCompanion') -- LootGame's
-local function kills() return ChronicleCompanionForeverDB.loot.Kills or {} end
+local function kills() return ChainReactionCompanionDB.loot.Kills or {} end
 
 -- A login without kills waiting asks nothing.
 fire('PLAYER_LOGIN')
@@ -145,13 +145,13 @@ assert(#kills() == count)
 
 -- The raid picked by hand on the Loot tab is the one while it is this instance's within a day (LootCore.GuildRaid);
 -- last week's is not, and the nearest in time is taken instead.
-ChronicleCompanionForeverDB.loot.ActiveRaid = 43
+ChainReactionCompanionDB.loot.ActiveRaid = 43
 fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
 assert(#kills() == count + 1 and kills()[#kills()].Uid == 'k:43:665')
-ChronicleCompanionForeverDB.loot.ActiveRaid = 41
+ChainReactionCompanionDB.loot.ActiveRaid = 41
 fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)
 assert(#kills() == count + 2 and kills()[#kills()].Uid == 'k:42:665')
-ChronicleCompanionForeverDB.loot.ActiveRaid = nil
+ChainReactionCompanionDB.loot.ActiveRaid = nil
 
 -- A client without the saved-instance calls, or with ones that fail: the kill is recorded, its lockout stays unknown.
 local calls = { RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo }

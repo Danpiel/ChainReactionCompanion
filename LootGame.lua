@@ -75,14 +75,14 @@ end
 -- Data ---------------------------------------------------------------------------------------------------------------
 
 function Loot.DB()
-	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
-	return Core.DB(ChronicleCompanionForeverDB)
+	if type(ChainReactionCompanionDB) ~= "table" then ChainReactionCompanionDB = {} end
+	return Core.DB(ChainReactionCompanionDB)
 end
 
 -- OwnSync is the site's data as this computer's Sidekick wrote it (LootSync.lua, read at login or /reload); nil
 -- without it. Only with it does the addon keep members' signups and raid edits: Sidekick uploads them.
 function Loot.OwnSync()
-	return Core.Sync(_G.ChronicleLootSync)
+	return Core.Sync(_G.ChainReactionLootSync)
 end
 
 -- SiteSync is the site's data: OwnSync, or the raids another officer's addon gave when they are newer

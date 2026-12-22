@@ -1,9 +1,24 @@
--- The player's settings of the addon (ChronicleCompanionForeverDB.settings), set in the Settings tab of the /cr
+-- The player's settings of the addon (ChainReactionCompanionDB.settings), set in the Settings tab of the /cr
 -- window: when combat logging switches itself on, the minimap icon, and group invites. The rules here run without
 -- the game, so tests load this file alone.
-local _, addon = ...
+local ADDON_NAME, addon = ...
 local Options = {}
 addon.Options = Options
+
+-- New files copied under a running game: a /reload runs them with the .toc the game read at its start, so without
+-- SavedData.lua, and saves the old name only. Both names then are the same table, and the next start moves it.
+if not addon.Saved and CreateFrame then
+	local frame = CreateFrame("Frame")
+	frame:RegisterEvent("ADDON_LOADED")
+	frame:SetScript("OnEvent", function(_, _, name)
+		if name ~= ADDON_NAME then return end
+		if type(ChronicleCompanionForeverDB) ~= "table" then
+			ChronicleCompanionForeverDB = type(ChainReactionCompanionDB) == "table" and ChainReactionCompanionDB or {}
+		end
+		ChainReactionCompanionDB = ChronicleCompanionForeverDB
+		if type(ChainReactionLootSync) ~= "table" then ChainReactionLootSync = ChronicleLootSync end
+	end)
+end
 
 Options.DEFAULT_KEYWORDS = "inv, инв, +"
 -- The settings' shape (settings.Version): 2 (1.9.0) AutoInvite goes by rank until set; 3 (1.17.0) dungeons and other
@@ -25,7 +40,7 @@ Options.DEFAULTS = {
 	GatherMinutes = 15, -- how long a raid gathering (InviteGame.lua) invites from guild chat
 }
 
--- DB is the settings table in saved (ChronicleCompanionForeverDB), with every missing or broken value at its
+-- DB is the settings table in saved (ChainReactionCompanionDB), with every missing or broken value at its
 -- default. minimap is LibDBIcon's own table; the old icon switch (minimapHidden, 1.2) moves into it. windows holds
 -- where the player left each window (Style.Position: main is the /crl window, prompt the combat log prompt).
 function Options.DB(saved)
@@ -60,8 +75,8 @@ end
 
 -- Get is the live settings. Only after ADDON_LOADED: before it the saved table is not there yet.
 function Options.Get()
-	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
-	return Options.DB(ChronicleCompanionForeverDB)
+	if type(ChainReactionCompanionDB) ~= "table" then ChainReactionCompanionDB = {} end
+	return Options.DB(ChainReactionCompanionDB)
 end
 
 -- ShouldLog says whether combat logging belongs on in an instance of instanceType (IsInInstance's second value):

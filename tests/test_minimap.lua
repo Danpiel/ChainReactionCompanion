@@ -50,7 +50,7 @@ end
 
 local ui = { toggled = 0 }
 local function loadAddon(saved)
-	ChronicleCompanionForeverDB = saved
+	ChainReactionCompanionDB = saved
 	objects, registered, shown, frames, tickers = {}, {}, {}, {}, {}
 	local addon = {}
 	for _, file in ipairs({ "Locale.lua", "Style.lua", "Options.lua", "SyncStatus.lua", "MinimapButton.lua" }) do
@@ -79,8 +79,8 @@ assert(not registered[NAME], "wait for the saved variables before the icon is pl
 login(frame)
 local reg = registered[NAME]
 assert(reg and reg.object == broker)
-assert(reg.db == ChronicleCompanionForeverDB.settings.minimap, "LibDBIcon keeps its position in the settings")
-assert(reg.db.hide == true and ChronicleCompanionForeverDB.minimapHidden == nil and shown[NAME] == false)
+assert(reg.db == ChainReactionCompanionDB.settings.minimap, "LibDBIcon keeps its position in the settings")
+assert(reg.db.hide == true and ChainReactionCompanionDB.minimapHidden == nil and shown[NAME] == false)
 assert(#tickers == 1 and tickers[1].seconds == 1)
 
 -- The recording dot.
@@ -159,7 +159,7 @@ assert(shown[NAME] == true and reg.db.hide == false)
 addon.Minimap.SetShown(false)
 
 -- After a reload the icon stays hidden; a dragged position (minimapPos, LibDBIcon's own) is kept as it was.
-local saved = ChronicleCompanionForeverDB
+local saved = ChainReactionCompanionDB
 saved.settings.minimap.minimapPos = 200
 addon, frame = loadAddon(saved)
 login(frame)
@@ -168,7 +168,7 @@ assert(registered[NAME].db.hide == true and shown[NAME] == false and registered[
 -- Broken saved data: defaults, the icon shown.
 addon, frame = loadAddon("invalid saved data")
 login(frame)
-assert(shown[NAME] == true and type(ChronicleCompanionForeverDB) == "table")
+assert(shown[NAME] == true and type(ChainReactionCompanionDB) == "table")
 
 -- Without the libraries nothing breaks, and the switch is still remembered.
 LibStub = nil
@@ -176,7 +176,7 @@ addon, frame = loadAddon({})
 login(frame)
 assert(next(objects) == nil and addon.Minimap.broker == nil)
 SlashCmdList.CRCLOG("minimap")
-assert(ChronicleCompanionForeverDB.settings.minimap.hide == true)
+assert(ChainReactionCompanionDB.settings.minimap.hide == true)
 stub()
 
 assert(SLASH_CRCLOG1 == "/clog")

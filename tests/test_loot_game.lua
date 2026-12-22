@@ -57,7 +57,7 @@ function hooksecurefunc(name, hook)
 	end
 end
 
-ChronicleLootSync = { version = 1, generated = clock - 60, raids = { {
+ChainReactionLootSync = { version = 1, generated = clock - 60, raids = { {
 	id = 42, title = 'MC', zone = 2717, instance = 409, starts = clock - 1800, status = 'locked', sr = 1,
 	reserves = { { item = 18814, name = 'Тошка', slug = 'тошка-а' } },
 	hard = {}, items = {},
@@ -73,9 +73,9 @@ local Loot = addon.Loot
 local events = frames[#frames]
 local function fire(event, ...) events.scripts.OnEvent(events, event, ...) end
 assert(events.events.CHAT_MSG_SYSTEM and events.events.LOOT_OPENED)
-ChronicleCompanionForeverDB = { minimapHidden = true, collections = { scouting = {} } }
+ChainReactionCompanionDB = { minimapHidden = true, collections = { scouting = {} } }
 fire('ADDON_LOADED', 'ChainReactionCompanion')
-assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting)
+assert(ChainReactionCompanionDB.loot.Version == 1 and ChainReactionCompanionDB.collections.scouting)
 assert(Loot.Raid().id == 42)
 
 -- The master looter's loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
@@ -99,7 +99,7 @@ assert(shown == 1)
 C_PartyInfo.GetLootMethod = function() return 2, nil, 2 end -- raid2 gives the loot out
 fire('LOOT_OPENED')
 assert(shown == 1)
-local st = ChronicleCompanionForeverDB.loot.Settings
+local st = ChainReactionCompanionDB.loot.Settings
 C_PartyInfo.GetLootMethod = lootMethod
 st.AutoOpen = false
 fire('LOOT_OPENED')
@@ -129,7 +129,7 @@ Loot.Award(Loot.items[1], 'Тошка', 'sr', 0)
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)
 SlashCmdList.CRLOOT('roll ' .. slots[2].link)
 Loot.Undo('site-5')
-assert(#ChronicleCompanionForeverDB.loot.Awards == 0 and #given == 0 and not Loot.session and #sent == said)
+assert(#ChainReactionCompanionDB.loot.Awards == 0 and #given == 0 and not Loot.session and #sent == said)
 assert(#printed == lines + 6 and printed[#printed] == officersOnly)
 guildRank = nil
 assert(not Loot.IsOfficer())
@@ -143,7 +143,7 @@ assert(sent[1].channel == 'RAID_WARNING' and sent[1].msg:find(tr('SR: Тошка
 assert(Loot.result.winners[1] == 'Тошка' and Loot.result.kind == 'sr' and not Loot.session)
 Loot.Award(Loot.result.item, 'Тошка', 'sr', 0)
 assert(given[1].slot == 1 and given[1].cand == 2)
-local rec = ChronicleCompanionForeverDB.loot.Awards[1]
+local rec = ChainReactionCompanionDB.loot.Awards[1]
 assert(rec.Raid == 42 and rec.Zone == 2717 and rec.Item == 18814 and rec.ItemName == 'Choker of the Fire Lord' and
 	rec.Name == 'Тошка' and rec.Slug == 'тошка-а' and rec.Kind == 'sr' and rec.By == 'Данпиэль' and
 	rec.Uid == 'Player-1-ABC-1000000-1')
@@ -196,17 +196,17 @@ Loot.Cancel()
 assert(Loot.result == nil and Loot.session == nil)
 
 -- Undo: the log's award is marked, the site's gets a tombstone; both leave the +1.
-Loot.Undo(ChronicleCompanionForeverDB.loot.Awards[2].Uid)
+Loot.Undo(ChainReactionCompanionDB.loot.Awards[2].Uid)
 Loot.Undo('site-5')
-assert(ChronicleCompanionForeverDB.loot.Awards[2].Deleted)
-local tomb = ChronicleCompanionForeverDB.loot.Awards[3]
+assert(ChainReactionCompanionDB.loot.Awards[2].Deleted)
+local tomb = ChainReactionCompanionDB.loot.Awards[3]
 assert(tomb.Uid == 'site-5' and tomb.Deleted and tomb.Raid == 42)
 assert(next(Loot.Plus()) == nil)
 
 -- Given from the game's own loot window, outside the rolls: once the server empties the slot, the master looter is
 -- asked what for (Loot.asks, LootAsk.lua's window), and the answer is logged and told to the raid.
 do
-	local db = ChronicleCompanionForeverDB.loot
+	local db = ChainReactionCompanionDB.loot
 	local logged, said, refreshed = #db.Awards, #sent, 0
 	addon.LootAsk = { Refresh = function() refreshed = refreshed + 1 end }
 	GiveMasterLoot(2, 3)
@@ -328,12 +328,12 @@ end
 -- Without master loot the award is still logged, and the player is told to trade it.
 GiveMasterLoot = nil
 Loot.Award(Loot.items[2], 'Вася', 'os', 0)
-assert(#ChronicleCompanionForeverDB.loot.Awards == 4 and
+assert(#ChainReactionCompanionDB.loot.Awards == 4 and
 	printed[#printed]:find(tr('over yourself', 'вручную'), 1, true))
 
 -- +1 only for epics. An epic MS win adds +1; a blue item rolls without the +1 (the higher roll wins), adds none, and
 -- the chat says so.
-local awards = ChronicleCompanionForeverDB.loot.Awards
+local awards = ChainReactionCompanionDB.loot.Awards
 Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
 assert(sent[#sent].msg:find(tr('→ Коля (MS, now +1).', '→ Коля (MS, теперь +1).'), 1, true) and awards[#awards].Quality == 4)
 local blue = Loot.ItemOf('|cff0070dd|Hitem:13000::::::::60:::::|h[Blue Thing]|h|r')
@@ -400,9 +400,9 @@ assert(#parts == 3 and parts[1]:sub(-1) == '.' and #parts[2] <= 250 and #parts[3
 
 -- /cr
 SlashCmdList.CRLOOT('raid 42')
-assert(ChronicleCompanionForeverDB.loot.ActiveRaid == 42)
+assert(ChainReactionCompanionDB.loot.ActiveRaid == 42)
 SlashCmdList.CRLOOT('raid auto')
-assert(ChronicleCompanionForeverDB.loot.ActiveRaid == nil)
+assert(ChainReactionCompanionDB.loot.ActiveRaid == nil)
 SlashCmdList.CRLOOT('time 20')
 assert(Loot.Seconds() == 20 and
 	printed[#printed] == tr('|cfff2c351CR loot:|r a roll lasts 20 s.', '|cfff2c351CR лут:|r ролл длится 20 с.'))
@@ -430,27 +430,27 @@ assert(#Loot.items == 0)
 -- Only the guild master and officers change the site's raids: anyone else is told so and nothing is recorded.
 guildRank = 2
 Loot.EditRaid(42, { Status = 'open', SR = 2 })
-assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 0 and Loot.Raid().status == 'locked')
+assert(#ChainReactionCompanionDB.loot.RaidEdits == 0 and Loot.Raid().status == 'locked')
 assert(printed[#printed] == L.LOOT_PREFIX .. L.RAID_OFFICERS_ONLY)
 guildRank = 1
 
 -- A raid changed here: the record waits in the SavedVariables, the raid shows the change until Sidekick has taken it.
 Loot.EditRaid(42, { Status = 'open', SR = 2 })
-local edit = ChronicleCompanionForeverDB.loot.RaidEdits[1]
+local edit = ChainReactionCompanionDB.loot.RaidEdits[1]
 assert(edit and edit.Raid == 42 and edit.Status == 'open' and edit.SR == 2 and edit.By == 'Данпиэль'
 	and edit.Uid:find('^Player%-1%-ABC%-'))
 assert(Loot.Raid().status == 'open' and Loot.Raid().sr == 2 and Loot.SiteSync().raids[1].status == 'locked')
 assert(Loot.PendingEdits() == 1)
 Loot.EditRaid(99, { Status = 'done' }) -- not in the site's data
-assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 1)
-ChronicleLootSync.uploaded = { raids = edit.Changed }
+assert(#ChainReactionCompanionDB.loot.RaidEdits == 1)
+ChainReactionLootSync.uploaded = { raids = edit.Changed }
 assert(Loot.PendingEdits() == 0 and Loot.Raid().status == 'locked', 'taken by Sidekick: the site says')
 fire('ADDON_LOADED', 'ChainReactionCompanion')
-assert(#ChronicleCompanionForeverDB.loot.RaidEdits == 0, 'pruned at the next load')
-ChronicleLootSync.uploaded = nil
+assert(#ChainReactionCompanionDB.loot.RaidEdits == 0, 'pruned at the next load')
+ChainReactionLootSync.uploaded = nil
 
 -- No site data: the raid is unknown, awards are logged without one.
-ChronicleLootSync = nil
+ChainReactionLootSync = nil
 assert(Loot.Raid() == nil)
 
 print('loot game tests passed (' .. LOCALE .. ')')

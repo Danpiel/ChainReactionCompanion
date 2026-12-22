@@ -92,7 +92,7 @@ LibForeverProfessions), `CommCore.lua` (сообщения).
 `open` или `accepted`, как на сайте). Участнику уходит подтверждение (`k`) или отказ с причиной (`n`): `guild`,
 `bad`, `note`, `recipe`, `crafter`, `self`, `many`, `order`, `who`, `status`.
 
-Записи — `ChronicleCompanionForeverDB.loot.Orders`, как в договоре с Sidekick:
+Записи — `ChainReactionCompanionDB.loot.Orders`, как в договоре с Sidekick:
 
 ```lua
 ["Orders"] = {
@@ -114,7 +114,7 @@ LibForeverProfessions), `CommCore.lua` (сообщения).
 
 ### Аддон участника
 
-Участник без Sidekick (и офицер без него) хранит неотправленное в `ChronicleCompanionForeverDB.craft.Chars["Имя-Сервер"]`:
+Участник без Sidekick (и офицер без него) хранит неотправленное в `ChainReactionCompanionDB.craft.Chars["Имя-Сервер"]`:
 `Queue` — свои заказы (`o:<At>`) и ответы (`m:<номер заказа>`, новый ответ на тот же заказ заменяет прежний) с
 состоянием «pending», «handed» (кто принял, `Changed` по его часам) или «refused» (причина); `Orders` — заказы, которые
 офицер прислал последним, с его временем выгрузки и данных сайта; `Seen` — виденные статусы своих заказов.

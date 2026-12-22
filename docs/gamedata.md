@@ -19,8 +19,8 @@ LibForeverFactions и LibForeverProfessions: окна добычи и убийс
    «загружать устаревшие аддоны»: глобальная `ChainReactionCompanionGameData` не создаётся. Это первые из четырёх
    ворот контракта; остальные — у Sidekick, сайта и сборки.
 2. **На этом компьютере есть подключённый CR Sidekick и его переключатель «Данные игры» включён:**
-   `LootSync.lua` записан Sidekick'ом (`ChronicleLootSync.version == 1`, `GuildCore.Site`) и
-   `ChronicleLootSync.features.gamedata ~= false` (`GuildCore.Feature`; без переключателя в нём — включено). В
+   `LootSync.lua` записан Sidekick'ом (`ChainReactionLootSync.version == 1`, `GuildCore.Site`) и
+   `ChainReactionLootSync.features.gamedata ~= false` (`GuildCore.Feature`; без переключателя в нём — включено). В
    релизе `LootSync.lua` пустой, так что игра без Sidekick ничего не копит: отправить это было бы некому. Выключенный
    Sidekick пишет `features.gamedata = false`, и после `/reload` аддон перестаёт записывать.
 3. **Игра загрузила SavedVariables** (`ADDON_LOADED`) и назвала язык клиента. Мир берётся из `GetRealmName()`, иначе

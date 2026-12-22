@@ -100,7 +100,7 @@ local function resetCalls()
 	state.timers = {}
 end
 
-ChronicleCompanionForeverDB = {}
+ChainReactionCompanionDB = {}
 local addon, frame = load(true)
 local function enter(inInstance, kind)
 	resetCalls()
@@ -124,14 +124,14 @@ assert(state.logging == true)
 assert(state.advanced == "1")
 assert(#state.loggingCalls == 1 and state.loggingCalls[1] == true)
 assert(#state.timers == 6, "each transition should schedule six retries")
-assert(ChronicleCompanionForeverDB.LoggingByAddon == true)
+assert(ChainReactionCompanionDB.LoggingByAddon == true)
 
 -- A battleground after it: the addon's logging goes off.
 enter(true, "pvp")
 assert(state.logging == false, "battlegrounds should not be logged")
 assert(state.advanced == "1", "advanced logging may remain enabled")
 assert(#state.loggingCalls == 1 and state.loggingCalls[1] == false)
-assert(ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(ChainReactionCompanionDB.LoggingByAddon == nil)
 
 -- Arenas and scenarios count as "other" instances: off by default, logged once switched on.
 enter(true, "arena")
@@ -153,7 +153,7 @@ enter(true, "pvp")
 assert(state.logging == true and #state.loggingCalls == 0)
 -- Entering a dungeon with it on: the addon keeps it on but does not claim it, so leaving does not stop it.
 enter(true, "party")
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == nil)
 enter(false, "none")
 assert(state.logging == true)
 state.logging = false
@@ -177,10 +177,10 @@ s.AutoLog, s.LogDungeon = true, true
 enter(true, "raid")
 state.stuck = true
 enter(false, "none")
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == true)
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == true)
 state.stuck = false
 state.timers[1].callback()
-assert(state.logging == false and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(state.logging == false and ChainReactionCompanionDB.LoggingByAddon == nil)
 
 state.inInstance = true
 state.instanceType = "raid"
@@ -242,7 +242,7 @@ assert(#state.loggingCalls == 12 and state.logging == false and watcher() == w)
 state.stuck = false
 w.callback()
 assert(state.logging == true and w.cancelled and watcher() == nil)
-assert(ChronicleCompanionForeverDB.LoggingByAddon == true and Log.Stuck() == nil)
+assert(ChainReactionCompanionDB.LoggingByAddon == true and Log.Stuck() == nil)
 assert(#state.messages == 1 and state.messages[1] == string.format(L.LOG_AUTO_STARTED, "Upper Blackrock Spire"))
 -- Running logging is left alone by the lighter events and the watcher stays off.
 local calls = #state.loggingCalls
@@ -260,10 +260,10 @@ assert(state.logging == true and w.cancelled and #state.messages == 1, "one chat
 -- /combatlog inside the instance: the hook sees the game's LoggingCombat(false), and the addon leaves logging off
 -- here (the events, the retries, the watcher, the prompt) until the player leaves the instance.
 LoggingCombat()
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == true, "asking switches nothing")
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == true, "asking switches nothing")
 LoggingCombat(false)
-assert(state.logging == false and ChronicleCompanionForeverDB.LoggingByAddon == nil)
-assert(ChronicleCompanionForeverDB.LoggingStoppedIn == "#229" and Log.StoppedHere() == "Upper Blackrock Spire")
+assert(state.logging == false and ChainReactionCompanionDB.LoggingByAddon == nil)
+assert(ChainReactionCompanionDB.LoggingStoppedIn == "#229" and Log.StoppedHere() == "Upper Blackrock Spire")
 calls = #state.loggingCalls
 for _, event in ipairs(LIGHT) do fire(event) end
 fire("PLAYER_ENTERING_WORLD")
@@ -280,8 +280,8 @@ enter(true, "raid")
 assert(state.logging == false and #state.loggingCalls == 0 and Log.StoppedHere() == "Upper Blackrock Spire")
 -- /combatlog again: on by hand is the player's, so leaving the instance does not stop it.
 LoggingCombat(true)
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == nil)
-assert(ChronicleCompanionForeverDB.LoggingStoppedIn == nil and Log.StoppedHere() == nil)
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == nil)
+assert(ChainReactionCompanionDB.LoggingStoppedIn == nil and Log.StoppedHere() == nil)
 enter(false, "none")
 assert(state.logging == true and #state.loggingCalls == 0, "logging started by hand stays on")
 state.logging = false
@@ -289,14 +289,14 @@ state.logging = false
 enter(true, "raid")
 LoggingCombat(false)
 enter(false, "none")
-assert(ChronicleCompanionForeverDB.LoggingStoppedIn == nil)
+assert(ChainReactionCompanionDB.LoggingStoppedIn == nil)
 enter(true, "raid")
 assert(state.logging == true and Log.StoppedHere() == nil, "a new visit logs again")
 -- A stop in one instance does not carry into the next one.
 LoggingCombat(false)
 state.instanceName, state.instanceID = "Stratholme", 329
 enter(true, "party")
-assert(state.logging == true and Log.StoppedHere() == nil and ChronicleCompanionForeverDB.LoggingStoppedIn == nil)
+assert(state.logging == true and Log.StoppedHere() == nil and ChainReactionCompanionDB.LoggingStoppedIn == nil)
 
 -- The window's button, the prompt and /clog (Log.Set, in the player's click): a stop holds like one by hand; a start
 -- where logging belongs on is the addon's, so leaving stops it, and in the open world the player's.
@@ -307,12 +307,12 @@ assert(state.messages[1] == string.format(L.LOG_HELD, "Stratholme"))
 fire("PLAYER_REGEN_DISABLED")
 assert(state.logging == false and watcher() == nil)
 Log.Toggle()
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == true and Log.StoppedHere() == nil)
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == true and Log.StoppedHere() == nil)
 assert(state.messages[2] == L.LOG_STARTED and #state.messages == 2)
 enter(false, "none")
 assert(state.logging == false, "a start by the button in an instance ends with it")
 Log.Set(true)
-assert(state.logging == true and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(state.logging == true and ChainReactionCompanionDB.LoggingByAddon == nil)
 enter(false, "none")
 assert(state.logging == true, "a start in the open world is the player's")
 Log.Set(false)
@@ -357,10 +357,10 @@ Log = addon.Logging
 state.tickers, state.messages = {}, {}
 state.instanceName, state.instanceID = "Dire Maul", 429
 frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", true, false)
-assert(ChronicleCompanionForeverDB.LoggingOn == nil and not Log.IsLogging(), "a login starts with logging off")
+assert(ChainReactionCompanionDB.LoggingOn == nil and not Log.IsLogging(), "a login starts with logging off")
 enter(true, "party")
-assert(state.logging == true and Log.IsLogging() and ChronicleCompanionForeverDB.LoggingOn == true)
-assert(ChronicleCompanionForeverDB.LoggingByAddon == true and watcher() == nil and Log.Stuck() == nil)
+assert(state.logging == true and Log.IsLogging() and ChainReactionCompanionDB.LoggingOn == true)
+assert(ChainReactionCompanionDB.LoggingByAddon == true and watcher() == nil and Log.Stuck() == nil)
 for _, t in ipairs(state.timers) do t.callback() end
 state.clock = 5000
 Log.Refresh()
@@ -368,7 +368,7 @@ assert(watcher() == nil and Log.Stuck() == nil, "a switch-on the game does not d
 state.stuck = true
 enter(false, "none")
 assert(state.logging == true and #state.loggingCalls == 1 and state.loggingCalls[1] == false)
-assert(not Log.IsLogging() and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(not Log.IsLogging() and ChainReactionCompanionDB.LoggingByAddon == nil)
 state.stuck = false
 state.timers[1].callback()
 assert(state.logging == false and #state.loggingCalls == 2, "a retry sends the switch-off again")
@@ -377,7 +377,7 @@ for _, event in ipairs(LIGHT) do fire(event) end
 assert(#state.loggingCalls == calls)
 -- /combatlog in the open world: the game sees nothing and switches on; the hook tells the addon.
 LoggingCombat(true)
-assert(state.logging == true and Log.IsLogging() and ChronicleCompanionForeverDB.LoggingByAddon == nil)
+assert(state.logging == true and Log.IsLogging() and ChainReactionCompanionDB.LoggingByAddon == nil)
 for _, event in ipairs(LIGHT) do fire(event) end
 frame.OnEvent(frame, "ZONE_CHANGED_NEW_AREA")
 for _, t in ipairs(state.timers) do t.callback() end
@@ -397,7 +397,7 @@ assert(not Log.IsLogging(), "a new login does not")
 rawLoggingCombat = answering
 
 -- Without Options.lua: the defaults, raids only.
-ChronicleCompanionForeverDB = {}
+ChainReactionCompanionDB = {}
 addon, frame = load(false)
 state.inInstance, state.instanceType = true, "raid"
 assert(addon.ShouldLogCombat() == true)

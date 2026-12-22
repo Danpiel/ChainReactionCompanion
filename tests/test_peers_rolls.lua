@@ -189,8 +189,8 @@ local function newClient(name, opts)
 		end,
 		SendAddonMessage = function(prefix, text, channel, target) return serverSend(c, prefix, text, channel, target) end,
 	}
-	env.ChronicleLootSync = opts.sync
-	env.ChronicleCompanionForeverDB = opts.saved
+	env.ChainReactionLootSync = opts.sync
+	env.ChainReactionCompanionDB = opts.saved
 	c.addon = {}
 	for _, file in ipairs(FILES) do
 		local chunk = assert(loadfile(file))
@@ -217,7 +217,7 @@ local function newClient(name, opts)
 	end
 	function c.db() return c.addon.Loot.DB() end
 	function c.m() return c.G.Member() end
-	function c.saved() return copy(env.ChronicleCompanionForeverDB) end
+	function c.saved() return copy(env.ChainReactionCompanionDB) end
 	-- inject hands the addon a message as if sender had sent it.
 	local n = 0
 	function c.inject(payload, channel, sender)

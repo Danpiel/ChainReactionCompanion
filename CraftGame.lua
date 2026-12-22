@@ -2,7 +2,7 @@
 -- from one of the characters who know it, and answers the orders made to them, in the Craft tab, as on the site's
 -- /crafts and /me. It goes the road the raid signups take (SignupGame.lua): the catalog and the orders are the site's
 -- data (LootSync.lua), which only an officer's computer with CR Sidekick has; that officer's addon searches the catalog
--- for members, keeps their orders and answers for Sidekick (ChronicleCompanionForeverDB.loot.Orders) and tells each
+-- for members, keeps their orders and answers for Sidekick (ChainReactionCompanionDB.loot.Orders) and tells each
 -- member the orders they asked for or are asked to make. A member's addon keeps what it could not hand over yet and
 -- sends it to such an officer once one says hello (SignupGame's H). An officer's own orders and answers go straight
 -- into its records. In the game an order is always for the character that makes it, and only the crafter character
@@ -79,8 +79,8 @@ end
 function K.Member()
 	local key = G.CharKey()
 	if not key then return nil end
-	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
-	return Core.Member(ChronicleCompanionForeverDB, key)
+	if type(ChainReactionCompanionDB) ~= "table" then ChainReactionCompanionDB = {} end
+	return Core.Member(ChainReactionCompanionDB, key)
 end
 
 -- Catalog is the guild's crafts catalog (CraftCore.Crafts) of this computer's site data; empty without it.

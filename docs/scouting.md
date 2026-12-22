@@ -6,14 +6,14 @@ Status: implemented in the addon with deterministic mock coverage; live Forever 
 
 Record player identity metadata, levels, guilds, and party/raid presence as enrichment for combat logs. Talents and battleground events come later, in separate collections rather than extra meanings for these arrays. Do not change automatic combat logging.
 
-`ChainReactionCompanion.toc` already declares the account-wide `ChronicleCompanionForeverDB`. `MinimapButton.lua` initializes that table at the addon's `ADDON_LOADED` and stores `minimapHidden`. Extend the existing table without replacing valid data or unrelated settings. Initialize scouting only after SavedVariables are available. Recording is enabled only when `sidekick_enabled == true`; missing, false, or other values disable recording. This gate does not control combat logging, incremental retention cleanup, or Sidekick capture-and-clear.
+`ChainReactionCompanion.toc` already declares the account-wide `ChainReactionCompanionDB`. `MinimapButton.lua` initializes that table at the addon's `ADDON_LOADED` and stores `minimapHidden`. Extend the existing table without replacing valid data or unrelated settings. Initialize scouting only after SavedVariables are available. Recording is enabled only when `sidekick_enabled == true`; missing, false, or other values disable recording. This gate does not control combat logging, incremental retention cleanup, or Sidekick capture-and-clear.
 
 ## Storage contract
 
 Collection layout and example Lua representation:
 
 ```lua
-ChronicleCompanionForeverDB = {
+ChainReactionCompanionDB = {
     minimapHidden = false, -- existing setting, preserved
     sidekick_enabled = true,
     scouting_nearby_enabled = false, -- persisted user preference
@@ -54,7 +54,7 @@ ChronicleCompanionForeverDB = {
 - The literal Lua string `"_"` means unchanged from the preceding decoded value in that array. It is never a bare Lua variable. It is allowed in `Levels`, `Guilds`, and `Party`, never in `At`. Emit it only when the value is unchanged. Unknown is a value distinct from unchanged.
 - The first row of every player entry must contain explicit level, guild, and membership values, using unknown markers for unavailable level or guild data. Membership is always explicitly in-group or out-of-group; unknown membership produces no row. It must decode without earlier data. Every later row must decode by walking forward from that row.
 
-The collection path is `ChronicleCompanionForeverDB.collections.scouting`. The aligned arrays, GUID keys, identity label, literal unchanged marker, and self-contained retained history are the storage requirements.
+The collection path is `ChainReactionCompanionDB.collections.scouting`. The aligned arrays, GUID keys, identity label, literal unchanged marker, and self-contained retained history are the storage requirements.
 
 ### Collection mutation timestamp
 
@@ -78,7 +78,7 @@ Exact event subscriptions and refresh opportunities for enrichment are subject t
 
 ## Capture and clearing
 
-`ChronicleCompanionForeverDB.collections` is the single capture-and-clear boundary. Sidekick must capture the entire container, including collection types and versions it does not understand. It must not clear the container after capturing only selected entries. There is no timestamp acknowledgement or acknowledgement-based pruning path.
+`ChainReactionCompanionDB.collections` is the single capture-and-clear boundary. Sidekick must capture the entire container, including collection types and versions it does not understand. It must not clear the container after capturing only selected entries. There is no timestamp acknowledgement or acknowledgement-based pruning path.
 
 Sidekick writes SavedVariables only while WoW is fully closed. Before rewriting, verify that the SavedVariables snapshot is unchanged and that no WoW process using it has restarted; otherwise defer capture and cleanup. Serialize Sidekick writers for the same file. The supported lifecycle assumes no concurrent WoW writers sharing that SavedVariables file.
 
@@ -156,7 +156,7 @@ make a roster snapshot incomplete, so it cannot produce departures. A valid
 count of zero confirms solo. Name labels require an observed realm or the local
 realm API. None of these APIs have been verified on a live Forever client here.
 
-Sidekick must set `ChronicleCompanionForeverDB.sidekick_enabled = true` while WoW
+Sidekick must set `ChainReactionCompanionDB.sidekick_enabled = true` while WoW
 is closed to opt in. The addon never enables that flag itself. Any other value
 turns recording off. Incremental GC still runs while recording is disabled,
 without collecting fresh observations. GC

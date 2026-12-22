@@ -19,7 +19,7 @@ function UnitLevel() return 60 end
 function GetGuildInfo() return nil end
 function UnitIsUnit(u,v) return units[u] == units[v] end
 function IsInGuild() return false end
-ChronicleCompanionForeverDB = {sidekick_enabled=true, minimapHidden=true}
+ChainReactionCompanionDB = {sidekick_enabled=true, minimapHidden=true}
 assert(loadfile('Locale.lua'))('test', addon)
 assert(loadfile('ScoutingStorage.lua'))('test', addon)
 assert(loadfile('ScoutingRoster.lua'))('test', addon)
@@ -39,9 +39,9 @@ raid, size = false, 0
 r:Reconcile(); assert(p.friend.Party[2] == false)
 size, units.party1 = 1, 'friend'
 r:Reconcile(); assert(p.friend.Party[3] == true)
-ChronicleCompanionForeverDB.sidekick_enabled = false
+ChainReactionCompanionDB.sidekick_enabled = false
 r:Reconcile(); size = 0
-ChronicleCompanionForeverDB.sidekick_enabled = true
+ChainReactionCompanionDB.sidekick_enabled = true
 r:Reconcile(); assert(#p.friend.At == 3) -- disabled gap is unknown
 -- Reload baseline adds a present observation but never a synthetic leave.
 size = 1
@@ -51,7 +51,7 @@ assert(#p.friend.At == 4 and p.friend.Party[4] == '_')
 clock = 90000
 frames[2].OnUpdate(frames[2], 10)
 assert(p.friend.At[1] == clock and p.friend.Party[1] == true)
-assert(ChronicleCompanionForeverDB.minimapHidden)
+assert(ChainReactionCompanionDB.minimapHidden)
 -- Missing APIs do not throw or manufacture a departure.
 GetNumSubgroupMembers = nil
 r:Reconcile(); assert(r.members.friend)

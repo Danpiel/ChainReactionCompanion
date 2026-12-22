@@ -19,7 +19,7 @@ local function windows()
 end
 
 local function create()
-	f = CreateFrame("Frame", "ChronicleLootAsk", UIParent)
+	f = CreateFrame("Frame", "ChainReactionLootAsk", UIParent)
 	f:SetSize(W, TOP + ICON + 12 + BUTTON_H + PAD)
 	-- Above the loot window, which it comes from.
 	Style.Window(f, L.ASK_TITLE, { strata = "DIALOG", escape = false,

@@ -41,8 +41,8 @@ saved = { settings = 'broken' }
 assert(Options.DB(saved).AutoLog == true)
 
 -- Get works on the live saved variables, made if missing.
-ChronicleCompanionForeverDB = nil
-assert(Options.Get().AutoLog == true and type(ChronicleCompanionForeverDB.settings) == 'table')
+ChainReactionCompanionDB = nil
+assert(Options.Get().AutoLog == true and type(ChainReactionCompanionDB.settings) == 'table')
 Options.Get().LogRaid = false
 assert(Options.Get().LogRaid == false)
 

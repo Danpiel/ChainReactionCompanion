@@ -49,7 +49,7 @@ Forever Logs): раз в минуту забирает с сайта рейды 
 
 Игра читает файлы аддонов только при входе и `/reload`, поэтому `LootSync.lua` попадает в игру лишь с перезагрузкой:
 рейд, созданный на сайте, пока вы играете, появится после `/reload`. Правки рейдов, сделанные во вкладке «Рейд», идут
-обратно тем же путём: аддон кладёт их в `ChronicleCompanionForeverDB.loot.RaidEdits` (по записи на рейд: `Uid`,
+обратно тем же путём: аддон кладёт их в `ChainReactionCompanionDB.loot.RaidEdits` (по записи на рейд: `Uid`,
 `Raid`, `Changed`, `By` и изменённые поля `Status`, `Title`, `Starts`, `SR`), игра записывает их при `/reload` или
 выходе, Sidekick отправляет на сайт (`POST /api/loot/raids`, только офицеры) и сообщает об этом в `LootSync.lua`
 (`uploaded.raids`). Нужен Sidekick 0.26.0 или новее. Пока правки не ушли, аддон показывает рейд с правками поверх
@@ -61,7 +61,7 @@ Forever Logs): раз в минуту забирает с сайта рейды 
 или Sidekick на этом компьютере нет (`Loot.SiteSync`, `Core.Merge`). Записи участников и правки рейдов при этом
 принимает и хранит только аддон со своим Sidekick (`Loot.OwnSync`). Подробнее — «Аддон офицера» в [raid.md](raid.md).
 
-Журнал лежит в `ChronicleCompanionForeverDB.loot`, а не в `collections`: `collections` Sidekick забирает и очищает отдельно.
+Журнал лежит в `ChainReactionCompanionDB.loot`, а не в `collections`: `collections` Sidekick забирает и очищает отдельно.
 
 ## Убитые боссы
 
@@ -74,7 +74,7 @@ Forever Logs): раз в минуту забирает с сайта рейды 
 сохранении (КД): место босса среди боссов подземелья и когда сохранение сбросится. Сайт по ним знает, какие боссы этой
 недели уже убиты, и следующий рейд той же недели не предлагает их лут в софт-резервы. Окна и строк в чате у этого нет.
 
-Записи — `ChronicleCompanionForeverDB.loot.Kills`, CR Sidekick отвозит их на сайт после `/reload` или выхода
+Записи — `ChainReactionCompanionDB.loot.Kills`, CR Sidekick отвозит их на сайт после `/reload` или выхода
 (контракт — `docs/cr-loot-sync.md` в репозитории Sidekick):
 
 ```lua

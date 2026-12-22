@@ -119,8 +119,8 @@ function roster:Refresh(guid)
 	if o and o.guid == guid and self.members[guid] then return o end
 end
 function roster:Load()
-	if type(ChronicleCompanionForeverDB) ~= "table" then return end
-	self.store = addon.ScoutingStorage.New(ChronicleCompanionForeverDB, report)
+	if type(ChainReactionCompanionDB) ~= "table" then return end
+	self.store = addon.ScoutingStorage.New(ChainReactionCompanionDB, report)
 	self:Reconcile()
 end
 frame:RegisterEvent("ADDON_LOADED")

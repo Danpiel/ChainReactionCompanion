@@ -1,7 +1,7 @@
 -- Chain Reaction guild data, without the game: roster changes from the guild's event log (or the system chat), the
 -- guild bank's last look and its transaction log, the guild calendar's last read, and the site's upcoming events.
 -- GuildGame.lua drives it from the game's events and GuildUI.lua shows it in the /crl window. CR Sidekick uploads
--- ChronicleCompanionForeverDB.guild to cr.danpiel.net (docs/guild.md; the contract is Sidekick's
+-- ChainReactionCompanionDB.guild to cr.danpiel.net (docs/guild.md; the contract is Sidekick's
 -- docs/cr-guild-sync.md) and writes the site's events and feature switches into LootSync.lua.
 local _, addon = ...
 local Core = {}
@@ -13,7 +13,7 @@ Core.KEEP = 60 * 86400 -- roster events and bank log entries older than this are
 Core.SAME = 60 -- the same roster change (kind and name) seen again within this many seconds is one
 Core.NEAR = 2 * 3600 -- a site event and an in-game one this close are one event (the site's rule)
 
--- The site's data (ChronicleLootSync, LootSync.lua) -----------------------------------------------------------------
+-- The site's data (ChainReactionLootSync, LootSync.lua) -----------------------------------------------------------------
 
 -- Site is the site's data when it is usable; nil otherwise.
 function Core.Site(data)
@@ -37,7 +37,7 @@ function Core.Allowed(data, name, guild)
 	return true
 end
 
--- The guild data (ChronicleCompanionForeverDB.guild) -----------------------------------------------------------------
+-- The guild data (ChainReactionCompanionDB.guild) -----------------------------------------------------------------
 
 -- DB is the addon's guild data in the account's SavedVariables, made if missing; next to `loot`, apart from
 -- `collections`. Bank and Calendar stay nil until the player first looks. Added (site event id → the start the event

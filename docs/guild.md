@@ -5,9 +5,9 @@
 добавляет в календарь гильдии.
 
 Данные ходят так же, как выдача лута ([loot.md](loot.md)): аддон пишет в SavedVariables
-(`ChronicleCompanionForeverDB.guild`), после `/reload`, выхода из персонажа или из игры CR Sidekick загружает
-новое на сайт. С сайта Sidekick приносит в `LootSync.lua` ближайшие события (`ChronicleLootSync.events`) и свои
-переключатели (`ChronicleLootSync.features`). Контракт — `docs/cr-guild-sync.md` в репозитории Sidekick.
+(`ChainReactionCompanionDB.guild`), после `/reload`, выхода из персонажа или из игры CR Sidekick загружает
+новое на сайт. С сайта Sidekick приносит в `LootSync.lua` ближайшие события (`ChainReactionLootSync.events`) и свои
+переключатели (`ChainReactionLootSync.features`). Контракт — `docs/cr-guild-sync.md` в репозитории Sidekick.
 
 Тексты — на языке клиента, как в окне лута: на русском клиенте по-русски, на остальных по-английски («В календарь» —
 Add to calendar, «Гильдия» — Guild, «Лут» — Loot). Событие, добавленное в календарь, тоже получает описание на языке
@@ -98,7 +98,7 @@ Add to calendar, «Гильдия» — Guild, «Лут» — Loot). Событ�
 ## Данные
 
 ```lua
-ChronicleCompanionForeverDB.guild = {
+ChainReactionCompanionDB.guild = {
 	Version = 1, Counter = 12,
 	Roster = { { Uid = "r1-…", Kind = "promote", Name = "Ты Жив", Actor = "Sarkicist Ion", Rank = "Рейдер",
 	             Guild = "Chain Reaction", At = 1796413200, Seen = 1796416800 }, -- из журнала гильдии

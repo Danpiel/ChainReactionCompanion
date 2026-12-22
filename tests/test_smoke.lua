@@ -326,7 +326,7 @@ end
 assert(announced == 1, "one chat line for the instance, not one per retry")
 assert(#categories == 1 and categories[1].name == (LOCALE == "ruRU" and "CR Компаньон" or "Chain Reaction"), "a page in Options → AddOns")
 local icon = LibStub("LibDBIcon-1.0").objects["Chain Reaction"]
-assert(icon and icon.db == ChronicleCompanionForeverDB.settings.minimap and not icon.db.hide)
+assert(icon and icon.db == ChainReactionCompanionDB.settings.minimap and not icon.db.hide)
 fire("GUILD_ROSTER_UPDATE")
 
 -- Every tab, then every button and checkbox in it.
@@ -561,8 +561,8 @@ for _, view in ipairs({ "loot", "raid", "craft", "guild", "options", "options" }
 	UI.Refresh()
 end
 -- The Craft tab's clicks answered the orders: those answers wait for a reload no more.
-assert(#ChronicleCompanionForeverDB.loot.Orders > 0, "the Craft tab's answers are kept")
-ChronicleCompanionForeverDB.loot.Orders = {}
+assert(#ChainReactionCompanionDB.loot.Orders > 0, "the Craft tab's answers are kept")
+ChainReactionCompanionDB.loot.Orders = {}
 local s = addon.Options.Get()
 for k, v in pairs(addon.Options.DEFAULTS) do assert(type(s[k]) == type(v), k) end
 -- With automatic logging off, the kinds of instance are greyed out (a disabled button takes no clicks).
@@ -681,7 +681,7 @@ local function click(w, what)
 	assert(w, "no button: " .. tostring(what))
 	w.scripts.OnClick(w, "LeftButton")
 end
-local loot = ChronicleCompanionForeverDB.loot
+local loot = ChainReactionCompanionDB.loot
 -- The clicks through every tab changed the raid shown and opened its gathering: both go.
 for i = #loot.RaidEdits, 1, -1 do table.remove(loot.RaidEdits, i) end
 if addon.Invite.Gathering() then SlashCmdList.CRLOOT("gather") end
@@ -689,7 +689,7 @@ UI.Show("raid")
 addon.RaidUI.Open(nil)
 assert(#loot.RaidEdits == 0 and button(L.SR_CLOSE) and UI.Frame().subtitle:GetText():find("MC", 1, true),
 	"with none picked, the raid still to come")
-local soon = #addon.InviteCore.Plan(ChronicleLootSync.raids[1].signups, addon.Invite.Opts(false)).invite
+local soon = #addon.InviteCore.Plan(ChainReactionLootSync.raids[1].signups, addon.Invite.Opts(false)).invite
 assert(soon > 0)
 local before = #invited
 click(button(string.format(L.INV_BUTTON_N, soon)), "the details' invites: the raid starts in half an hour")
@@ -708,18 +708,18 @@ assert(#fields == 3 and fields[1]:GetText() == "MC" and fields[3]:GetText() == "
 fields[1]:SetText("MC: Ragnaros")
 fields[1].scripts.OnEditFocusLost(fields[1])
 assert(loot.RaidEdits[1].Title == "MC: Ragnaros" and #loot.RaidEdits == 1)
-assert(addon.Loot.Raid().title == "MC: Ragnaros" and ChronicleLootSync.raids[1].title == "MC")
+assert(addon.Loot.Raid().title == "MC: Ragnaros" and ChainReactionLootSync.raids[1].title == "MC")
 click(button(L.RAID_DISCARD), "undo")
 assert(#loot.RaidEdits == 0 and addon.Loot.Raid().title == "MC")
 
 -- The raid gathering: the call in guild chat, then invites for a keyword there ("+ хил" too, whatever the settings
 -- say: guild chat invites are off) until its minutes are up; the ticker closes it on time.
 local Invite = addon.Invite
-assert(not ChronicleCompanionForeverDB.settings.InviteGuild)
-ChronicleCompanionForeverDB.settings.Keywords = addon.Options.DEFAULT_KEYWORDS
+assert(not ChainReactionCompanionDB.settings.InviteGuild)
+ChainReactionCompanionDB.settings.Keywords = addon.Options.DEFAULT_KEYWORDS
 fields[3]:SetText("20")
 fields[3].scripts.OnEditFocusLost(fields[3])
-assert(ChronicleCompanionForeverDB.settings.GatherMinutes == 20)
+assert(ChainReactionCompanionDB.settings.GatherMinutes == 20)
 local said = #sent
 before = #invited
 click(button(L.GATHER_BUTTON), "gather")
@@ -780,7 +780,7 @@ assert(addon.RaidUI.Mode() == "manage")
 click(button(L.FACE_SIGNUP), "sign up")
 assert(addon.RaidUI.Mode() == "signup" and addon.SignupUI.Shown() and not button(L.SR_CLOSE))
 assert(not button(L.SIGNUP_ASK) and button(L.FACE_MANAGE), "an officer's addon has the raids; the management is a click away")
-assert(texts():find(string.format(L.SIGNUP_FROM_SITE, addon.Loot.Date(ChronicleLootSync.generated)), 1, true))
+assert(texts():find(string.format(L.SIGNUP_FROM_SITE, addon.Loot.Date(ChainReactionLootSync.generated)), 1, true))
 addon.SignupUI.Open(42)
 assert(addon.SignupUI.Current() == 42 and UI.Frame().subtitle:GetText():find("MC", 1, true))
 assert(texts():find(L.SIGNUP_CANNOT.answer, 1, true), "no reserves before an answer")
@@ -1037,20 +1037,20 @@ local choice
 for _, w in ipairs(visible("Button")) do
 	if rawget(w, "value") == "Данпиэль" then choice = w end
 end
-local awarded = #ChronicleCompanionForeverDB.loot.Awards
+local awarded = #ChainReactionCompanionDB.loot.Awards
 click(choice, "the player in the list")
 local ask = addon.LootAsk.Frame()
 assert(ask and ask:IsShown() and ask.title:GetText() == L.ASK_TITLE and ask.link.text:GetText() == choker)
 assert(ask.who:GetText():find("Данпиэль", 1, true) and ask.buttons.ms:IsVisible() and ask.buttons.de:IsVisible())
-assert(#ChronicleCompanionForeverDB.loot.Awards == awarded, "not logged before the answer")
+assert(#ChainReactionCompanionDB.loot.Awards == awarded, "not logged before the answer")
 click(ask.buttons.os, "off spec")
 assert(not ask:IsShown(), "answered: the question goes")
-local rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+local rec = ChainReactionCompanionDB.loot.Awards[awarded + 1]
 assert(rec and rec.Name == "Данпиэль" and rec.Kind == "os" and rec.Item == 18814, "given as off spec")
 assert(not addon.Loot.result and not popup.panel.give:IsShown(), "given: the list goes")
 click(popup.panel.cancel, "cancel")
 assert(not popup:IsShown(), "nothing left: the window goes")
-table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+table.remove(ChainReactionCompanionDB.loot.Awards, awarded + 1)
 
 -- No roll: the row's own list of the group gives the item at once, and the question follows.
 fire("LOOT_OPENED")
@@ -1062,31 +1062,31 @@ choice = nil
 for _, w in ipairs(visible("Button")) do
 	if rawget(w, "value") == "Данпиэль" then choice = w end
 end
-awarded = #ChronicleCompanionForeverDB.loot.Awards
+awarded = #ChainReactionCompanionDB.loot.Awards
 click(choice, "the player in the row's list")
 assert(ask:IsShown())
 click(ask.buttons.os, "off spec again")
-rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+rec = ChainReactionCompanionDB.loot.Awards[awarded + 1]
 assert(rec and rec.Name == "Данпиэль" and rec.Kind == "os" and rec.Item == 18814 and rec.Quality == 4, "given without a roll")
 assert(not addon.Loot.result and not addon.Loot.session and not popup.panel:IsShown())
-table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+table.remove(ChainReactionCompanionDB.loot.Awards, awarded + 1)
 
 -- Two wait in turn; a disenchant is logged as one; the close button leaves the item out of the log and says so.
 addon.Loot.Give(row.item, "Данпиэль")
 addon.Loot.Give(row.item, "Данпиэль")
 assert(ask:IsShown() and ask.subtitle:GetText() == string.format(L.ASK_MORE, 1))
 click(ask.buttons.de, "disenchant")
-assert(ask:IsShown() and ask.subtitle:GetText() == "" and #ChronicleCompanionForeverDB.loot.Awards == awarded + 1)
-assert(ChronicleCompanionForeverDB.loot.Awards[awarded + 1].Kind == "de")
+assert(ask:IsShown() and ask.subtitle:GetText() == "" and #ChainReactionCompanionDB.loot.Awards == awarded + 1)
+assert(ChainReactionCompanionDB.loot.Awards[awarded + 1].Kind == "de")
 click(ask.close, "not logged")
-assert(not ask:IsShown() and #ChronicleCompanionForeverDB.loot.Awards == awarded + 1)
+assert(not ask:IsShown() and #ChainReactionCompanionDB.loot.Awards == awarded + 1)
 assert(printed[#printed] == L.LOOT_PREFIX .. string.format(L.ASK_DROPPED, choker, "Данпиэль", "Данпиэль"))
 UI.Show("loot")
 local shownDE = false
 for _, w in ipairs(UI.Frame().awards) do shownDE = shownDE or w:IsShown() and w.kind:GetText():find("DE", 1, true) ~= nil end
 assert(shownDE, "the Loot tab lists the disenchant")
 UI.Frame():Hide()
-table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+table.remove(ChainReactionCompanionDB.loot.Awards, awarded + 1)
 
 -- The item's tooltip comes under the mouse on its icon as on its name.
 local tipped
@@ -1120,15 +1120,15 @@ assert(popup.panel.result:GetText():find(rr.names[n], 1, true))
 assert(popup.panel.next:IsShown() and popup.panel.next:GetText() == string.format(L.AWARD_TO, rr.names[n], "OS"))
 assert(row.random:IsEnabled(), "the rows are free again")
 click(popup.panel.next, "award the random's winner")
-rec = ChronicleCompanionForeverDB.loot.Awards[awarded + 1]
+rec = ChainReactionCompanionDB.loot.Awards[awarded + 1]
 assert(rec and rec.Name == rr.names[n] and rec.Kind == "os" and rec.Roll == n, "the random's award: OS")
-table.remove(ChronicleCompanionForeverDB.loot.Awards, awarded + 1)
+table.remove(ChainReactionCompanionDB.loot.Awards, awarded + 1)
 -- A random that waits can be cancelled; its roll coming after that picks nobody.
 click(row.random, "random again")
 click(popup.panel.cancel, "cancel the random")
 assert(not addon.Loot.random and not addon.Loot.result)
 fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, "Данпиэль", 1, 1, n))
-assert(not addon.Loot.result and #ChronicleCompanionForeverDB.loot.Awards == awarded)
+assert(not addon.Loot.result and #ChainReactionCompanionDB.loot.Awards == awarded)
 RandomRoll = nil
 fire("LOOT_CLOSED")
 assert(not popup:IsShown())
@@ -1139,7 +1139,7 @@ assert(not popup:IsShown())
 
 -- The loot window and the Loot tab are the guild master's and the officers' (rank 0 or 1). A member who is master
 -- looter gets one line in the chat instead of the window, and the window opens on the Raid tab: no Loot tab.
-ChronicleLootSync.raids[1].awards = { { uid = "site-1", item = 18814, name = "Тошка", slug = "тошка-а", kind = "sr",
+ChainReactionLootSync.raids[1].awards = { { uid = "site-1", item = 18814, name = "Тошка", slug = "тошка-а", kind = "sr",
 	at = clock - 60 } }
 UI.Show("loot")
 local undo = UI.Frame().awards[1].undo
@@ -1163,7 +1163,7 @@ assert(UI.Frame().popupButton:IsVisible() and undo:IsVisible())
 fire("LOOT_OPENED")
 assert(popup:IsShown())
 function GetGuildInfo() return "Chain Reaction", "Officer", 1 end
-ChronicleLootSync.raids[1].awards = {}
+ChainReactionLootSync.raids[1].awards = {}
 fire("LOOT_CLOSED")
 function GetNumLootItems() return 0 end
 
@@ -1178,7 +1178,7 @@ end
 function GetSavedInstanceEncounterInfo(_, j) return ({ "Lucifron" })[j], 0, j == 1 end
 fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
 fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
-local kills = ChronicleCompanionForeverDB.loot.Kills
+local kills = ChainReactionCompanionDB.loot.Kills
 assert(#kills == 1 and kills[1].Uid == "k:42:663" and kills[1].By == "Данпиэль" and raidInfo == 2)
 fire("UPDATE_INSTANCE_INFO")
 assert(kills[1].Index == 1 and kills[1].Count == 10 and kills[1].Resets == clock + 3 * 86400)

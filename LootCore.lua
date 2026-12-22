@@ -45,7 +45,7 @@ function Core.Fold(name)
 	return lowerCyrillic(name:lower())
 end
 
--- The site's data (ChronicleLootSync, LootSync.lua) -----------------------------------------------------------------
+-- The site's data (ChainReactionLootSync, LootSync.lua) -----------------------------------------------------------------
 
 -- Sync is the site's data when it is usable; nil otherwise.
 function Core.Sync(data)
@@ -147,7 +147,7 @@ function Core.SlugOf(raid, name)
 	return ""
 end
 
--- The award log (ChronicleCompanionForeverDB.loot) --------------------------------------------------------------
+-- The award log (ChainReactionCompanionDB.loot) --------------------------------------------------------------
 
 -- DB is the addon's loot data in the account's SavedVariables, made if missing. It lives outside `collections`:
 -- Sidekick takes and clears that apart, while the awards go to cr.danpiel.net.
@@ -216,7 +216,7 @@ function Core.Prune(db, now)
 	db.Awards = kept
 end
 
--- Raid edits made in the game (ChronicleCompanionForeverDB.loot.RaidEdits) ---------------------------------------
+-- Raid edits made in the game (ChainReactionCompanionDB.loot.RaidEdits) ---------------------------------------
 -- An officer changes a site raid in the Raid tab: closes or opens its reserves, finishes it, renames it, moves its
 -- start, sets its SR count. The game cannot reach the site, so the change is a record in the SavedVariables, one per
 -- raid: { Uid, Raid, Changed, By, and the fields changed: Status, Title, Starts, SR }. CR Sidekick uploads it after

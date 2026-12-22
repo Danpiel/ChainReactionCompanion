@@ -177,7 +177,7 @@ function UI.Refresh()
 	if not v or not v:IsShown() then return end
 	local data, guild, db = Guild.Data(), Guild.Name(), Guild.DB()
 	local site, t = Core.Site(data), Guild.Safe(time) or 0
-	local st = Sync.Compute(data, ChronicleCompanionForeverDB, t)
+	local st = Sync.Compute(data, ChainReactionCompanionDB, t)
 	v.status:SetText(statusText(data, site, guild))
 	addon.LootUI.SetStatus(site and site.generated and string.format(L.SITE_DATA_FROM, at(site.generated),
 		Sync.Ago(L, t - site.generated)) or L.NO_SITE_DATA_GUILD, "sync")

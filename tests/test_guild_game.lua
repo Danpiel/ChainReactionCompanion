@@ -155,7 +155,7 @@ C_DateAndTime = { GetCurrentCalendarTime = function() return ct(2026, 12, 5, 18,
 
 -- The site's data from Sidekick.
 local function at(d, h, mi) return os.time({ year = 2026, month = 12, day = d, hour = h, min = mi, sec = 0 }) end
-ChronicleLootSync = { version = 1, site = 'https://cr.danpiel.net', guild = 'Chain Reaction', generated = clock - 60,
+ChainReactionLootSync = { version = 1, site = 'https://cr.danpiel.net', guild = 'Chain Reaction', generated = clock - 60,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true }, raids = {},
 	events = {
 		{ id = 'raid-12', title = 'Огненные Недра', starts = at(6, 20, 45), kind = 'raid', zoneName = 'Огненные Недра', signups = 18,
@@ -185,14 +185,14 @@ for _, e in ipairs({ 'ADDON_LOADED', 'PLAYER_LOGIN', 'CHAT_MSG_SYSTEM', 'GUILDBA
 end
 
 -- Nothing is recorded before the saved variables are there.
-ChronicleCompanionForeverDB = { minimapHidden = true, loot = { Version = 1, Awards = {} }, collections = { scouting = {} } }
+ChainReactionCompanionDB = { minimapHidden = true, loot = { Version = 1, Awards = {} }, collections = { scouting = {} } }
 fire('CHAT_MSG_SYSTEM', 'Тошка has joined the guild.')
-assert(ChronicleCompanionForeverDB.guild == nil)
+assert(ChainReactionCompanionDB.guild == nil)
 lootFrame.scripts.OnEvent(lootFrame, 'ADDON_LOADED', 'ChainReactionCompanion')
 fire('ADDON_LOADED', 'ChainReactionCompanion')
-local db = ChronicleCompanionForeverDB.guild
+local db = ChainReactionCompanionDB.guild
 assert(db.Version == 1 and db.Counter == 0 and #db.Roster == 0 and #db.BankLog == 0)
-assert(ChronicleCompanionForeverDB.loot.Version == 1 and ChronicleCompanionForeverDB.collections.scouting and ChronicleCompanionForeverDB.minimapHidden)
+assert(ChainReactionCompanionDB.loot.Version == 1 and ChainReactionCompanionDB.collections.scouting and ChainReactionCompanionDB.minimapHidden)
 
 -- Roster changes from the system chat, each once.
 fire('CHAT_MSG_SYSTEM', 'Тошка has been kicked out of the guild by Данпиэль.')
@@ -220,9 +220,9 @@ fire('CHAT_MSG_SYSTEM', 'Ваня has joined the guild.')
 guildName = nil
 fire('CHAT_MSG_SYSTEM', 'Ваня has joined the guild.')
 guildName = 'Chain Reaction'
-ChronicleLootSync.features.roster = false
+ChainReactionLootSync.features.roster = false
 fire('CHAT_MSG_SYSTEM', 'Ваня has joined the guild.')
-ChronicleLootSync.features.roster = true
+ChainReactionLootSync.features.roster = true
 assert(#db.Roster == 6)
 
 -- The guild bank: the viewable tabs are asked for one at a time; a tab that never arrives is left out.
@@ -291,7 +291,7 @@ assert(db.Bank.At > t1 and #db.Bank.Tabs == 2 and db.Bank.Tabs[2].Name == 'Пу�
 assert(#db.BankLog == 6 and db.BankLog[6].Name == 'Ваня' and db.BankLog[6].Kind == 'depositMoney')
 fire('GUILDBANKFRAME_CLOSED')
 -- Bank switched off: the bank is not even asked.
-ChronicleLootSync.features.bank = false
+ChainReactionLootSync.features.bank = false
 nq = #queries
 local before = db.Bank.At
 run(60)
@@ -300,7 +300,7 @@ fire('GUILDBANKBAGSLOTS_CHANGED')
 run(5)
 assert(db.Bank.At == before and #queries == nq)
 fire('GUILDBANKFRAME_CLOSED')
-ChronicleLootSync.features.bank = true
+ChainReactionLootSync.features.bank = true
 
 -- The calendar: opened a few seconds after login, read on the event list's update.
 fire('PLAYER_LOGIN')
@@ -397,7 +397,7 @@ assert(calls[#calls].name == 'CloseEvent' and printed[#printed]:find('C_Calendar
 failing = nil
 
 -- Calendar switched off: no read, and the addon's read no longer hides the site's events.
-ChronicleLootSync.features.calendar = false
+ChainReactionLootSync.features.calendar = false
 local read = db.Calendar.At
 run(60)
 fire('CALENDAR_UPDATE_EVENT_LIST')
@@ -405,13 +405,13 @@ run(5)
 assert(db.Calendar.At == read)
 assert(Guild.Upcoming()[1].id == 'raid-12' and Guild.Upcoming()[1].missing)
 -- Events switched off: none shown or added; with both off the calendar is not opened at login.
-ChronicleLootSync.features.events = false
+ChainReactionLootSync.features.events = false
 assert(#Guild.Upcoming() == 0 and not Guild.CanAdd() and not Guild.AddToCalendar(ev13))
 n = count('OpenCalendar')
 fire('PLAYER_LOGIN')
 run(10)
 assert(count('OpenCalendar') == n)
-ChronicleLootSync.features.calendar, ChronicleLootSync.features.events = true, true
+ChainReactionLootSync.features.calendar, ChainReactionLootSync.features.events = true, true
 
 -- A client with the guild's event log: asked for 10 s after login and every 10 minutes, its roster changes kept once
 -- (read again an hour later, an hour older to the game), with whole names.
@@ -472,14 +472,14 @@ fire('GUILD_EVENT_LOG_UPDATE')
 assert(#db.Roster == nr + 4 and db.Roster[nr + 4].Name == 'Ваня Новый' and db.Roster[nr + 4].At == math.floor(clock))
 -- Roster switched off, or another guild: the log is neither asked for nor read.
 table.insert(guildLog, { 'quit', 'Ваня Новый', nil, 'Новичок', 0, 0, 0, 0 })
-ChronicleLootSync.features.roster = false
+ChainReactionLootSync.features.roster = false
 logAsked = 0
 logTicker().fn()
 fire('CHAT_MSG_SYSTEM', 'Ваня Новый has left the guild.')
 run(2)
 fire('GUILD_EVENT_LOG_UPDATE')
 assert(logAsked == 0 and #db.Roster == nr + 4)
-ChronicleLootSync.features.roster = true
+ChainReactionLootSync.features.roster = true
 guildName = 'Other Guild'
 fire('GUILD_EVENT_LOG_UPDATE')
 assert(Guild.QueryLog() == false and logAsked == 0 and #db.Roster == nr + 4)

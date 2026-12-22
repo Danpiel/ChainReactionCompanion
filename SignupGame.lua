@@ -1,6 +1,6 @@
 -- Raid signups in the game (docs/raid.md, «Запись на рейды в игре»). A member signs up for the guild's coming raids in
 -- the Raid tab, with the spec and the soft reserves; their addon hands the signup to an officer's addon online, which
--- keeps it for CR Sidekick (ChronicleCompanionForeverDB.loot.Signups) and acknowledges it. Members have no Sidekick,
+-- keeps it for CR Sidekick (ChainReactionCompanionDB.loot.Signups) and acknowledges it. Members have no Sidekick,
 -- so the raids reach them the same way: a member's addon asks in the guild channel, an officer's addon that has the
 -- site's data (LootSync.lua) answers by whisper, and the member's addon keeps what came for when nobody is online. An
 -- officer coming online says so in the guild channel, and what waits goes to it. An officer's own signup goes straight
@@ -204,8 +204,8 @@ end
 function G.Member()
 	local key = G.CharKey()
 	if not key then return nil end
-	if type(ChronicleCompanionForeverDB) ~= "table" then ChronicleCompanionForeverDB = {} end
-	return Core.Member(ChronicleCompanionForeverDB, key)
+	if type(ChainReactionCompanionDB) ~= "table" then ChainReactionCompanionDB = {} end
+	return Core.Member(ChainReactionCompanionDB, key)
 end
 
 -- IsRelay says the player's addon takes members' signups: the guild master or an officer with the site's data

@@ -1,5 +1,5 @@
 -- Raid signups taken in the game, without the game: the site's spec keys and the role each gives, the records an
--- officer's addon keeps for CR Sidekick (ChronicleCompanionForeverDB.loot.Signups, docs/cr-loot-sync.md of Sidekick),
+-- officer's addon keeps for CR Sidekick (ChainReactionCompanionDB.loot.Signups, docs/cr-loot-sync.md of Sidekick),
 -- how they lie over the site's data until the site has them, what a member's addon is told of each coming raid, and how
 -- a member's own signup stands: waiting for an officer, handed to one, refused, on the site. SignupGame.lua drives it,
 -- CommCore.lua carries it between the addons, SignupUI.lua shows it.
@@ -81,7 +81,7 @@ function S.SameSet(a, b)
 	return true
 end
 
--- The officer's records (ChronicleCompanionForeverDB.loot.Signups) ----------------------------------------------------
+-- The officer's records (ChainReactionCompanionDB.loot.Signups) ----------------------------------------------------
 -- One record per raid and character, as the contract has it: { Uid = "<raid>:<name>", Raid, Name, Status, Spec,
 -- Reserves, At, Changed, By }. Spec and Reserves are absent when the member left them as they were; At is when the
 -- member made the signup (their addon's clock), Changed when this addon last changed the record, By the officer. A
@@ -472,7 +472,7 @@ function S.Check(msg, name, member, sync)
 	return { Raid = raid.id, Name = name, Status = msg.status, Spec = msg.spec, Reserves = reserves, At = msg.at }
 end
 
--- The member's side (ChronicleCompanionForeverDB.signup) ------------------------------------------------------------
+-- The member's side (ChainReactionCompanionDB.signup) ------------------------------------------------------------
 -- By character (name-realm), apart from `loot` (Sidekick never takes it): the raids an officer last sent (Raids, with
 -- At when they came, From the officer, Generated the time of the officer's site data, Uploaded the officer's last
 -- signup upload) and the player's own signups not settled yet (Pending, by raid id): { Raid, Status, Spec,

@@ -277,7 +277,7 @@ local function boot()
 end
 
 -- Nothing before the SavedVariables are in.
-ChronicleLootSync = { version = 1, features = { loot = true } }
+ChainReactionLootSync = { version = 1, features = { loot = true } }
 frames = {}
 addon = {}
 for _, file in ipairs({ 'Locale.lua', 'LootCore.lua', 'GuildCore.lua', 'GameDataCore.lua', 'GameDataGame.lua',
@@ -695,7 +695,7 @@ local function same(a, b)
 	for k in pairs(b) do if a[k] == nil then return false end end
 	return true
 end
-ChronicleLootSync = { version = 1, features = { loot = true, gamedata = false } }
+ChainReactionLootSync = { version = 1, features = { loot = true, gamedata = false } }
 snapshot = deep(ChainReactionCompanionGameData)
 local function everything(guid)
 	units.target = { guid = guid, name = 'Diseased Young Wolf', level = 2 }
@@ -721,19 +721,19 @@ end
 everything('Creature-0-5250-0-12-299-0000123430')
 assert(same(snapshot, ChainReactionCompanionGameData), 'nothing recorded with the switch off')
 -- No connected Sidekick on this computer (the release's empty LootSync.lua): nothing recorded either.
-ChronicleLootSync = nil
+ChainReactionLootSync = nil
 everything('Creature-0-5250-0-12-299-0000123429')
 assert(same(snapshot, ChainReactionCompanionGameData), 'nothing recorded without Sidekick')
 assert(GD.Why() == 'sidekick')
 printed = {}
 GD.Status()
 assert(printed[1] == L.GD_PREFIX .. L.GD_OFF_SIDEKICK, printed[1])
-ChronicleLootSync = { version = 1, features = { loot = true, gamedata = false } }
+ChainReactionLootSync = { version = 1, features = { loot = true, gamedata = false } }
 printed = {}
 GD.Status()
 assert(printed[1] == L.GD_PREFIX .. L.GD_OFF_FEATURE and printed[2]:find('Thunderstrike', 1, true))
 -- On again.
-ChronicleLootSync.features.gamedata = nil
+ChainReactionLootSync.features.gamedata = nil
 everything('Creature-0-5250-0-12-299-0000123431')
 assert(not same(snapshot, ChainReactionCompanionGameData))
 assert(GD.errors == 0, GD.lastError)
@@ -777,7 +777,7 @@ for _, case in ipairs({ { '', nil, nil, 'Forever' }, { SECRET, nil, nil, 'Foreve
 	function GetNormalizedRealmName() return case[2] end
 	function UnitFullName(unit) if unit == 'player' then return PLAYER.name, case[3] end end
 	ChainReactionCompanionGameData = nil
-	ChronicleLootSync = { version = 1, features = { gamedata = true } }
+	ChainReactionLootSync = { version = 1, features = { gamedata = true } }
 	boot()
 	assert(addon.GameData.Why() == nil, tostring(addon.GameData.Why()))
 	assert(ChainReactionCompanionGameData and ChainReactionCompanionGameData.buckets[1].realm == case[4],

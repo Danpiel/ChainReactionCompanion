@@ -20,7 +20,7 @@ local function list(t)
 	return type(t) == "table" and t or {}
 end
 
--- Compute takes ChronicleLootSync (data), ChronicleCompanionForeverDB (saved) and the time, and returns
+-- Compute takes ChainReactionLootSync (data), ChainReactionCompanionDB (saved) and the time, and returns
 -- { site = bool, generated = t, guild = name, known = bool (Sidekick reports uploads), pending = n,
 --   parts = { awards = { count, off, uploaded, pending }, roster = …, bank = …, calendar = … } }.
 -- pending is nil for a part when Sidekick does not report its uploads; switched-off parts are not counted in the
@@ -93,5 +93,5 @@ end
 -- Now is the status of the running game.
 function S.Now()
 	local ok, t = pcall(time)
-	return S.Compute(_G.ChronicleLootSync, _G.ChronicleCompanionForeverDB, ok and t or nil)
+	return S.Compute(_G.ChainReactionLootSync, _G.ChainReactionCompanionDB, ok and t or nil)
 end

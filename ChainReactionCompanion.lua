@@ -24,8 +24,8 @@ local Log = {}
 addon.Logging = Log
 
 local function settings()
-	if addon.Options and type(ChronicleCompanionForeverDB) == "table" then
-		return addon.Options.DB(ChronicleCompanionForeverDB)
+	if addon.Options and type(ChainReactionCompanionDB) == "table" then
+		return addon.Options.DB(ChainReactionCompanionDB)
 	end
 	-- Before the saved variables, or without Options.lua: the defaults, raids only.
 	return { AutoLog = true, LogRaid = true }
@@ -54,7 +54,7 @@ local known
 
 local function remember(on)
 	known = on and true or false
-	if type(ChronicleCompanionForeverDB) == "table" then ChronicleCompanionForeverDB.LoggingOn = known or nil end
+	if type(ChainReactionCompanionDB) == "table" then ChainReactionCompanionDB.LoggingOn = known or nil end
 end
 
 -- answer is what the game says about logging: true, false, or nil when it says nothing (or nothing the addon may
@@ -86,17 +86,17 @@ end
 -- The addon switches logging off only where it switched it on itself (the saved flag LoggingByAddon), so logging
 -- started by hand in the open world, or in an instance kind the settings leave alone, stays on.
 local function byAddon(value)
-	if type(ChronicleCompanionForeverDB) ~= "table" then return nil end
-	if value ~= nil then ChronicleCompanionForeverDB.LoggingByAddon = value or nil end
-	return ChronicleCompanionForeverDB.LoggingByAddon
+	if type(ChainReactionCompanionDB) ~= "table" then return nil end
+	if value ~= nil then ChainReactionCompanionDB.LoggingByAddon = value or nil end
+	return ChainReactionCompanionDB.LoggingByAddon
 end
 
 -- stoppedIn is the saved key of the instance where the player stopped logging by hand (LoggingStoppedIn), so that a
 -- /reload there keeps it off; a key sets it, false clears it.
 local function stoppedIn(value)
-	if type(ChronicleCompanionForeverDB) ~= "table" then return nil end
-	if value ~= nil then ChronicleCompanionForeverDB.LoggingStoppedIn = value or nil end
-	return ChronicleCompanionForeverDB.LoggingStoppedIn
+	if type(ChainReactionCompanionDB) ~= "table" then return nil end
+	if value ~= nil then ChainReactionCompanionDB.LoggingStoppedIn = value or nil end
+	return ChainReactionCompanionDB.LoggingStoppedIn
 end
 
 local function now()
@@ -330,11 +330,11 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:SetScript("OnEvent", function(_, event, isInitialLogin, isReloadingUi)
 	-- The first PLAYER_ENTERING_WORLD of a login starts with logging off; one after a /reload with what was saved.
-	if event == "PLAYER_ENTERING_WORLD" and type(ChronicleCompanionForeverDB) == "table" then
+	if event == "PLAYER_ENTERING_WORLD" and type(ChainReactionCompanionDB) == "table" then
 		if isInitialLogin then
 			remember(false)
 		elseif isReloadingUi then
-			remember(ChronicleCompanionForeverDB.LoggingOn == true)
+			remember(ChainReactionCompanionDB.LoggingOn == true)
 		end
 	end
 	if light[event] then apply(false) else reconcileCombatLogging() end
@@ -345,7 +345,7 @@ addon.ShouldLogCombat = shouldLogCombat
 -- The old folder -------------------------------------------------------------------------------------------------------
 
 -- The addon was ChronicleCompanionForever before 1.9.0. Unpacked beside the new folder, the old one would run the addon
--- twice (both read ChronicleCompanionForeverDB). The copy under the new name switches the old one off for the next
+-- twice. The copy under the new name switches the old one off for the next
 -- login and says in the chat to delete it and /reload. CR Sidekick moves the old folder away by itself.
 local OLD_FOLDER = "ChronicleCompanionForever"
 

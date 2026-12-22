@@ -8,8 +8,9 @@
 > [releases](https://github.com/Danpiel/ChainReactionCompanion/releases/latest); it is not on CurseForge.
 
 > **The rename (since 1.9.0):** the addon's folder and `.toc` are now `ChainReactionCompanion`, and the repository is
-> Danpiel/ChainReactionCompanion (GitHub redirects the old name, Danpiel/ChronicleCompanionForever). The SavedVariables
-> keep the name `ChronicleCompanionForeverDB` on purpose, so an update keeps your awards and settings. Each release
+> Danpiel/ChainReactionCompanion (GitHub redirects the old name, Danpiel/ChronicleCompanionForever). The saved data
+> was the global `ChronicleCompanionForeverDB` until 1.20.0, which moves it to `ChainReactionCompanionDB` at the first
+> login, with all awards and settings; while CR Sidekick is older than 0.39.0 it is saved under the old name too. Each release
 > carries `ChainReactionCompanion.zip` and, for the move, `ChronicleCompanionForever.zip`: the same addon in a folder
 > under the old name, for CR Sidekick 0.27.0 and older, which install only that folder. CR Sidekick 0.28.0 and newer
 > installs the new folder, copies each account's SavedVariables file `ChronicleCompanionForever.lua` to
@@ -64,8 +65,8 @@ Download it from the **[CR Sidekick releases page](https://github.com/Danpiel/cr
 2. Extract the addon into your WoW Forever `Interface/AddOns` directory.
 3. Ensure the folder is named `ChainReactionCompanion` (`ChainReactionCompanion.zip` of the release holds it so).
    When updating by hand from before 1.9.0, do not delete the old `ChronicleCompanionForever` folder first: unpack
-   the new one beside it and log in. In that first session both load, and the old folder's SavedVariables file sets
-   the shared `ChronicleCompanionForeverDB`, so the new addon works with your old data and the game saves it into
+   the new one beside it and log in. In that first session both load, and the old folder's SavedVariables file brings
+   your old data, which the new addon takes over, and the game saves it into
    `ChainReactionCompanion.lua` at logout or `/reload`. About 8 seconds after login the addon switches the old
    folder off and says in the chat to delete it and `/reload`; delete it then. CR Sidekick 0.28.0 and newer does
    the move itself: nothing to do.
@@ -98,7 +99,7 @@ arrive in `LootSync.lua`, which Sidekick rewrites; `/reload` loads them. See [do
 
 Since 1.3.0 the module also records for the site what only the game shows: roster changes (since 1.6.0 from the
 guild's event log, on a client without it from the system chat: joins, leaves, kicks, invites, promotions and demotions), the guild bank's tabs, money and transaction log when you
-open the bank, and the guild calendar's events after login. They are kept in `ChronicleCompanionForeverDB.guild` and
+open the bank, and the guild calendar's events after login. They are kept in `ChainReactionCompanionDB.guild` and
 Sidekick uploads them. `/cr guild` shows the site's upcoming events and, for officers who may create guild events,
 adds a missing one to the in-game guild calendar with one click. Each part can be switched off in Sidekick, and only
 the site's guild is recorded. See [docs/guild.md](docs/guild.md) (in Russian).
@@ -237,7 +238,7 @@ therefore reaches the game only with a reload: a raid created on the site while 
 Raid tab's bottom strip says from when the site's data is; the pill there counts the changes waiting and reloads.
 
 Changes made in the Raid tab (SR open or closed, finished, title, start, SR per character) are stored in
-`ChronicleCompanionForeverDB.loot.RaidEdits`, one record per raid (`Uid`, `Raid`, `Changed`, `By` and the changed
+`ChainReactionCompanionDB.loot.RaidEdits`, one record per raid (`Uid`, `Raid`, `Changed`, `By` and the changed
 fields `Status`, `Title`, `Starts`, `SR`). The game writes them at `/reload` or logout; CR Sidekick sends them to the
 site (`POST /api/loot/raids`, officers only) and reports it in `LootSync.lua` as `uploaded.raids`. Until then the
 addon shows the raid with the changes laid over the site's data; it drops the record once Sidekick has taken it, or
@@ -250,7 +251,7 @@ was changed here and is not on the site yet, with **Undo**.
 
 **Boss kills.** The guild master's or an officer's addon records each boss killed in a guild raid (`ENCOUNTER_END`
 in a raid instance the site has a raid for now, found as the loot window finds it) in
-`ChronicleCompanionForeverDB.loot.Kills`, one record per site raid and boss (`Uid` = `k:<raid>:<encounter>`, `Raid`,
+`ChainReactionCompanionDB.loot.Kills`, one record per site raid and boss (`Uid` = `k:<raid>:<encounter>`, `Raid`,
 `Instance`, `Zone`, `Encounter`, `Name`, `At`, `By`). It then asks the server for the saved instances
 (`RequestRaidInfo`), whose answer adds the lockout: the boss's place among its bosses (`Index` of `Count`) and when it
 resets (`Resets`, set once so the record does not change by a second and go to the site again). CR Sidekick uploads

@@ -135,20 +135,20 @@ function GD.Client()
 	return c
 end
 
--- sidekickHere says a connected CR Sidekick wrote LootSync.lua on this computer (ChronicleLootSync, version 1): only
+-- sidekickHere says a connected CR Sidekick wrote LootSync.lua on this computer (ChainReactionLootSync, version 1): only
 -- then does anything carry the game data to the site. The release's LootSync.lua is empty, so a member's game without
 -- Sidekick records nothing that would only fill its saved file.
 local function sidekickHere()
 	local G = addon.GuildCore
-	if G and type(G.Site) == "function" then return G.Site(ChronicleLootSync) ~= nil end
-	return type(ChronicleLootSync) == "table" and ChronicleLootSync.version == 1
+	if G and type(G.Site) == "function" then return G.Site(ChainReactionLootSync) ~= nil end
+	return type(ChainReactionLootSync) == "table" and ChainReactionLootSync.version == 1
 end
 
--- featureOn is Sidekick's Game data switch: ChronicleLootSync.features.gamedata ~= false (GuildCore.Feature).
+-- featureOn is Sidekick's Game data switch: ChainReactionLootSync.features.gamedata ~= false (GuildCore.Feature).
 local function featureOn()
 	local G = addon.GuildCore
-	if G and type(G.Feature) == "function" then return G.Feature(ChronicleLootSync, "gamedata") end
-	local f = type(ChronicleLootSync) == "table" and ChronicleLootSync.features
+	if G and type(G.Feature) == "function" then return G.Feature(ChainReactionLootSync, "gamedata") end
+	local f = type(ChainReactionLootSync) == "table" and ChainReactionLootSync.features
 	return type(f) ~= "table" or f.gamedata ~= false
 end
 

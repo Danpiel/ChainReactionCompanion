@@ -1,6 +1,6 @@
 -- Craft orders taken in the game, without the game (docs/crafts.md): the guild's crafts catalog as the site sends it
 -- (LootSync.lua's crafts) and its search, the site's orders and what each status allows, the records an officer's
--- addon keeps for CR Sidekick (ChronicleCompanionForeverDB.loot.Orders) and how they lie over the site's orders until
+-- addon keeps for CR Sidekick (ChainReactionCompanionDB.loot.Orders) and how they lie over the site's orders until
 -- the site has them, and a member's own orders and answers: waiting for an officer, handed to one, refused, on the
 -- site. CraftGame.lua drives it, CommCore.lua carries it between the addons, CraftUI.lua shows it.
 local _, addon = ...
@@ -204,7 +204,7 @@ function C.Allowed(order, status, name)
 	return same(order.forName, name)
 end
 
--- The officer's records (ChronicleCompanionForeverDB.loot.Orders) -----------------------------------------------------
+-- The officer's records (ChainReactionCompanionDB.loot.Orders) -----------------------------------------------------
 -- As the contract has them: an order { Uid = "o:<Name>:<At>", Kind = "new", Name, Recipe, Crafter, Note, At, Changed,
 -- By } and an answer { Uid = "m:<Order>:<Name>", Kind = "move", Name, Order, Status, At, Changed, By }. Name is the
 -- character that sent it, At when the player did it (their addon's clock), Changed when this addon stored it, By the
@@ -382,7 +382,7 @@ function C.For(orders, name)
 	return out
 end
 
--- The member's side (ChronicleCompanionForeverDB.craft) --------------------------------------------------------------
+-- The member's side (ChainReactionCompanionDB.craft) --------------------------------------------------------------
 -- By character (name-realm), apart from `loot` (Sidekick never takes it): the orders an officer last sent (Orders,
 -- with At when they came, From the officer, Uploaded its last orders upload, Generated the time of its site data,
 -- Professions id → name), the player's orders and answers not settled yet (Queue: "o:<At>" an order { Kind = "new",
