@@ -108,6 +108,7 @@ local enUS = {
 		"/cr craft [query] — craft orders: find a recipe and order it, answer the orders made to you",
 		"/cr rolls — the roll window: the raid's loot and the roll buttons",
 		"/cr gamedata — what the addon records for the LibForever* libraries: on or off, the bucket, the counts",
+		"/cr mapshots — screenshots for dungeon maps while you walk through a dungeon: on or off",
 		"/cr config — settings",
 	},
 	HELP_OFFICER = {
@@ -607,6 +608,13 @@ local enUS = {
 	GD_DATASETS = { loot = "loot", creatures = "creatures", encounters = "bosses", npcs = "NPCs", vendors = "vendors",
 		trainers = "trainers", turn_ins = "turn-ins", recipes = "recipes", items = "items" },
 	GD_ERRORS = "%d errors, the last: %s",
+	-- Pictures of the minimap inside dungeons: /cr mapshots (MapShots.lua).
+	MS_PREFIX = "|cfff2c351CR map shots:|r ",
+	MS_ON = "on. In dungeons and raids, out of combat, the game takes a screenshot every few steps. They are whole screenshots, with chat and names, and stay in the game's Screenshots folder: nothing sends them anywhere. Off: /cr mapshots.",
+	MS_OFF = "off. %d shots noted; the screenshots are in the game's Screenshots folder.",
+	MS_ROTATES = "waiting: the minimap turns with you. Switch \"Rotate Minimap\" off in the game's options, a map needs north up.",
+	MS_FULL = "stopped at %d shots. /cr mapshots clear forgets them (the screenshots stay).",
+	MS_CLEARED = "the list of shots is empty; the screenshots stay in their folder.",
 }
 
 local ruRU = {
@@ -705,6 +713,7 @@ local ruRU = {
 		"/cr craft [запрос] — заказы крафта: найти рецепт и заказать, ответить на заказы вам",
 		"/cr rolls — окно роллов: добыча рейда и кнопки ролла",
 		"/cr gamedata — что аддон записывает для библиотек LibForever*: включено ли, корзина, счётчики",
+		"/cr mapshots — снимки экрана для карт подземелий, пока вы идёте по подземелью: включить или выключить",
 		"/cr config — настройки",
 	},
 	HELP_OFFICER = {
@@ -1195,6 +1204,12 @@ local ruRU = {
 	GD_DATASETS = { loot = "добыча", creatures = "существа", encounters = "боссы", npcs = "NPC", vendors = "торговцы",
 		trainers = "учителя", turn_ins = "сдачи заданий", recipes = "рецепты", items = "предметы" },
 	GD_ERRORS = "ошибок: %d, последняя: %s",
+	MS_PREFIX = "|cfff2c351CR снимки карт:|r ",
+	MS_ON = "включено. В подземельях и рейдах вне боя игра каждые несколько шагов делает снимок экрана. Это снимки всего экрана, с чатом и именами; они остаются в папке Screenshots игры и никуда не отправляются. Выключить: /cr mapshots.",
+	MS_OFF = "выключено. Отмечено снимков: %d; сами снимки — в папке Screenshots игры.",
+	MS_ROTATES = "жду: миникарта вращается вместе с вами. Выключите «Вращать миникарту» в настройках игры, для карты север должен быть сверху.",
+	MS_FULL = "остановлено, снимков уже %d. /cr mapshots clear очистит список (сами снимки останутся).",
+	MS_CLEARED = "список снимков пуст; сами снимки остались в папке.",
 }
 
 addon.Locales = { enUS = enUS, ruRU = ruRU }

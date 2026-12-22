@@ -254,6 +254,52 @@ local function creatureOf(unit)
 	return guid, id
 end
 
+-- A creature's look: the game tells the CreatureDisplayInfo ID of a model it shows, so an unseen model of one pixel is
+-- set to the unit. A model the client has yet to fetch says 0 at first: OnModelLoaded asks again. A few spawns of each
+-- creature a session are enough (LOOKS), its looks counted by value.
+local LOOKS = 3
+local looks = {} -- creature ID, or "e<encounter>:<boss frame>" → how many looks were counted this session
+local lookOf = Core.Set(SESSION) -- "<GUID>" or a boss frame's pull: looks counted
+local model -- the unseen model; model.wants is the look it waits for: { count, key, mark }
+
+local function readLook()
+	local want = model and model.wants
+	if not want then return end
+	local display = int(safe(model.GetDisplayInfo, model))
+	if not display or display <= 0 then return end
+	model.wants = nil
+	local b = GD.Bucket()
+	if not b or lookOf:Has(want.mark) then return end
+	lookOf:Add(want.mark)
+	looks[want.key] = (looks[want.key] or 0) + 1
+	want.count(b, display)
+end
+
+local function look(unit, key, mark, count)
+	if (looks[key] or 0) >= LOOKS or lookOf:Has(mark) then return end
+	if model == nil then
+		local ok, m = pcall(CreateFrame, "PlayerModel", nil, UIParent)
+		model = ok and type(m) == "table" and type(m.SetUnit) == "function" and type(m.GetDisplayInfo) == "function" and m
+			or false
+		if not model then return end
+		safe(m.SetSize, m, 1, 1)
+		safe(m.SetPoint, m, "BOTTOMLEFT")
+		safe(m.SetAlpha, m, 0)
+		safe(m.EnableMouse, m, false)
+		safe(m.SetScript, m, "OnModelLoaded", function() GD.Run(readLook) end)
+	end
+	if not model then return end
+	-- (the last unit's model may still be the one shown: cleared, so it is never taken for this one's)
+	model.wants = nil
+	safe(model.ClearModel, model)
+	model.wants = { key = key, mark = mark, count = count }
+	if not pcall(model.SetUnit, model, unit) then
+		model.wants = nil
+		return
+	end
+	readLook()
+end
+
 -- place records where the player stood for a corpse, once a GUID: when it was looted, else when it died.
 local function place(guid, npc, position, b)
 	pending[guid] = nil
@@ -320,6 +366,7 @@ function GD.Look(unit)
 		died(unit, guid, id, b)
 	elseif isDead == false then
 		alive:Add(guid)
+		look(unit, id, guid, function(to, display) Core.Look(to, id, display, now()) end)
 		if type(C_QuestLog) == "table" and bool(safe(C_QuestLog.UnitIsRelatedToActiveQuest, unit)) then
 			questOf:Add(guid)
 		end
@@ -506,15 +553,25 @@ end
 -- Encounters -------------------------------------------------------------------------------------------------------
 
 local fight -- the encounter fought now
+local pulls = 0 -- pulls this session: a boss frame's look counts once a pull
 local ended = {} -- encounter ID → when it last ended (GetTime): the same end again soon after is the event twice
 local ENDED_AGAIN = 30
 
 local function bosses(b)
 	if not fight then return end
-	local ids = {}
+	local ids, enc = {}, fight
 	for i = 1, 5 do
-		local kind, id = Core.ParseGUID(str(safe(UnitGUID, "boss" .. i)))
-		if (kind == "Creature" or kind == "Vehicle") and id then ids[#ids + 1] = id end
+		local unit = "boss" .. i
+		local guid = str(safe(UnitGUID, unit))
+		local kind, id = Core.ParseGUID(guid)
+		if (kind == "Creature" or kind == "Vehicle") and id then
+			ids[#ids + 1] = id
+			look(unit, id, guid, function(to, display) Core.Look(to, id, display, now()) end)
+		elseif bool(safe(UnitExists, unit)) then
+			look(unit, "e" .. enc .. ":" .. i, "e" .. enc .. ":" .. i .. ":" .. pulls, function(to, display)
+				Core.BossLook(to, enc, display, now())
+			end)
+		end
 	end
 	if #ids > 0 then Core.Bosses(b, fight, ids, now()) end
 end
@@ -525,7 +582,7 @@ local function encounterStart(id, name, difficulty)
 	if not b or not id then return end
 	Core.Pull(b, id, { name = str(name), map = int((select(8, safe(GetInstanceInfo)))), difficulty = int(difficulty),
 		position = GD.Position() }, now())
-	fight = id
+	fight, pulls = id, pulls + 1
 	bosses(b)
 end
 

@@ -357,6 +357,24 @@ function Core.Creature(bucket, id, c, now)
 	return rec
 end
 
+-- Look counts one of a creature's looks: the CreatureDisplayInfo ID of the model the game showed for it, which draws
+-- its portrait (the bosses' icons on dLootTable's maps).
+function Core.Look(bucket, id, display, now)
+	if not whole(display) or display <= 0 then return end
+	local rec = Core.Record(bucket, "creatures", "creatures", id, now)
+	if rec then add(sub(rec, "displays"), display) end
+	return rec
+end
+
+-- BossLook counts a look seen on an encounter's boss frames: it stands where the game keeps secret which creature the
+-- boss is.
+function Core.BossLook(bucket, id, display, now)
+	if not whole(display) or display <= 0 then return end
+	local rec = Core.Record(bucket, "encounters", "encounters", id, now)
+	if rec then add(sub(rec, "displays"), display) end
+	return rec
+end
+
 function Core.CreatureDeath(bucket, id, now)
 	local rec = Core.Record(bucket, "creatures", "creatures", id, now)
 	if rec then add(rec, "deaths") end

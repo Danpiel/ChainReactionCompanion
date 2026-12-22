@@ -288,6 +288,10 @@ It records only on a WoW Forever client (interface 16000–16999, version 1.N.N)
 switch is on (`features.gamedata` in `LootSync.lua`). `/cr gamedata` tells whether it records, the bucket and its
 counts. See [docs/gamedata.md](docs/gamedata.md) (in Russian); the contract is CR Sidekick's `docs/cr-gamedata.md`.
 
+`/cr mapshots` (off by default) takes screenshots while you walk through a dungeon, for maps of the dungeons the game
+has none of: dLootTable's `tools/stitch_minimap.py` cuts the minimap out of them and joins the pieces. They are whole
+screenshots, chat and names included; they stay in the game's folder, and nothing sends them anywhere.
+
 ## Releasing
 
 Every push and pull request runs the Lua tests (`tests/test_*.lua` under Lua 5.1). A version tag matching `v*`,

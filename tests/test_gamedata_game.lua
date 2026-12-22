@@ -769,6 +769,57 @@ everything('Creature-0-5250-0-12-299-0000123450')
 assert(addon.GameData.errors == 0, addon.GameData.lastError)
 assert(ChainReactionCompanionGameData.buckets[1].creatures.creatures[299].deaths == 1)
 
+-- The creatures' looks: an unseen model set to the unit tells its CreatureDisplayInfo ID, at once or when the model
+-- has loaded; three spawns of a creature a session; a boss whose GUID the game keeps secret, by its encounter; a
+-- secret ID never.
+do
+	local make, models = CreateFrame, {}
+	function CreateFrame(kind, ...)
+		local f = make(kind, ...)
+		if kind == 'PlayerModel' then
+			models[#models + 1] = f
+			function f:ClearModel() self.unit = nil end
+			function f:SetUnit(unit) self.unit = unit end
+			function f:GetDisplayInfo() local x = self.unit and units[self.unit] return x and x.display or 0 end
+		end
+		return f
+	end
+	function UnitExists(unit) return units[unit] ~= nil end
+	C_Timer = { After = function() end }
+	ChainReactionCompanionGameData = nil
+	ChainReactionLootSync = { version = 1, features = { gamedata = true } }
+	units = {}
+	boot()
+	local function aim(n, display)
+		units.target = { guid = 'Creature-0-5250-0-12-299-00001237' .. n, name = 'Wolf', level = 2, display = display }
+		fire('PLAYER_TARGET_CHANGED')
+	end
+	aim('01', 903)
+	aim('01', 903)
+	aim('02', 0) -- not loaded yet
+	local rec = ds('creatures', 'creatures')[299]
+	assert(rec.displays[903] == 1 and #models == 1, 'a GUID once, one model')
+	units.target.display = 604
+	models[1].scripts.OnModelLoaded(models[1])
+	assert(rec.displays[604] == 1, 'told once the model has loaded')
+	aim('03', SECRET)
+	models[1].scripts.OnModelLoaded(models[1])
+	aim('04', 903)
+	aim('05', 903)
+	assert(rec.displays[903] == 2 and rec.displays[604] == 1, 'three looks a session, a secret one never')
+	local SECRET_GUID = 'Creature-0-5250-36-12-645-0000BBBB09'
+	secrets[SECRET_GUID] = true
+	units.boss1 = { guid = SECRET_GUID, name = 'Boss', level = 20, display = 7001 }
+	units.boss2 = { guid = 'Creature-0-5250-36-12-646-0000BBBB02', name = 'Second', level = 20, display = 7002 }
+	fire('ENCOUNTER_START', 2742, 'Two', 1, 5)
+	fire('INSTANCE_ENCOUNTER_ENGAGE_UNIT')
+	assert(ds('encounters', 'encounters')[2742].displays[7001] == 1, 'a boss the game does not name: by the encounter')
+	assert(ds('encounters', 'encounters')[2742].displays[7002] == nil
+		and ds('creatures', 'creatures')[646].displays[7002] == 1, 'one it names: by the creature')
+	assert(addon.GameData.errors == 0, addon.GameData.lastError)
+	CreateFrame, units = make, {}
+end
+
 -- A client that names no realm (WoW Forever gives GetRealmName() nothing on some builds): the realm from
 -- GetNormalizedRealmName or UnitFullName if they give one, else Forever's own; it records all the same.
 for _, case in ipairs({ { '', nil, nil, 'Forever' }, { SECRET, nil, nil, 'Forever' }, { '', 'Обычный', nil, 'Обычный' },

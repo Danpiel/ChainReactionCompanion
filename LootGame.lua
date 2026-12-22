@@ -817,6 +817,9 @@ local function slash(msg)
 	elseif cmd == "gamedata" then
 		-- /cr gamedata: whether the game data for the LibForever* libraries is recorded, its bucket and counts.
 		if addon.GameData then addon.GameData.Status() end
+	elseif cmd == "mapshots" then
+		-- /cr mapshots: pictures of the minimap inside dungeons, on or off.
+		if addon.MapShots then addon.MapShots.Command(rest) end
 	else
 		-- The help: everyone's few commands, then the loot and raid ones of the guild master and officers.
 		for _, line in ipairs(L.HELP) do say(line) end
