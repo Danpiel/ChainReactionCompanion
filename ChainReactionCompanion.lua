@@ -3,11 +3,12 @@ local L = addon.L
 
 local ADVANCED_COMBAT_LOGGING_CVAR = "advancedCombatLogging"
 local RETRY_DELAYS = { 3, 6, 10, 15, 20, 30 }
--- While logging belongs on and is still off, the watcher tries again this often (seconds), for as long as it takes.
+-- While logging belongs on and the game does not say it runs, the watcher tries again this often (seconds), for as
+-- long as it takes.
 local WATCH_SECONDS = 5
 -- After this many seconds of failed tries in an instance, the prompt (CombatLogPrompt.lua) offers the button.
 local PROMPT_AFTER = 10
--- Lighter looks: logging still off where it belongs on is tried again at once, without retries.
+-- Lighter looks: logging not known to run where it belongs on is tried again at once, without retries.
 local LIGHT_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_REGEN_DISABLED", "ENCOUNTER_START" }
 
 local frame = CreateFrame("Frame")
@@ -142,10 +143,20 @@ local function behind()
 	return not (visit and visit.stopped)
 end
 
--- watch keeps a ticker trying every WATCH_SECONDS while logging is behind and stops it once it is not: logging runs,
--- the player left, or stopped it by hand. The retries of a transition end after 30 s; the watcher does not.
+-- unsure says logging belongs on here, the player did not stop it by hand, and the game does not tell whether it
+-- runs. known is then only what the addon asked for: WoW Forever can drop every switch-on of a transition and its
+-- retries (a raid's first two bosses went unlogged on 2026-12-23), so the switch-on is sent again for the whole
+-- visit. Sent while logging runs it changes nothing.
+local function unsure()
+	if not shouldLogCombat() or answer() ~= nil then return false end
+	return not (visit and visit.stopped)
+end
+
+-- watch keeps a ticker trying every WATCH_SECONDS while logging is behind or unsure and stops it once it is neither:
+-- the game says logging runs, the player left, or stopped it by hand. The retries of a transition end after 30 s;
+-- the watcher does not.
 local function watch()
-	if behind() then
+	if behind() or unsure() then
 		if not watcher and C_Timer and C_Timer.NewTicker then
 			watcher = C_Timer.NewTicker(WATCH_SECONDS, function() apply(false) end)
 		end
@@ -174,7 +185,8 @@ local function settle(v)
 end
 
 -- apply puts combat logging where it belongs now. again (a transition and its retries) sends the switch-on even
--- while logging runs, as the addon always did; the watcher and the lighter events act only on a difference.
+-- while logging runs, as the addon always did; the watcher and the lighter events act only on a difference, or where
+-- the game does not say whether logging runs.
 function apply(again)
 	local v = currentVisit()
 	if shouldLogCombat() then
@@ -189,7 +201,7 @@ function apply(again)
 					v.failingSince = v.failingSince or now()
 				end
 			end
-			if again or not on then setCombatLogging(true) end
+			if again or not on or unsure() then setCombatLogging(true) end
 		end
 	elseif again and (byAddon() or stopping == transitionToken) then
 		-- Only a transition and its retries switch the addon's logging off, each of them again: WoW Forever can ignore
@@ -217,7 +229,7 @@ local function reconcileCombatLogging()
 
 	-- WoW Forever can ignore logging changes briefly after a loading screen.
 	-- Repeating the explicit desired state is safe and never toggles it backward.
-	-- If logging is still off after the last one, the watcher goes on trying.
+	-- If the game does not say logging runs after the last one, the watcher goes on trying.
 	for _, delay in ipairs(RETRY_DELAYS) do
 		C_Timer.After(delay, function()
 			applyCurrentState(token)
@@ -320,7 +332,7 @@ function Log.Refresh()
 end
 
 -- A loading screen or a new zone reconciles, with retries; moving between subzones, entering combat and a boss pull
--- look again cheaply, in case logging is still off where it belongs on.
+-- look again cheaply, in case logging is off, or not known to run, where it belongs on.
 local light = {}
 for _, event in ipairs(LIGHT_EVENTS) do
 	light[event] = true

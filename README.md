@@ -34,7 +34,8 @@ settings are in `/cr config`.
 - Retries after loading screens when WoW Forever temporarily ignores a logging request, and keeps trying (every few
   seconds, on entering combat and on a boss pull) for as long as logging is off where it belongs on. If it is still
   off ten seconds after entering, a small window offers a **Start combat log** button; one chat line says when the
-  addon started logging in an instance.
+  addon started logging in an instance. WoW Forever does not tell whether logging runs, so there the addon sends the
+  request again every five seconds and on every pull for the whole visit.
 - Logging stopped by hand inside an instance (`/combatlog`, `/clog stop`, the window's button) stays off there until
   you leave the instance.
 - The Chain Reaction window (`/cr`) has a combat log switch in its title bar (a record icon, a red stop while the

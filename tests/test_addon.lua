@@ -344,9 +344,10 @@ enter(false, "none")
 assert(state.logging == false)
 
 -- WoW Forever answers LoggingCombat() with nothing, logging or not (1.60.1, 2026-12-06): the addon goes by the
--- switches it saw. Its own switch-on counts as running, so no watcher, no prompt, no "refused"; leaving switches it
--- off on the transition and on every retry (the client may ignore the first after a loading screen); entering combat
--- in the open world switches nothing; /combatlog (which always switches on there) is seen through the hook.
+-- switches it saw. Its own switch-on counts as running for the window, so no prompt and no "refused", but the game
+-- may have dropped it, so the watcher sends it again for the whole visit; leaving switches it off on the transition
+-- and on every retry (the client may ignore the first after a loading screen); entering combat in the open world
+-- switches nothing; /combatlog (which always switches on there) is seen through the hook.
 local answering = rawLoggingCombat
 rawLoggingCombat = function(...)
 	if select("#", ...) == 0 then return end
@@ -360,13 +361,30 @@ frame.OnEvent(frame, "PLAYER_ENTERING_WORLD", true, false)
 assert(ChainReactionCompanionDB.LoggingOn == nil and not Log.IsLogging(), "a login starts with logging off")
 enter(true, "party")
 assert(state.logging == true and Log.IsLogging() and ChainReactionCompanionDB.LoggingOn == true)
-assert(ChainReactionCompanionDB.LoggingByAddon == true and watcher() == nil and Log.Stuck() == nil)
+assert(ChainReactionCompanionDB.LoggingByAddon == true and watcher() and Log.Stuck() == nil)
 for _, t in ipairs(state.timers) do t.callback() end
 state.clock = 5000
 Log.Refresh()
-assert(watcher() == nil and Log.Stuck() == nil, "a switch-on the game does not deny is taken as done")
+assert(watcher() and Log.Stuck() == nil, "no prompt where the game does not deny it")
+-- Each tick, entering combat and a boss pull send the switch-on again, and nothing else; one chat line a visit.
+calls = #state.loggingCalls
+watcher().callback()
+for _, event in ipairs(LIGHT) do fire(event) end
+assert(#state.loggingCalls == calls + 1 + #LIGHT)
+for _, on in ipairs(state.loggingCalls) do assert(on == true) end
+assert(#state.messages == 1)
+-- A stop by hand ends it, for the visit; a start by hand brings it back.
+Log.Set(false)
+assert(state.logging == false and watcher() == nil)
+calls = #state.loggingCalls
+for _, event in ipairs(LIGHT) do fire(event) end
+Log.Refresh()
+assert(#state.loggingCalls == calls and watcher() == nil and state.logging == false, "a stop by hand holds")
+Log.Set(true)
+assert(state.logging == true and watcher() and ChainReactionCompanionDB.LoggingByAddon == true)
 state.stuck = true
 enter(false, "none")
+assert(watcher() == nil, "outside nothing is sent again")
 assert(state.logging == true and #state.loggingCalls == 1 and state.loggingCalls[1] == false)
 assert(not Log.IsLogging() and ChainReactionCompanionDB.LoggingByAddon == nil)
 state.stuck = false
@@ -375,6 +393,21 @@ assert(state.logging == false and #state.loggingCalls == 2, "a retry sends the s
 calls = #state.loggingCalls
 for _, event in ipairs(LIGHT) do fire(event) end
 assert(#state.loggingCalls == calls)
+-- The game drops the switch-on of the transition and all its retries (Hyjal, 2026-12-23: the first two bosses were
+-- not in the log): the watcher gets it through as soon as the game listens, and so does a boss pull.
+for _, late in ipairs({ "watcher", "ENCOUNTER_START" }) do
+	state.stuck = true
+	enter(true, "party")
+	for _, t in ipairs(state.timers) do t.callback() end
+	watcher().callback()
+	assert(state.logging == false and Log.IsLogging(), "the addon cannot see that the game dropped it")
+	state.stuck = false
+	if late == "watcher" then watcher().callback() else fire(late) end
+	assert(state.logging == true, late .. " starts the log after the retries ran out")
+	enter(false, "none")
+	assert(state.logging == false and watcher() == nil)
+end
+calls = #state.loggingCalls
 -- /combatlog in the open world: the game sees nothing and switches on; the hook tells the addon.
 LoggingCombat(true)
 assert(state.logging == true and Log.IsLogging() and ChainReactionCompanionDB.LoggingByAddon == nil)
