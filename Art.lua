@@ -20,12 +20,19 @@ local RAIDS = {
 	[533] = { key = "naxx", size = 40, "Наксрамас", "Naxxramas" },
 }
 local byName = {}
-for _, r in pairs(RAIDS) do
+for map, r in pairs(RAIDS) do
+	r.map = map
 	for _, name in ipairs(r) do byName[name] = r end
 end
 
 local function known(raid)
 	return raid and (RAIDS[raid.instance or 0] or byName[raid.zoneName or ""]) or nil
+end
+
+-- Map is the instance's map id of a raid ({ instance =, zoneName = }), found by its name where the raid does not tell it.
+function Art.Map(raid)
+	local r = known(raid)
+	return r and r.map or raid and (raid.instance or 0) > 0 and raid.instance or nil
 end
 
 -- Raid is the picture behind the window for a raid of the site's (512x512, the window's shape), Thumb the small one for
@@ -91,6 +98,13 @@ function Art.Boss(name)
 	if not cell then return nil end
 	local x, y = cell % COLUMNS, math.floor(cell / COLUMNS)
 	return DIR .. "bosses", x / COLUMNS, (x + 1) / COLUMNS, y / ROWS, (y + 1) / ROWS
+end
+
+-- Same says two names are of one boss: the game, its lockouts and the site each have their own for some.
+function Art.Same(a, b)
+	if type(a) ~= "string" or type(b) ~= "string" then return false end
+	a, b = plain(a), plain(b)
+	return a == b or cells[a] ~= nil and cells[a] == cells[b]
 end
 
 -- The specs with a picture, by the site's keys (SignupCore.SPECS).

@@ -848,7 +848,8 @@ end
 -- Windows ----------------------------------------------------------------------------------------------------------
 
 -- Frame makes frame a window: its place in front, dragging by .bar (a strip on top, barHeight high), the shadow, the
--- rounded ground, and Escape closing it unless opts.escape is false. opts.moved(frame) is told when it was dragged.
+-- rounded ground, and Escape closing it unless opts.escape is false. opts.moved(frame) is told when it was dragged. The
+-- bar catches the mouse: buttons on it have to be its children, or it takes their clicks.
 function Style.Frame(frame, barHeight, opts)
 	opts = opts or {}
 	frame:SetFrameStrata(opts.strata or "HIGH")

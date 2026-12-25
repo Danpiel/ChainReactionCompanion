@@ -283,9 +283,10 @@ function M.RoleList(parent, w, h, rowH)
 end
 
 -- The frame ------------------------------------------------------------------------------------------------------------
+-- What stands in the title bar is the bar's own (f.bar): beside it, the bar, which drags the window, takes the clicks.
 
 local function buildPicker()
-	local b = CreateFrame("Button", nil, f)
+	local b = CreateFrame("Button", nil, f.bar)
 	b:SetSize(258, 46)
 	b:SetPoint("TOPLEFT", 14, -8)
 	b.panel = Style.Panel(b, b, "bg", 0.72, "white", 0.2, 10)
@@ -547,7 +548,7 @@ end
 
 -- segment is the officers' switch between the window's two faces.
 local function buildSegment()
-	local s = CreateFrame("Frame", nil, f)
+	local s = CreateFrame("Frame", nil, f.bar)
 	s:SetHeight(34)
 	Style.Panel(s, s, "bg", 0.7, "white", 0.14, 10)
 	local x = 3
@@ -578,7 +579,7 @@ end
 -- The notice of a newer version, for a player without CR Sidekick (UpdateCheck.lua): a button in the title bar, and a
 -- card with the address to copy: the game opens no links.
 local function buildUpdate()
-	f.update = Style.Button(f, "", nil, 34, function() f.updateCard:Show() end, "line", "down")
+	f.update = Style.Button(f.bar, "", nil, 34, function() f.updateCard:Show() end, "line", "down")
 	Style.Hint(f.update, function() return f.update.tip end)
 	local d = Style.Dialog(f, 460, 236, L.UPDATE_TITLE)
 	d.line = Style.Text(d.body, 14, "soft", nil, 420, true)
@@ -609,16 +610,18 @@ local function create()
 		M.Refresh()
 		-- Each opening asks for newer raids (at most every half minute).
 		if Signup() then Signup().Opened() end
+		-- And for the bosses killed this week: the game knows them once it is asked.
+		if addon.Kill then addon.Kill.Ask() end
 	end)
 	f:SetScript("OnHide", function() M.CloseList() end)
 	-- The raid's picture, let through less and less toward the bottom, where the texts are.
 	f.art = Style.Cover(f, W, H, 14, { { 0, 0.38 }, { 0.45, 0.18 }, { 1, 0.06 } }, "BACKGROUND", -5)
 	buildPicker()
-	f.close = Style.IconButton(f, "close", 34, function() f:Hide() end, L.CLOSE, true)
+	f.close = Style.IconButton(f.bar, "close", 34, function() f:Hide() end, L.CLOSE, true)
 	f.close:SetPoint("TOPRIGHT", -14, -14)
-	f.options = Style.IconButton(f, "options", 34, function() addon.OptionsUI.Toggle() end, L.TAB_OPTIONS, true)
+	f.options = Style.IconButton(f.bar, "options", 34, function() addon.OptionsUI.Toggle() end, L.TAB_OPTIONS, true)
 	f.options:SetPoint("RIGHT", f.close, "LEFT", -9, 0)
-	f.craft = Style.IconButton(f, "craft", 34, function() addon.CraftUI.Toggle() end, L.TAB_CRAFT, true)
+	f.craft = Style.IconButton(f.bar, "craft", 34, function() addon.CraftUI.Toggle() end, L.TAB_CRAFT, true)
 	f.craft:SetPoint("RIGHT", f.options, "LEFT", -9, 0)
 	local badge = CreateFrame("Frame", nil, f.craft)
 	badge:SetSize(17, 17)

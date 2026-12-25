@@ -299,20 +299,25 @@ local function face(parent, size, onClick)
 	Style.Round(b.badge, b.badge, "gold", 1, 9, "ARTWORK")
 	b.check = Style.Icon(b.badge, "check", 11, "ink", "OVERLAY")
 	b.check:SetPoint("CENTER")
-	function b:Set(name, picked, mine)
+	b.cross = Style.Icon(b, "close", math.floor(size * 0.62), "warn", "OVERLAY")
+	b.cross:SetPoint("CENTER")
+	function b:Set(name, picked, mine, dead)
 		local file, l, r, t, bt = Art.Boss(name)
 		self.pic:SetShown(file ~= nil)
 		self.letter:SetShown(file == nil)
 		if file then
 			self.pic:SetTexture(file)
 			self.pic:SetTexCoord(l, r, t, bt)
-			self.pic:SetAlpha(picked and 1 or 0.72)
+			self.pic:SetAlpha(dead and 0.3 or picked and 1 or 0.72)
+			self.pic:SetDesaturated(dead or false)
 		else
 			-- The first letter, whole: a Cyrillic one is two bytes.
 			self.letter:SetText((name or "?"):match("^[%z\1-\127\194-\244][\128-\191]*") or "?")
 		end
 		self.panel.ring:SetColor(picked and "gold" or "white", picked and 1 or 0.16)
 		self.badge:SetShown(mine)
+		self.letter:SetAlpha(dead and 0.3 or 1)
+		self.cross:SetShown(dead or false)
 		self.name = name
 	end
 	if onClick then
@@ -346,7 +351,9 @@ end
 -- those with a reserve held, and under them the items of the boss picked, in two columns. A click on one calls
 -- take(item id); again() is called when another boss is picked. Set(raid, held, o) fills it: held is a set of item ids;
 -- o.live lets the items be picked, o.class dims what that class cannot wear, o.wants(item) gives the names of others
--- who reserved it, o.note and o.color stand at the right over the list.
+-- who reserved it, o.note and o.color stand at the right over the list. o.dead is a set of the bosses the player killed
+-- already this week (their places in the list), o.till when they come back: crossed out, their items dimmed, and the
+-- first one alive is shown first.
 function UI.Picker(parent, w, h, take_, again)
 	local q = CreateFrame("Frame", nil, parent)
 	q:SetSize(w, h)
@@ -358,28 +365,34 @@ function UI.Picker(parent, w, h, take_, again)
 			again()
 		end)
 	end)
-	q.boss = Style.Text(q, 15, "text", "bold", w * 0.5)
+	q.boss = Style.Text(q, 15, "text", "bold")
 	q.boss:SetPoint("TOPLEFT", 0, -60)
+	q.dead = Style.Text(q, 13, "warn")
+	q.dead:SetPoint("LEFT", q.boss, "RIGHT", 12, 0)
 	q.note = Style.Text(q, 13, "warn")
 	q.note:SetPoint("TOPRIGHT", 0, -61)
 	q.scroll = Style.Scroll(q, w, h - 86)
 	q.scroll:SetPoint("TOPLEFT", 0, -86)
 	q.cells = Style.Pool(function() return cell(q.scroll.child, cw, take_) end)
 	function q:Set(raid, held, o)
-		local list = raid.loot
-		local index = math.max(1, math.min(boss[raid.id] or 1, #list))
+		local list, dead = raid.loot, o.dead or {}
+		local first = 1
+		while dead[first] do first = first + 1 end
+		if first > #list then first = 1 end
+		local index = math.max(1, math.min(boss[raid.id] or first, #list))
 		local gap = #list > 1 and math.min(FACE + 34, (w - FACE - 6) / (#list - 1)) or 0
 		for i, x in ipairs(list) do
 			local b = self.faces:Get(i)
 			local mine = false
 			for _, id in ipairs(x.items or {}) do mine = mine or held[id] or false end
 			b.raid, b.index = raid.id, i
-			b:Set(x.boss, i == index, mine)
+			b:Set(x.boss, i == index, mine, dead[i])
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", (i - 1) * gap, -4)
 		end
 		self.faces:Rest(#list)
 		self.boss:SetText(list[index] and list[index].boss or "")
+		self.dead:SetText(dead[index] and string.format(L.BOSS_DEAD, M.When(o.till)) or "")
 		self.note:SetText(o.note or "")
 		self.note:SetColor(o.color or "dim")
 		local items = list[index] and list[index].items or {}
@@ -397,7 +410,7 @@ function UI.Picker(parent, w, h, take_, again)
 			b.meta:SetText(more and (meta ~= "" and meta .. " · " or "") .. more or meta)
 			b.check:SetShown(held[id] or false)
 			b:SetPicked(held[id])
-			b:SetAlpha((hard or o.class and not Items.Fits(id, o.class) and not held[id]) and 0.4 or 1)
+			b:SetAlpha((hard or not held[id] and (dead[index] or o.class and not Items.Fits(id, o.class))) and 0.4 or 1)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", (i - 1) % 2 * (cw + 8), -math.floor((i - 1) / 2) * (CELL_H + 6))
 		end
@@ -416,6 +429,8 @@ function reserves.build(parent)
 	q.title:SetPoint("TOPLEFT", 0, 2)
 	q.count = Style.Text(q, 27, "muted", "title")
 	q.count:SetPoint("LEFT", q.title, "RIGHT", 10, 0)
+	q.dead = Style.Text(q, 14, "warn")
+	q.dead:SetPoint("LEFT", q.count, "RIGHT", 18, -1)
 	q.fit = Style.Switch(q, highlight, function(on)
 		addon.Options.Get().HighlightMine = on
 		M.Refresh()
@@ -471,12 +486,22 @@ function reserves.fill(c)
 	q.title:SetText(L.RESERVES_TITLE)
 	q.count:SetText(string.format(L.OF, #c.shown.reserves, raid.sr or 0))
 	q.fit:Refresh()
+	-- The bosses killed already this week, and whether a reserve is on one of them: its item drops for others only.
+	local dead, n, till
+	if addon.Kill then dead, n, till = addon.Kill.Dead(raid) end
+	q.dead:SetText(dead and string.format(L.BOSSES_DEAD, n, #raid.loot) or "")
+	local lost, live = false, {}
+	for i, x in ipairs(raid.loot) do
+		for _, id in ipairs(x.items or {}) do live[id] = live[id] or not (dead and dead[i]) end
+	end
+	for id in pairs(held) do lost = lost or live[id] == false end
 	local closed = raid.status ~= "open" and L.RESERVES_LATE or not coming(c) and L.RESERVES_ANSWER_FIRST or nil
 	q.picker:Set(raid, held, {
 		live = raid.status == "open" and c.can and coming(c), class = highlight() and playerClass() or nil,
 		wants = function(id) return wants(raid, id) end,
-		note = closed or (raid.locks or 0) > 0 and string.format(L.RESERVES_UNTIL, M.When(raid.locks)) or nil,
-		color = closed and "warn" or "dim",
+		dead = dead, till = till,
+		note = closed or lost and L.RESERVE_LOST or (raid.locks or 0) > 0 and string.format(L.RESERVES_UNTIL, M.When(raid.locks)) or nil,
+		color = (closed or lost) and "warn" or "dim",
 	})
 end
 

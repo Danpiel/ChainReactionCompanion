@@ -32,6 +32,7 @@ end
 local function click(w, what)
 	assert(w, "no button: " .. tostring(what))
 	assert(w:IsVisible() and w:IsEnabled(), "not to be clicked: " .. tostring(what or W.Shown(w.text)))
+	assert(not W.Cover(w), "another frame takes the click: " .. tostring(what or W.Shown(w.text)))
 	w.scripts.OnClick(w, "LeftButton")
 end
 local function type_(box, s)
@@ -210,6 +211,42 @@ do
 	click(f.tabs[1], "the answer again")
 	click(button(L.ANSWERS.yes), "yes after all")
 	assert(own().Status == "yes" and mine[1].frame:IsShown(), "no wizard the second time: the tab stays")
+end
+
+-- The bosses the character killed already this week, by the game's own saved instances: asked for when the window opens,
+-- crossed out on the reserves' page once the game answers, a boss alive shown first.
+do
+	local asked, answered = 0, false
+	function RequestRaidInfo() asked = asked + 1 end
+	function GetNumSavedInstances() return answered and 1 or 0 end
+	function GetSavedInstanceInfo()
+		return "Molten Core", 1, 3 * 86400, 9, true, false, 0, true, 40, "Normal", 2, 1, false, 409
+	end
+	function GetSavedInstanceEncounterInfo(_, j) return ({ "Lucifron", "Ragnaros" })[j], 0, j == 2 end
+	local raid = addon.Loot.Sync().raids[1]
+	table.insert(raid.loot, { boss = "Lucifron", items = { 16800 } })
+	f:Hide()
+	Main.Show()
+	assert(asked == 1, "the game is asked")
+	click(f.tabs[3], "the reserves")
+	local list = mine[3].frame.list
+	local faces = list.picker.faces.all
+	assert(list.dead:GetText() == "" and not faces[1].cross:IsShown())
+	answered = true
+	fire("UPDATE_INSTANCE_INFO")
+	assert(list.dead:GetText() == string.format(L.BOSSES_DEAD, 1, 2) and faces[1].cross:IsShown()
+		and not faces[2].cross:IsShown(), "the answer comes while the window is open")
+	assert(list.picker.boss:GetText() == "Lucifron" and list.picker.dead:GetText() == "", "the first one alive")
+	assert(list.picker.note:GetText() == L.RESERVE_LOST, "the reserve held is on the dead one")
+	tidy(f, "a boss killed", over)
+	click(faces[1], "the dead one")
+	assert(list.picker.dead:GetText() == string.format(L.BOSS_DEAD, Main.When(G.clock + 3 * 86400)))
+	tidy(f, "the killed boss", over)
+	table.remove(raid.loot)
+	RequestRaidInfo, GetNumSavedInstances, GetSavedInstanceInfo, GetSavedInstanceEncounterInfo = nil, nil, nil, nil
+	Main.Refresh()
+	assert(list.dead:GetText() == "" and not faces[1].cross:IsShown())
+	click(f.tabs[1], "back to the answer")
 end
 
 -- The raids are picked in a list; another one starts its own wizard, and "can't come" ends it at once.

@@ -23,6 +23,7 @@ end
 function W.Frame(kind, name, parent)
 	local w = new(kind or "Frame", name, parent)
 	w.frame = true
+	w.mouse = kind == "Button" or kind == "EditBox" or kind == "CheckButton" or kind == "Slider"
 	if parent then table.insert(parent.children, w) end
 	gen = gen + 1
 	return w
@@ -42,7 +43,14 @@ function methods:AddMaskTexture(m) table.insert(self.masks, m) end
 
 -- Scripts and events ---------------------------------------------------------------------------------------------------
 
-function methods:SetScript(k, fn) self.scripts[k] = fn end
+-- (a script of the mouse's makes a frame catch the mouse, as in the game)
+local MOUSE = { OnMouseDown = true, OnMouseUp = true, OnEnter = true, OnLeave = true }
+function methods:SetScript(k, fn)
+	self.scripts[k] = fn
+	if fn and MOUSE[k] then self.mouse = true end
+end
+function methods:EnableMouse(on) self.mouse = on and true or false end
+function methods:IsMouseEnabled() return self.mouse or false end
 function methods:GetScript(k) return self.scripts[k] end
 function methods:HasScript() return true end
 function methods:HookScript(k, fn)
@@ -427,8 +435,54 @@ local function drawn(fs)
 	if r - l > 1 and t - b > 3 then return l, b, r, t end
 end
 
+-- Cover is the frame of w's own window that takes the mouse at the middle of w in its place: one over it, or beside it on
+-- the same level, where the game may give the click to either; nil when w gets its clicks. The second result says it is
+-- meant so: a veil over the whole window, which closes the list or the card on it. Where w is scrolled away nothing is
+-- told.
+function W.Cover(w)
+	local l, b, r, t = rect(w)
+	if not l then return end
+	local x, y = (l + r) / 2, (b + t) / 2
+	local function at(o)
+		local ol, ob, or_, ot = rect(o)
+		return ol and x >= ol and x <= or_ and y >= ob and y <= ot
+	end
+	local function inView(o)
+		local p = rawget(o, "parent")
+		while p do
+			if p.widget == "ScrollFrame" and not at(p) then return false end
+			p = rawget(p, "parent")
+		end
+		return true
+	end
+	if not inView(w) then return end
+	local above, root = {}, w
+	while rawget(root, "parent") and root.parent ~= UIParent do
+		root = root.parent
+		above[root] = true
+	end
+	local rl, rb, rr, rt = rect(root)
+	local level = w:GetFrameLevel()
+	local function look(o)
+		if not o.shown or o == w then return end -- (what stands on w is w's own)
+		if o.frame and o.mouse and not above[o] and o:GetFrameLevel() >= level and at(o) and inView(o) then return o end
+		for _, c in ipairs(o.children) do
+			local hit = look(c)
+			if hit then return hit end
+		end
+	end
+	local hit = look(root)
+	local p = hit
+	while p and p ~= root do
+		local pl, pb, pr, pt = rect(p)
+		if p.widget == "Button" and pl and pl <= rl and pb <= rb and pr >= rr and pt >= rt then return hit, true end
+		p = rawget(p, "parent")
+	end
+	return hit
+end
+
 -- Faults are what is wrong with the texts and buttons of the window root as they stand: out of it, one text on
--- another, a text cut short. may(fontString) lets a text be cut; except is a frame over the window, not looked into.
+-- another, a text cut short, a button whose clicks another frame takes. may(fontString) lets a text be cut; except is a frame over the window, not looked into.
 function W.Faults(root, may, except)
 	local out, seen = {}, {}
 	local wl, wb, wr, wt = rect(root)
@@ -461,6 +515,12 @@ function W.Faults(root, may, except)
 		local l, b, r, t = rect(w)
 		if free and l and not skip(w) and outside(l, b, r, t) then
 			out[#out + 1] = "a button out of the window: " .. W.Shown(w.text)
+		end
+		local cover, meant = W.Cover(w)
+		if cover and not meant and not skip(w) then
+			local label = w.text
+			for _, r in ipairs(w.regions) do if label == "" and r.widget == "FontString" then label = r.text end end
+			out[#out + 1] = string.format("another frame takes the clicks of a button: %s (at %d, %d)", W.Shown(label), l - wl, wt - t)
 		end
 	end
 	return out

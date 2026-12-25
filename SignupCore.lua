@@ -439,9 +439,10 @@ function S.View(sync, db, name, people)
 		if raid.status ~= "done" then
 			local held = name and S.Find(db, raid.id, name)
 			out[#out + 1] = {
-				id = raid.id, title = raid.title, zoneName = raid.zoneName, starts = raid.starts, status = raid.status,
-				sr = raid.sr, locks = raid.locks, loot = list(raid.loot), items = list(raid.items), hard = list(raid.hard),
-				mine = S.Answer(raid, name), held = held and S.Pending(held, sync) and held or nil,
+				id = raid.id, title = raid.title, zoneName = raid.zoneName, instance = raid.instance, starts = raid.starts,
+				status = raid.status, sr = raid.sr, locks = raid.locks, loot = list(raid.loot), items = list(raid.items),
+				hard = list(raid.hard), mine = S.Answer(raid, name),
+				held = held and S.Pending(held, sync) and held or nil,
 			}
 			local full = people and Loot.RaidByID(people, raid.id)
 			if full then

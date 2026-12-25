@@ -1,11 +1,12 @@
 -- Chain Reaction boss kills in the game: the addon of the guild master or an officer records each boss killed in a
 -- guild raid (ENCOUNTER_END) into ChainReactionCompanionDB.loot.Kills, then asks the server for the saved instances
 -- (RequestRaidInfo), whose answer (UPDATE_INSTANCE_INFO) tells the lockout the kill belongs to. The rules are
--- KillCore.lua's; CR Sidekick uploads the records. There is no window: the site shows what they say. None of the
--- game calls below is verified on the WoW Forever client: each one is checked for existence and called under pcall,
--- and what a missing one would tell stays nil.
+-- KillCore.lua's; CR Sidekick uploads the records, and a line in the chat says one was made. For every player it also
+-- tells which bosses their character killed already in the lockout a raid falls in (Kill.Dead), for the reserves'
+-- page. The game calls below are each checked for existence and called under pcall, and what a missing one would tell
+-- stays nil.
 local _, addon = ...
-local Core, LootCore = addon.KillCore, addon.LootCore
+local Core, LootCore, L = addon.KillCore, addon.LootCore, addon.L
 local Kill = {}
 addon.Kill = Kill
 
@@ -62,13 +63,23 @@ function Kill.Saved()
 		local name, _, reset, _, locked, _, _, isRaid, _, _, count, _, _, instance = safe(GetSavedInstanceInfo, i)
 		instance = num(instance)
 		local s = { Name = str(name), Reset = num(reset), Locked = locked, Raid = isRaid, Count = num(count),
-			Instance = instance and instance > 0 and instance or nil, Bosses = {} }
+			Instance = instance and instance > 0 and instance or nil, Bosses = {}, Killed = {} }
 		for j = 1, s.Count or 0 do
-			s.Bosses[j] = str((safe(GetSavedInstanceEncounterInfo, i, j)))
+			local boss, _, killed = safe(GetSavedInstanceEncounterInfo, i, j)
+			s.Bosses[j] = str(boss)
+			s.Killed[j] = not secret(killed) and (killed == true or killed == 1) or nil
 		end
 		out[#out + 1] = s
 	end
 	return out
+end
+
+-- Dead tells which bosses of a site raid the player's character killed already in the lockout the raid falls in:
+-- { [place in raid.loot] = true }, how many, and when it resets; nil without any (KillCore.Dead).
+function Kill.Dead(raid)
+	local Art = addon.Art
+	return Core.Dead(raid, { Saved = Kill.Saved(), Records = Core.Records(Kill.DB()), Me = str(safe(UnitName, "player")),
+		Map = Art.Map(raid), MapOf = function(name) return Art.Map({ zoneName = name }) end, Same = Art.Same }, now())
 end
 
 -- unitName is a unit's name with its surname: on Forever the second value of UnitFullName is the surname, not a realm.
@@ -132,8 +143,11 @@ function Kill.OnEncounterEnd(encounter, name, _, _, success)
 	local t = now()
 	local raid = LootCore.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, num(instance), t)
 	if not raid then return end
-	Core.Record(Kill.DB(), { Raid = raid.id, Instance = num(instance), Zone = str(zone) or "", Encounter = encounter,
+	local _, new = Core.Record(Kill.DB(), { Raid = raid.id, Instance = num(instance), Zone = str(zone) or "", Encounter = encounter,
 		Name = name, At = t, By = str(safe(UnitName, "player")) or "", Group = Core.Group(Kill.Here()) }, t)
+	if new and DEFAULT_CHAT_FRAME then
+		DEFAULT_CHAT_FRAME:AddMessage(L.LOOT_PREFIX .. string.format(L.KILL_RECORDED, name, raid.title or ""))
+	end
 	Kill.Ask()
 	if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
 		safe(C_Timer.After, ASK_AGAIN, function()
@@ -143,13 +157,27 @@ function Kill.OnEncounterEnd(encounter, name, _, _, success)
 end
 
 -- OnInstanceInfo gives the records still waiting what the saved instances just told (KillCore.Fill), and drops the
--- old ones. The instances are read only while a record waits: the event comes often.
+-- old ones. The instances are read only while a record waits or the window is open, which then shows the bosses that
+-- have died since: the event comes often.
+local shown
 function Kill.OnInstanceInfo()
 	local db, t = Kill.DB(), now()
 	if Core.Waiting(db) then
 		Core.Fill(db, Kill.Saved(), t)
 	else
 		Core.Prune(db, t)
+	end
+	local Main = addon.Main
+	if not (Main and Main.IsShown()) then return end
+	local text = {}
+	for _, s in ipairs(Kill.Saved()) do
+		text[#text + 1] = (s.Name or "?") .. (s.Locked == false and "-" or "+")
+		for j = 1, s.Count or 0 do text[#text + 1] = s.Killed[j] and "x" or "." end
+	end
+	text = table.concat(text)
+	if text ~= shown then
+		shown = text
+		Main.Refresh()
 	end
 end
 

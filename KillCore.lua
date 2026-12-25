@@ -96,7 +96,8 @@ end
 -- The lockouts ---------------------------------------------------------------------------------------------------------
 -- The server tells the player's saved instances after RequestRaidInfo (UPDATE_INSTANCE_INFO). KillGame.lua reads them
 -- into plain tables, any field of which may be nil on this client: { Name, Reset (seconds until it resets), Locked,
--- Raid (isRaid), Count (how many bosses), Instance (the map id), Bosses = { [j] = the j-th boss's name } }.
+-- Raid (isRaid), Count (how many bosses), Instance (the map id), Bosses = { [j] = the j-th boss's name },
+-- Killed = { [j] = true for a dead one } }.
 
 -- lockoutOf is the saved raid instance a record's kill belongs to: by the map id when the client gives one, else by
 -- the instance's name. An expired lockout (Locked false) or a dungeon (Raid false) is none.
@@ -141,4 +142,43 @@ function Core.Fill(db, saved, now)
 		end
 	end
 	return changed
+end
+
+-- Dead tells which bosses of a site raid's loot list the player has killed already in the lockout that holds when the
+-- raid starts, so that they loot nothing from them there: { [place in raid.loot] = true }, how many, and when that
+-- lockout resets; nil when there is none. The game's lockouts tell (o.Saved, read at now), and beside them the kills
+-- this player's addon recorded (o.Records by o.Me), for a client that does not say who is dead. o.Map is the raid's
+-- instance map id (nil when unknown: the instance is then found by its name), o.MapOf(name) a saved instance's by its
+-- name, o.Same(a, b) says two names are of one boss.
+function Core.Dead(raid, o, now)
+	local starts = type(raid.starts) == "number" and raid.starts or 0
+	-- The week a lockout spans: from LOCKOUT before its reset to the reset.
+	local function holds(resets)
+		return type(resets) == "number" and resets > starts and resets - Core.LOCKOUT - Core.SLACK <= starts
+	end
+	local names, till = {}, nil
+	for _, s in ipairs(o.Saved or {}) do
+		local map = s.Instance or o.MapOf(s.Name)
+		local here = s.Name ~= nil and s.Name == raid.zoneName or map ~= nil and map == o.Map
+		local resets = type(s.Reset) == "number" and s.Reset > 0 and now + s.Reset or nil
+		if here and s.Locked ~= false and s.Raid ~= false and holds(resets) then
+			for j = 1, s.Count or 0 do
+				if s.Killed and s.Killed[j] and s.Bosses[j] then
+					names[#names + 1], till = s.Bosses[j], resets
+				end
+			end
+		end
+	end
+	for _, rec in ipairs(o.Records or {}) do
+		if type(rec) == "table" and rec.By == o.Me and o.Map ~= nil and rec.Instance == o.Map and holds(rec.Resets) then
+			names[#names + 1], till = rec.Name, till or rec.Resets
+		end
+	end
+	local dead, n = {}, 0
+	for i, group in ipairs(type(raid.loot) == "table" and raid.loot or {}) do
+		for _, name in ipairs(names) do
+			if not dead[i] and o.Same(group.boss, name) then dead[i], n = true, n + 1 end
+		end
+	end
+	if n > 0 then return dead, n, till end
 end

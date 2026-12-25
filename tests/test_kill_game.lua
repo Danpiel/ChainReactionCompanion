@@ -72,7 +72,7 @@ function GetSavedInstanceInfo(i)
 end
 function GetSavedInstanceEncounterInfo(i, j)
 	local name = saved[i] and saved[i].bosses[j]
-	if name then return name, 0, false end
+	if name then return name, 0, saved[i].dead and saved[i].dead[j] or false end
 end
 
 ChainReactionLootSync = { version = 1, generated = clock - 60, raids = {
@@ -84,8 +84,8 @@ ChainReactionLootSync = { version = 1, generated = clock - 60, raids = {
 		sr = 1, reserves = {}, hard = {}, items = {}, awards = {} },
 } }
 
-local addon = {}
-for _, file in ipairs({ 'Locale.lua', 'LootCore.lua', 'LootGame.lua', 'KillCore.lua', 'KillGame.lua' }) do
+local addon = { Style = { MEDIA = '' } }
+for _, file in ipairs({ 'Locale.lua', 'Art.lua', 'LootCore.lua', 'LootGame.lua', 'KillCore.lua', 'KillGame.lua' }) do
 	assert(loadfile(file))('ChainReactionCompanion', addon)
 end
 local Kill = addon.Kill
@@ -219,6 +219,50 @@ assert(#kills() == 5)
 clock = clock + 2 * DAY
 fire('UPDATE_INSTANCE_INFO')
 assert(#kills() == 0)
-assert(#printed == 0, 'nothing in the chat')
+-- Each kill recorded has its line in the chat, and nothing else does.
+assert(#printed == 5 and printed[1] == addon.L.LOOT_PREFIX .. string.format(addon.L.KILL_RECORDED, 'Magmadar', 'MC'),
+	#printed .. ' ' .. tostring(printed[1]))
+
+-- Dead: what this character killed already in the lockout a raid falls in, by the client's own saved instances.
+GetNumSavedInstances = calls[2]
+local function loot(...)
+	local out = {}
+	for i, name in ipairs({ ... }) do out[i] = { boss = name, items = {} } end
+	return out
+end
+local raid = { id = 44, instance = 409, zoneName = 'Molten Core', starts = clock + 2 * DAY,
+	loot = loot('Lucifron', 'Magmadar', 'Gehennas', 'From several bosses') }
+saved[2].reset, saved[2].dead = 5 * DAY, { true, false, true }
+local dead, n, till = Kill.Dead(raid)
+assert(dead[1] and not dead[2] and dead[3] and not dead[4] and n == 2 and till == clock + 5 * DAY)
+raid.starts = clock + 6 * DAY
+assert(Kill.Dead(raid) == nil, 'the lockout has reset by then')
+raid.starts = clock - 4 * DAY
+assert(Kill.Dead(raid) == nil, 'the raid was in the lockout before')
+raid.starts, raid.instance = clock + DAY, nil
+assert(Kill.Dead(raid)[1], "a member's addon is told the instance's name only")
+withMapID = false
+assert(Kill.Dead(raid)[1], 'and a client may not tell the map id')
+withMapID, raid.zoneName = true, 'Onyxia\'s Lair'
+assert(Kill.Dead(raid) == nil, 'another instance')
+-- The site's name of a boss and the game's differ: they are one by the faces' list.
+saved[3] = { name = 'Вершина Хиджала', reset = 5 * DAY, raid = true, id = 2981, dead = { true },
+	bosses = { 'Бандалар Страж Пика' } }
+raid = { id = 45, zoneName = 'Hyjal Summit', starts = clock + DAY, loot = loot('Старый мглистый скрытень', 'Бандалар') }
+dead, n = Kill.Dead(raid)
+assert(n == 1 and dead[2])
+saved[3] = nil
+-- A client that does not say who is dead: this character's own records do, another's do not.
+raid = { id = 46, instance = 409, starts = clock + DAY, loot = loot('Lucifron', 'Magmadar') }
+saved[2].dead = nil
+assert(Kill.Dead(raid) == nil)
+ChainReactionCompanionDB.loot.Kills = {
+	{ Uid = 'k:42:664', Raid = 42, Instance = 409, Encounter = 664, Name = 'Magmadar', At = clock, By = 'Данпиэль', Resets = clock + 5 * DAY },
+	{ Uid = 'k:42:663', Raid = 42, Instance = 409, Encounter = 663, Name = 'Lucifron', At = clock, By = 'Тошка', Resets = clock + 5 * DAY },
+}
+dead, n = Kill.Dead(raid)
+assert(n == 1 and dead[2] and not dead[1])
+GetNumSavedInstances = nil
+assert(Kill.Dead(raid)[2], 'and without the saved instances at all')
 
 print('kill game tests passed')

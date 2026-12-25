@@ -64,7 +64,7 @@ for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'GuildCore.lua', 'GuildG
 	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'OptionsUI.lua', 'SharedSettings.lua',
 	'CommCore.lua', 'SignupCore.lua', 'SignupGame.lua', 'UpdateCheck.lua', 'MainUI.lua', 'MemberUI.lua', 'LeadUI.lua',
 	'LootPanel.lua', 'RollGame.lua', 'RollUI.lua', 'CraftCore.lua', 'CraftGame.lua', 'CraftUI.lua', 'CraftRecipes.lua',
-	'CombatLogPrompt.lua', 'GameDataCore.lua', 'GameDataGame.lua', 'GameDataWindows.lua', 'MapShots.lua' }) do
+	'CombatLogPrompt.lua', 'GameDataCore.lua', 'GameDataGame.lua', 'GameDataWindows.lua', 'MapShots.lua', 'KillGame.lua' }) do
 	local fh = assert(io.open(file, 'rb'))
 	local src = fh:read('*a')
 	fh:close()
