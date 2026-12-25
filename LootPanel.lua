@@ -115,10 +115,12 @@ local function cards()
 	return out
 end
 
--- Value is the loot tab's second line: what waits.
+-- Value is the loot tab's second line: how many items wait to be given out, as the boss's line counts them; with none,
+-- the questions about those given.
 function P.Value()
 	if Loot.Busy() then return L.LOOT_ROLLING end
-	local n = #cards() + #Loot.asks
+	local n = #cards()
+	if n == 0 then n = #Loot.asks end
 	return n > 0 and string.format(L.LOOT_LEFT, n) or L.LOOT_WAITS
 end
 
