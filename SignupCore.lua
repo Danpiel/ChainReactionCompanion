@@ -2,7 +2,7 @@
 -- officer's addon keeps for CR Sidekick (ChainReactionCompanionDB.loot.Signups, docs/cr-loot-sync.md of Sidekick),
 -- how they lie over the site's data until the site has them, what a member's addon is told of each coming raid, and how
 -- a member's own signup stands: waiting for an officer, handed to one, refused, on the site. SignupGame.lua drives it,
--- CommCore.lua carries it between the addons, SignupUI.lua shows it.
+-- CommCore.lua carries it between the addons, MemberUI.lua shows it.
 local _, addon = ...
 local S = {}
 addon.SignupCore = S
@@ -256,7 +256,7 @@ end
 
 -- Randoms --------------------------------------------------------------------------------------------------------------
 -- A character from outside the guild (a random) has no signup of its own in the game: it tells an officer or the
--- master looter the items it reserves, and the officer enters them in the raid's details (GuestUI.lua) or with
+-- master looter the items it reserves, and the officer enters them in the raid's details (LeadUI.lua) or with
 -- /cr guest. The officer's addon keeps that as a record with Guest = true, which Sidekick uploads as any other; the site
 -- signs the random up as a guest of the raid (docs/cr-loot-sync.md of Sidekick). An officer's entry takes the reserves
 -- while the raid is not done (randoms join at its start, after the reserves closed), within the raid's SR, without
@@ -430,8 +430,10 @@ end
 -- View is what a member is told of the guild's coming raids (not done), soonest first: each raid's title, zone,
 -- start, state, SR count, closing time, loot list boss by boss, the items' names, hard reserves; the member's answer as
 -- the site has it (mine) and the record of this officer's addon for them that has not reached the site (held).
--- sync is the site's data with the raid edits laid over it (not the signups: mine is the site's).
-function S.View(sync, db, name)
+-- sync is the site's data with the raid edits laid over it (not the signups: mine is the site's). people is the same
+-- with the signups not on the site yet laid over it (WithSignups): who goes (team: name, spec, role, status, group,
+-- guest) and what each reserved (picks: item, name) are told as the officers see them.
+function S.View(sync, db, name, people)
 	local out = {}
 	for _, raid in ipairs(Loot.SortedRaids(sync)) do
 		if raid.status ~= "done" then
@@ -441,9 +443,37 @@ function S.View(sync, db, name)
 				sr = raid.sr, locks = raid.locks, loot = list(raid.loot), items = list(raid.items), hard = list(raid.hard),
 				mine = S.Answer(raid, name), held = held and S.Pending(held, sync) and held or nil,
 			}
+			local full = people and Loot.RaidByID(people, raid.id)
+			if full then
+				local r = out[#out]
+				r.team, r.picks = S.Team(full)
+			end
 		end
 	end
 	return out
+end
+
+-- Team is who goes to a raid (yes or maybe) and what they reserved: { { name, spec, role, status, group, guest } },
+-- { { item, name } }.
+function S.Team(raid)
+	local team, picks, in_ = {}, {}, {}
+	for _, s in ipairs(list(raid.signups)) do
+		if type(s.name) == "string" and s.name ~= "" and s.status ~= "no" and not in_[s.name] then
+			in_[s.name] = true
+			local spec = type(s.spec) == "string" and s.spec ~= "" and s.spec or nil
+			team[#team + 1] = { name = s.name, spec = spec, role = s.role or S.RoleOf(spec), status = s.status,
+				group = s.group or 0, guest = s.guest and true or nil }
+		end
+	end
+	for _, r in ipairs(list(raid.reserves)) do
+		if in_[r.name] and type(r.item) == "number" then picks[#picks + 1] = { item = r.item, name = r.name } end
+	end
+	return team, picks
+end
+
+-- ClassOf is the class file name a spec key belongs to; nil for an unknown one.
+function S.ClassOf(spec)
+	return CLASS[spec]
 end
 
 -- Check reads a member's signup (CommCore.Parse's S) for the officer's addon to keep. name is the first name of the

@@ -78,10 +78,10 @@ fire('ADDON_LOADED', 'ChainReactionCompanion')
 assert(ChainReactionCompanionDB.loot.Version == 1 and ChainReactionCompanionDB.collections.scouting)
 assert(Loot.Raid().id == 42)
 
--- The master looter's loot window: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
+-- The master looter's loot panel: epics and reserved items, not the green. It opens by itself: master loot is on, the player gives
 -- the loot out, and the site's raid 42 is for this instance (Molten Core, 409), half an hour ago.
 local shown = 0
-addon.LootPopup = { Show = function() shown = shown + 1 end, Refresh = function() end, LootClosed = function() end,
+addon.LootPanel = { Show = function() shown = shown + 1 end, Refresh = function() end, LootClosed = function() end,
 	LootOpened = function() end, LootChanged = function() end }
 fire('LOOT_OPENED')
 assert(#Loot.items == 2 and Loot.items[1].id == 18814 and Loot.items[2].name == 'Arcanist Boots')
@@ -204,11 +204,11 @@ assert(tomb.Uid == 'site-5' and tomb.Deleted and tomb.Raid == 42)
 assert(next(Loot.Plus()) == nil)
 
 -- Given from the game's own loot window, outside the rolls: once the server empties the slot, the master looter is
--- asked what for (Loot.asks, LootAsk.lua's window), and the answer is logged and told to the raid.
+-- asked what for (Loot.asks, LootPanel.lua asks), and the answer is logged and told to the raid.
 do
 	local db = ChainReactionCompanionDB.loot
 	local logged, said, refreshed = #db.Awards, #sent, 0
-	addon.LootAsk = { Refresh = function() refreshed = refreshed + 1 end }
+	addon.Main = { Refresh = function() refreshed = refreshed + 1 end }
 	GiveMasterLoot(2, 3)
 	assert(#Loot.asks == 0, 'not given yet: the game may refuse')
 	fire('LOOT_SLOT_CLEARED', 1)
@@ -319,7 +319,7 @@ do
 	Loot.Answer('de')
 	assert(printed[#printed]:find(tr('over yourself', 'вручную'), 1, true) and db.Awards[#db.Awards].Item == 99999)
 	Loot.Undo(db.Awards[#db.Awards].Uid)
-	addon.LootAsk = nil
+	addon.Main = nil
 	Loot.Cancel() -- the rolls above, over
 	assert(next(Loot.Plus()) == nil and not Loot.session and not Loot.result)
 	for i = #db.Awards, 4, -1 do db.Awards[i] = nil end
@@ -406,18 +406,18 @@ assert(ChainReactionCompanionDB.loot.ActiveRaid == nil)
 SlashCmdList.CRLOOT('time 20')
 assert(Loot.Seconds() == 20 and
 	printed[#printed] == tr('|cfff2c351CR loot:|r a roll lasts 20 s.', '|cfff2c351CR лут:|r ролл длится 20 с.'))
--- The help by rank: a member's seven lines, an officer's the loot and raid commands besides.
+-- The help by rank: a member's six lines, an officer's the loot and raid commands besides.
 guildRank = 2
 local lines = #printed
 SlashCmdList.CRLOOT('help')
-assert(#printed == lines + 7 and printed[#printed]:find('/cr config', 1, true), "a member's help")
+assert(#printed == lines + 6 and printed[#printed]:find('/cr mapshots', 1, true), "a member's help")
 local memberHelp = table.concat(printed, '\n', lines + 1)
 assert(memberHelp:find('/cr craft', 1, true) and not memberHelp:find('/cr award', 1, true), "everyone's craft orders")
 guildRank = 1
 lines = #printed
 SlashCmdList.CRLOOT('help')
 local help = table.concat(printed, '\n', lines + 1)
-assert(#printed == lines + 14 and help:find(tr('/cr guild — guild:', '/cr guild — гильдия:'), 1, true))
+assert(#printed == lines + 12 and help:find('/cr loot', 1, true) and not help:find('/cr guild', 1, true))
 assert(help:find('/cr awards', 1, true) and printed[#printed - 1]:find('/cr invite', 1, true)
 	and printed[#printed]:find('/cr guest', 1, true), 'the randoms last')
 SlashCmdList.CRLOOT('award Коля ms ' .. slots[1].link)

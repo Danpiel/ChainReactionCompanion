@@ -1,5 +1,5 @@
 -- Craft orders in the game (docs/crafts.md). A guild member finds a recipe in the guild's crafts catalog, orders it
--- from one of the characters who know it, and answers the orders made to them, in the Craft tab, as on the site's
+-- from one of the characters who know it, and answers the orders made to them, in the craft window, as on the site's
 -- /crafts and /me. It goes the road the raid signups take (SignupGame.lua): the catalog and the orders are the site's
 -- data (LootSync.lua), which only an officer's computer with CR Sidekick has; that officer's addon searches the catalog
 -- for members, keeps their orders and answers for Sidekick (ChainReactionCompanionDB.loot.Orders) and tells each
@@ -118,7 +118,7 @@ end
 
 -- The view's calls -------------------------------------------------------------------------------------------------------
 
--- View is what the Craft tab shows: CraftCore.View's mine and toMe, with relay (this addon keeps orders itself),
+-- View is what the craft window shows: CraftCore.View's mine and toMe, with relay (this addon keeps orders itself),
 -- recipes (how many the catalog has, for an officer's addon), officer (the best one online, for any other), from and at
 -- (the officer and when the orders came), search (the last search) and member.
 function K.View()
@@ -293,7 +293,7 @@ function K.AskOrders(force)
 	return G.Send(Comm.CraftAsk(), "WHISPER", o.sender)
 end
 
--- Opened is told the Craft tab is shown: the player's orders are asked for (or, with no officer known, who is online).
+-- Opened is told the craft window is shown: the player's orders are asked for (or, with no officer known, who is online).
 function K.Opened()
 	if G.IsRelay() then return end
 	if G.Best() then

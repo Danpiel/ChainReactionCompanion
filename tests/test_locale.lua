@@ -59,12 +59,12 @@ for _, locale in ipairs({ 'enUS', 'ruRU' }) do
 end
 -- Every key the addon's files use is in the table.
 local used = {}
-for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'LootUI.lua', 'LootPopup.lua', 'LootAsk.lua', 'GuildCore.lua', 'GuildGame.lua', 'GuildUI.lua',
-	'MinimapButton.lua', 'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChainReactionCompanion.lua', 'Style.lua',
-	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'RaidUI.lua', 'OptionsUI.lua', 'SharedSettings.lua', 'CommCore.lua',
-	'SignupCore.lua', 'SignupGame.lua', 'SignupUI.lua', 'GuestUI.lua', 'RollGame.lua', 'RollUI.lua',
-	'CraftCore.lua', 'CraftGame.lua', 'CraftUI.lua', 'CraftRecipes.lua', 'CombatLogPrompt.lua', 'GameDataCore.lua',
-	'GameDataGame.lua', 'GameDataWindows.lua', 'MapShots.lua' }) do
+for _, file in ipairs({ 'LootCore.lua', 'LootGame.lua', 'GuildCore.lua', 'GuildGame.lua', 'MinimapButton.lua',
+	'ScoutingNearby.lua', 'ScoutingStorage.lua', 'ChainReactionCompanion.lua', 'Style.lua', 'Art.lua', 'Items.lua',
+	'Options.lua', 'SyncStatus.lua', 'InviteCore.lua', 'InviteGame.lua', 'OptionsUI.lua', 'SharedSettings.lua',
+	'CommCore.lua', 'SignupCore.lua', 'SignupGame.lua', 'UpdateCheck.lua', 'MainUI.lua', 'MemberUI.lua', 'LeadUI.lua',
+	'LootPanel.lua', 'RollGame.lua', 'RollUI.lua', 'CraftCore.lua', 'CraftGame.lua', 'CraftUI.lua', 'CraftRecipes.lua',
+	'CombatLogPrompt.lua', 'GameDataCore.lua', 'GameDataGame.lua', 'GameDataWindows.lua', 'MapShots.lua' }) do
 	local fh = assert(io.open(file, 'rb'))
 	local src = fh:read('*a')
 	fh:close()

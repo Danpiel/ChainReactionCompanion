@@ -1,7 +1,7 @@
 -- Group invites in the game: accepting invites from guild members, inviting whoever writes a keyword (whisper or,
--- if set, guild chat), inviting a site raid's sign-ups from the Raid tab or /crl invite, and the raid gathering (a
--- call in guild chat, then keyword invites from there for some minutes). The rules are
--- InviteCore.lua's, the settings Options.lua's, the texts Locale.lua's.
+-- if set, guild chat), inviting a site raid's sign-ups from the officers' pages or /cr invite, and the raid gathering
+-- (a call in guild chat, then keyword invites from there for some minutes). The rules are InviteCore.lua's, the
+-- settings Options.lua's, the texts Locale.lua's.
 local _, addon = ...
 local Core, Loot, Options, L = addon.InviteCore, addon.LootCore, addon.Options, addon.L
 local Invite = {}
@@ -27,7 +27,7 @@ local function say(msg)
 	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(L.INV_PREFIX .. msg) end
 end
 local function refresh()
-	if addon.LootUI then addon.LootUI.Refresh() end
+	if addon.Main then addon.Main.Refresh() end
 end
 local function list(names, n)
 	return addon.LootCore.List(names, n or 8)
@@ -158,7 +158,7 @@ function Invite.Pump()
 	end
 end
 
--- InviteSignups invites the sign-ups of a site raid (the one open in the Raid tab; by default the one the loot is
+-- InviteSignups invites the sign-ups of a site raid (the one chosen in the window; by default the one the loot is
 -- for, Loot.Raid), those online or not in the roster; "maybe" too when the setting says so.
 function Invite.InviteSignups(raid)
 	raid = raid or (addon.Loot and addon.Loot.Raid())
@@ -187,11 +187,27 @@ function Invite.InviteSignups(raid)
 	refresh()
 end
 
+-- InviteOne invites one character, whatever the roster says of them (a button beside their name).
+function Invite.InviteOne(name)
+	if not Invite.CanInvite() then return say(L.INV_NOT_LEADER) end
+	if now() > queueUntil then queue = {} end
+	queue[#queue + 1] = name
+	queueUntil = now() + QUEUE_FOR
+	Invite.Pump()
+	refresh()
+end
+
+-- Asked says an invite was sent to the character a moment ago and has no answer yet.
+function Invite.Asked(name)
+	local t = sent[Loot.Fold(name)]
+	return t ~= nil and now() - t <= PENDING_FOR
+end
+
 -- The raid gathering ---------------------------------------------------------------------------------------------------
 
 -- A gathering calls the guild to a raid in guild chat and, for the minutes set (GatherMinutes), invites whoever
 -- answers there with a keyword ("+", "инв", "+ хил" too), whatever the keyword settings say. It closes by itself; the
--- Raid tab's button and /cr gather open and close it. It lives in memory only: a /reload closes it.
+-- Gather page's button and /cr gather open and close it. It lives in memory only: a /reload closes it.
 local gathering -- { ends = time, title, names = { folded name → true }, ticker }
 local GATHER_MIN, GATHER_MAX = 1, 120
 
@@ -241,7 +257,7 @@ function Invite.GatherText(title, words)
 	return string.format(L.GATHER_MSG_ANY, asks)
 end
 
--- Gather opens a gathering for a site raid (the one open in the Raid tab; by default the loot's, Loot.Raid; none
+-- Gather opens a gathering for a site raid (the one chosen in the window; by default the loot's, Loot.Raid; none
 -- will do) for minutes (the setting by default). Called with one open, it calls again and starts the time over.
 function Invite.Gather(raid, minutes)
 	if not safe(IsInGuild) then return say(L.GATHER_NO_GUILD) end
@@ -256,7 +272,7 @@ function Invite.Gather(raid, minutes)
 	local names = gathering and gathering.names or {}
 	if gathering and gathering.ticker then gathering.ticker:Cancel() end
 	gathering = { ends = now() + minutes * 60, title = title, names = names }
-	-- The ticker counts down on the Raid tab and closes the gathering on time even when nobody writes.
+	-- The ticker counts down on the Gather page and closes the gathering on time even when nobody writes.
 	if C_Timer and type(C_Timer.NewTicker) == "function" then
 		gathering.ticker = C_Timer.NewTicker(1, function()
 			if Invite.Gathering() then refresh() end
@@ -266,7 +282,7 @@ function Invite.Gather(raid, minutes)
 	refresh()
 end
 
--- StopGather closes the open gathering (the Raid tab's button, /cr gather, the end of its time) and says how many it
+-- StopGather closes the open gathering (the Gather page's button, /cr gather, the end of its time) and says how many it
 -- invited.
 function Invite.StopGather()
 	local g = gathering

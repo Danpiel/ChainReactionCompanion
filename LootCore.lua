@@ -2,7 +2,7 @@
 -- SR > MS+1 > OS: soft reserves first (several reservers roll among themselves), then main-spec rolls where every
 -- main-spec win of an epic (or better) item adds +1 for the rest of the raid and the fewest +1 win (equal +1: the
 -- higher roll), then off-spec rolls. Below epic an MS win adds no +1, and its MS roll is the higher roll alone.
--- LootGame.lua drives it from the game's events and LootUI.lua shows it. The reserves come from cr.danpiel.net
+-- LootGame.lua drives it from the game's events and LootPanel.lua shows it. The reserves come from cr.danpiel.net
 -- through CR Sidekick (LootSync.lua); the awards go back the same way (docs/loot.md). Texts come from
 -- Locale.lua in the client's language.
 local _, addon = ...
@@ -217,7 +217,7 @@ function Core.Prune(db, now)
 end
 
 -- Raid edits made in the game (ChainReactionCompanionDB.loot.RaidEdits) ---------------------------------------
--- An officer changes a site raid in the Raid tab: closes or opens its reserves, finishes it, renames it, moves its
+-- An officer changes a site raid in the window: closes or opens its reserves, finishes it, renames it, moves its
 -- start, sets its SR count. The game cannot reach the site, so the change is a record in the SavedVariables, one per
 -- raid: { Uid, Raid, Changed, By, and the fields changed: Status, Title, Starts, SR }. CR Sidekick uploads it after
 -- the next /reload or logout and says so in LootSync.lua (uploaded.raids, the time of its last such upload). Until

@@ -397,7 +397,9 @@ function C.ParseLootList(records)
 end
 
 -- Request says which raids the member's addon has (id → hash): the officer's addon sends only the others whole.
-function C.Request(have)
+-- people (id → hash of the line-up it has; nil: do not send line-ups) asks for each raid's line-up and reserves too; an
+-- officer's addon from before 2.0 does not read it and sends none.
+local function hashes(have)
 	local list = {}
 	for id, hash in pairs(have or {}) do
 		if type(id) == "number" and type(hash) == "string" and hash:match("^%x+$") then
@@ -405,7 +407,14 @@ function C.Request(have)
 		end
 	end
 	table.sort(list)
-	return "Q," .. table.concat(list, ":")
+	return table.concat(list, ":")
+end
+
+function C.Request(have, people)
+	local q = "Q," .. hashes(have)
+	if not people then return q end
+	local p = hashes(people)
+	return q .. "," .. (p == "" and "-" or p)
 end
 
 -- Signup writes a member's signup ({Raid, Status, Spec, Reserves, At}; Spec and Reserves nil when left as they are).
@@ -471,12 +480,15 @@ function C.Parse(records)
 		if not m.id or not ok[m.choice] then return nil end
 		return m
 	elseif kind == "Q" then
-		local have = {}
-		for pair in (r[2] or ""):gmatch("[^:]+") do
-			local id, hash = pair:match("^(%d+)=(%x+)$")
-			if id then have[tonumber(id)] = hash end
+		local function read(s)
+			local have = {}
+			for pair in (s or ""):gmatch("[^:]+") do
+				local id, hash = pair:match("^(%d+)=(%x+)$")
+				if id then have[tonumber(id)] = hash end
+			end
+			return have
 		end
-		return { kind = kind, have = have }
+		return { kind = kind, have = read(r[2]), people = r[3] ~= nil and read(r[3]) or nil }
 	elseif kind == "S" then
 		local m = { kind = kind, raid = C.Number(r[2]), status = text(r[3]), at = C.Number(r[6]) }
 		if r[4] ~= "-" then m.spec = text(r[4]) end
@@ -542,9 +554,44 @@ function C.RaidPart(raid)
 	return C.Encode(recs)
 end
 
+-- TeamPart is who goes to a raid and what they reserved (SignupCore.View's team and picks), the same for every member:
+--   pp,<name>,<spec>,<role>,<status>,<group>,<1: a random>   a character signed up
+--   pr,<item>,<numbers of the pp records that reserved it>
+-- It changes with every signup, so it has a hash of its own beside the RaidPart's.
+function C.TeamPart(raid)
+	local recs, at = {}, {}
+	for _, p in ipairs(type(raid.team) == "table" and raid.team or {}) do
+		recs[#recs + 1] = { "pp", p.name or "", p.spec or "", p.role or "", p.status or "", p.group or 0, p.guest and 1 or 0 }
+		at[p.name or ""] = #recs
+	end
+	local items, order = {}, {}
+	for _, r in ipairs(type(raid.picks) == "table" and raid.picks or {}) do
+		if at[r.name] and type(r.item) == "number" then
+			if not items[r.item] then
+				items[r.item] = {}
+				order[#order + 1] = r.item
+			end
+			table.insert(items[r.item], at[r.name])
+		end
+	end
+	for _, item in ipairs(order) do recs[#recs + 1] = { "pr", item, items[item] } end
+	return C.Encode(recs)
+end
+
+-- team adds a raid's line-up to the parts of a reply: pl,<id>,<hash>,<f: the records follow | d: the asker has them>.
+-- people is the request's; nil: the asker's addon does not read line-ups.
+local function team(parts, raid, people)
+	if not people or not raid.team then return end
+	local part = C.TeamPart(raid)
+	local hash = C.Hash(part)
+	local has = people[raid.id] == hash
+	parts[#parts + 1] = C.Encode({ { "pl", raid.id, hash, has and "d" or "f" } })
+	if not has and part ~= "" then parts[#parts + 1] = part end
+end
+
 -- Reply writes the coming raids for one member (SignupCore.View: the raids with mine and held) as the officer's
--- reply; have (id → hash, from the request) names the raids the member's addon already has.
-function C.Reply(raids, have, generated, uploaded)
+-- reply; have (id → hash, from the request) names the raids the member's addon already has, people their line-ups.
+function C.Reply(raids, have, generated, uploaded, people)
 	local parts = { C.Encode({ { "R", generated or 0, uploaded or 0 } }) }
 	for _, raid in ipairs(raids) do
 		local part = C.RaidPart(raid)
@@ -562,6 +609,7 @@ function C.Reply(raids, have, generated, uploaded)
 			parts[#parts + 1] = C.Encode({ { "P", raid.id, p.Status, p.Spec or "-", p.Reserves or "-", p.At or 0,
 				p.Changed or 0, p.SRAt or 0 } })
 		end
+		team(parts, raid, people)
 	end
 	return table.concat(parts, ";")
 end
@@ -570,7 +618,7 @@ local SHARED = { "id", "hash", "title", "zoneName", "starts", "status", "sr", "l
 
 -- Relayed writes the raids a member's addon got from an officer (officer, at: when they came) for another member:
 -- the raids' parts as in Reply, without anyone's answer (the member relaying knows only its own).
-function C.Relayed(raids, have, generated, officer, at)
+function C.Relayed(raids, have, generated, officer, at, people)
 	local parts = { C.Encode({ { "W", generated or 0, officer or "", at or 0 } }) }
 	for _, raid in ipairs(raids) do
 		local part = C.RaidPart(raid)
@@ -581,6 +629,7 @@ function C.Relayed(raids, have, generated, officer, at)
 			parts[#parts + 1] = C.Encode({ { "F", raid.id, hash } })
 			parts[#parts + 1] = part
 		end
+		team(parts, raid, people)
 	end
 	return table.concat(parts, ";")
 end
@@ -599,7 +648,7 @@ function C.ParseReply(records, cache)
 		out.officer, out.at = text(head[3]), C.Number(head[4]) or 0
 		if not out.officer then return nil end
 	end
-	local byID, cur = {}, nil
+	local byID, cur, lineup = {}, nil, nil
 	local function add(raid)
 		if byID[raid.id] then return nil end
 		byID[raid.id] = raid
@@ -647,6 +696,28 @@ function C.ParseReply(records, cache)
 				raid.held = { Status = text(r[3]), Spec = r[4] ~= "-" and text(r[4]) or nil,
 					Reserves = r[5] ~= "-" and C.Numbers(r[5]) or nil, At = C.Number(r[6]) or 0,
 					Changed = C.Number(r[7]) or 0, SRAt = C.Number(r[8]) }
+			end
+		elseif k == "pl" then
+			-- A line-up the asker was said to have and has not: none, so the next request asks for it.
+			local id = C.Number(r[2])
+			local kept = id and cache and cache[id]
+			lineup = byID[id or false]
+			if lineup and r[4] == "f" then
+				lineup.team, lineup.picks, lineup.teamHash = {}, {}, r[3]
+			elseif lineup then
+				if kept and kept.teamHash == r[3] then
+					lineup.team, lineup.picks, lineup.teamHash = kept.team, kept.picks, r[3]
+				end
+				lineup = nil
+			end
+		elseif k == "pp" and lineup then
+			lineup.team[#lineup.team + 1] = { name = C.Text(r[2]) or "", spec = text(r[3]), role = text(r[4]),
+				status = text(r[5]), group = C.Number(r[6]) or 0, guest = r[7] == "1" or nil }
+		elseif k == "pr" and lineup then
+			local item = C.Number(r[2])
+			for _, i in ipairs(item and C.Numbers(r[3]) or {}) do
+				local p = lineup.team[i]
+				if p then lineup.picks[#lineup.picks + 1] = { item = item, name = p.name } end
 			end
 		end
 	end

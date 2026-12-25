@@ -130,7 +130,7 @@ local function trusted(sender)
 	return G.IsOfficerName(sender) and Loot.Present()[fold(sender)] ~= nil
 end
 
--- Enabled says the window opens by itself (the Settings tab's switch, on by default).
+-- Enabled says the window opens by itself (the settings' switch, on by default).
 function R.Enabled()
 	return Loot.DB().Settings.RollWindow ~= false
 end
@@ -278,6 +278,16 @@ function R.Choose(choice)
 	end
 	r.choice = choice
 	G.Send(Comm.Choice(r.id, choice), "WHISPER", r.from)
+	refresh()
+	return true
+end
+
+-- Back takes a pass back: the buttons are there again while the rolls last. A roll after it counts, as the master
+-- looter's addon goes by the chat (Session:Passed).
+function R.Back()
+	local r = R.roll
+	if not r or r.session.closed or r.choice ~= "pass" then return false end
+	r.choice = nil
 	refresh()
 	return true
 end

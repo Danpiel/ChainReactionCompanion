@@ -481,7 +481,7 @@ function C.PruneMember(m, now)
 	end
 end
 
--- View is the player's orders as the Craft tab shows them, newest first: mine (those the character asked for) and
+-- View is the player's orders as the craft window shows them, newest first: mine (those the character asked for) and
 -- toMe (those it is asked to make). orders are the site's with the officer's records laid over them (Overlay's, or an
 -- officer's reply), m the member's data (its queue), me the character. Each item: { id (0: not on the site), name,
 -- profession, crafterName, forName, note, at, status (the site's; nil off the site), order (the site's), move (the

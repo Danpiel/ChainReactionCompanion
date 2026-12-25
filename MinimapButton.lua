@@ -1,7 +1,7 @@
 -- The minimap icon: a LibDataBroker launcher shown by LibDBIcon, so it sits on the minimap rim where the player
 -- drags it and button collectors (EllesmereUI's minimap button box and the like) can take it into their box; the
--- addon never moves it back. The guild's icon, with a green dot while combat logging runs. Click: the /crl window;
--- right-click: its Settings tab; shift-click: combat logging on or off. /clog minimap or the Settings tab show and hide
+-- addon never moves it back. The guild's icon, with a green dot while combat logging runs. Click: the /cr window;
+-- right-click: the settings; shift-click: combat logging on or off. /clog minimap or the settings show and hide
 -- it; /clog start and /clog stop switch combat logging, /clog alone tells whether it runs.
 local _, addon = ...
 local L, Style = addon.L, addon.Style
@@ -48,9 +48,8 @@ function M.Click(button)
 		if addon.Logging then addon.Logging.Toggle() end
 		return
 	end
-	local ui = addon.LootUI
-	if not ui then return end
-	if button == "RightButton" then ui.Show("options") else ui.Toggle() end
+	if not addon.Main then return end
+	if button == "RightButton" then addon.OptionsUI.Toggle() else addon.Main.Toggle() end
 end
 
 local broker = LDB and LDB:NewDataObject(NAME, {
@@ -105,7 +104,7 @@ SlashCmdList.CRCLOG = function(message)
 		local shown = not M.IsShown()
 		M.SetShown(shown)
 		DEFAULT_CHAT_FRAME:AddMessage(shown and L.MM_SHOWN or L.MM_HIDDEN)
-		if addon.LootUI then addon.LootUI.Refresh() end
+		if addon.OptionsUI then addon.OptionsUI.Refresh() end
 	elseif (command == "start" or command == "stop") and addon.Logging then
 		addon.Logging.Set(command == "start")
 	elseif command == "" then

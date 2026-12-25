@@ -57,11 +57,8 @@ local function loadAddon(saved)
 		assert(loadfile(file))("ChainReactionCompanion", addon)
 	end
 	assert(addon.Locale == LOCALE)
-	addon.LootUI = {
-		Toggle = function() ui.toggled = ui.toggled + 1 end,
-		Show = function(view) ui.view = view end,
-		Refresh = function() ui.refreshed = true end,
-	}
+	addon.Main = { Toggle = function() ui.toggled = ui.toggled + 1 end }
+	addon.OptionsUI = { Toggle = function() ui.view = "options" end, Refresh = function() ui.refreshed = true end }
 	local frame = frames[#frames]
 	assert(frame.events.PLAYER_LOGIN)
 	return addon, frame

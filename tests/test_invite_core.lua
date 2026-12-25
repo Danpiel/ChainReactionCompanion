@@ -49,7 +49,7 @@ assert(table.concat(p.invite, ',') == 'Тошка,Вася,Оля' and p.yes == 
 p = Core.Plan(nil)
 assert(#p.invite == 0 and #p.offline == 0 and p.present == 0 and p.yes == 0)
 
--- State of a sign-up, for the Raid tab's colours.
+-- State of a sign-up, for the window's colours.
 assert(Core.State('Данпиэль', opts) == 'me' and Core.State('Петя-Realm', opts) == 'group')
 assert(Core.State('Тошка', opts) == 'online' and Core.State('Маша', opts) == 'offline')
 assert(Core.State('Оля', opts) == 'unknown')

@@ -168,7 +168,7 @@ fire('ENCOUNTER_END', nil, 'Gehennas', 9, 40, 1)
 fire('ENCOUNTER_END', 665, nil, 9, 40, 1)
 assert(#kills() == count)
 
--- The raid picked by hand on the Loot tab is the one while it is this instance's within a day (LootCore.GuildRaid);
+-- The raid picked by hand in the loot panel is the one while it is this instance's within a day (LootCore.GuildRaid);
 -- last week's is not, and the nearest in time is taken instead.
 ChainReactionCompanionDB.loot.ActiveRaid = 43
 fire('ENCOUNTER_END', 665, 'Gehennas', 9, 40, 1)

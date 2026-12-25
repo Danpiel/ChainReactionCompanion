@@ -1,13 +1,12 @@
 -- Chain Reaction loot in the game: rolls announced in the raid chat and read from /roll lines, master loot,
--- the award log, the raid edits, item tooltips and /cr. The rules are LootCore.lua's; the windows are LootUI.lua's,
--- LootPopup.lua's and LootAsk.lua's; the texts are
--- Locale.lua's.
+-- the award log, the raid edits, item tooltips and /cr. The rules are LootCore.lua's; the windows are MainUI.lua's
+-- (the raid) and LootPanel.lua's (giving the loot out); the texts are Locale.lua's.
 local ADDON_NAME, addon = ...
 local Core, L = addon.LootCore, addon.L
 local Loot = { items = {}, asks = {} }
 addon.Loot = Loot
 
-local DEFAULT_SECONDS = 30 -- how long a roll lasts until the master looter sets it (/cr time, the Settings tab)
+local DEFAULT_SECONDS = 30 -- how long a roll lasts until the master looter sets it (/cr time, the settings window)
 local MAX_CHAT = 250 -- bytes; the game takes 255
 local RANDOM_WAIT, RANDOM_WAIT_BY_HAND = 15, 60 -- seconds a random waits for the master looter's /roll line
 
@@ -36,9 +35,9 @@ end
 Loot.Print = say
 
 local function refresh()
-	if addon.LootUI then addon.LootUI.Refresh() end
-	if addon.LootPopup then addon.LootPopup.Refresh() end
-	if addon.LootAsk then addon.LootAsk.Refresh() end
+	if addon.Main then addon.Main.Refresh() end
+	if addon.LootPanel then addon.LootPanel.Refresh() end
+	if addon.CraftUI then addon.CraftUI.Refresh() end
 end
 Loot.Refresh = refresh
 
@@ -118,7 +117,7 @@ function Loot.Sync()
 	return sync
 end
 
--- EditRaid changes a site raid from the Raid tab (LootCore.EditRaid): fields Status, Title, Starts, SR. Sidekick
+-- EditRaid changes a site raid from the officers' pages (LootCore.EditRaid): fields Status, Title, Starts, SR. Sidekick
 -- takes the change to the site after the next /reload or logout. Only for the guild master and officers, as on the
 -- site.
 function Loot.EditRaid(id, fields)
@@ -332,7 +331,7 @@ function Loot.Start(item)
 			ends = now() + seconds }))
 		if Roll then Roll.Opened(Loot.session, seconds, plan.eligible, plus, present) end
 	end
-	if addon.LootPopup then addon.LootPopup.Show() end
+	if addon.LootPanel then addon.LootPanel.Show() end
 	refresh()
 end
 
@@ -460,7 +459,7 @@ function Loot.Random(item)
 			refresh()
 		end)
 	end
-	if addon.LootPopup then addon.LootPopup.Show() end
+	if addon.LootPanel then addon.LootPanel.Show() end
 	refresh()
 end
 
@@ -513,9 +512,11 @@ local function record(item, name, kind, roll, given, why)
 	refresh()
 end
 
--- settle ends the wait of an item's result: the item is given.
+-- settle ends the wait of an item's result: the item is given, and its finished rolls no longer hold the next ones up.
 local function settle(item)
 	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
+	local s = Loot.session
+	if s and s.closed and s.item.id == item.id then Loot.session = nil end
 end
 
 -- Award gives an item to a character by a rule and logs it. Only for the guild master and officers.
@@ -528,7 +529,7 @@ end
 -- Given without a roll ---------------------------------------------------------------------------------------------------
 
 -- An item given outside the rolls says nothing of what it went for, so the master looter is asked: MS, OS or
--- disenchant (LootAsk.lua). Loot.asks are the items that wait for the answer, oldest first: { item, name, given, why }
+-- disenchant (LootPanel.lua). Loot.asks are the items that wait for the answer, oldest first: { item, name, given, why }
 -- (the last two giveMasterLoot's). Answer logs the first, DropAsk leaves it out of the log.
 
 -- IsReserver says name reserved the item in the raid the loot is for: given without a roll, it goes as SR.
@@ -578,12 +579,13 @@ function Loot.DropAsk()
 	refresh()
 end
 
--- Undo takes an award back in the log (and, after the upload, on the site). Only for the guild master and officers.
-function Loot.Undo(uid)
+-- Undo takes an award back in the log (and, after the upload, on the site): raid is the one it is in, the loot's
+-- (Loot.Raid) by default. Only for the guild master and officers.
+function Loot.Undo(uid, raid)
 	if not Loot.Allowed() then return end
-	local raid = Loot.Raid()
+	raid = raid or Loot.Raid()
 	local site
-	for _, a in ipairs(Loot.Awards()) do
+	for _, a in ipairs(Core.RaidAwards(Loot.DB(), raid, now())) do
 		if a.uid == uid then site = a.site end
 	end
 	if Core.Undo(Loot.DB(), uid, site, raid, now()) then say(L.AWARD_UNDONE) end
@@ -644,10 +646,10 @@ end
 -- window: one line in the chat, once a session, says who gives the loot out.
 local function lootOpened()
 	local items = Loot.ScanLoot()
-	if #items > 0 and addon.LootPopup and wanted() then
+	if #items > 0 and addon.LootPanel and wanted() then
 		if Loot.IsOfficer() then
-			addon.LootPopup.Show()
-			addon.LootPopup.LootOpened()
+			addon.LootPanel.Show()
+			addon.LootPanel.LootOpened()
 			if addon.Roll then addon.Roll.Dropped(items) end
 		elseif not Loot.toldOfficersOnly then
 			Loot.toldOfficersOnly = true
@@ -677,7 +679,7 @@ end
 
 local function slotCleared(slot)
 	Loot.ScanLoot()
-	if addon.LootPopup then addon.LootPopup.LootChanged() end
+	if addon.LootPanel then addon.LootPanel.LootChanged() end
 	local h = slot and handed[slot]
 	if h then
 		handed[slot] = nil
@@ -731,7 +733,7 @@ local function slash(msg)
 	local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
 	cmd = (cmd or ""):lower()
 	if cmd == "" then
-		if addon.LootUI then addon.LootUI.Toggle() end
+		if addon.Main then addon.Main.Toggle() end
 	elseif cmd == "roll" then
 		local it = Loot.ItemOf(rest)
 		if it then Loot.Start(it) else say(L.NEED_ITEM) end
@@ -781,24 +783,20 @@ local function slash(msg)
 		st.AutoOpen = st.AutoOpen == false
 		say(st.AutoOpen and L.AUTO_ON or L.AUTO_OFF)
 	elseif cmd == "loot" then
-		if addon.LootPopup then addon.LootPopup.Toggle() end
+		if addon.LootPanel then addon.LootPanel.Toggle() end
 	elseif cmd == "rolls" then
 		if addon.RollUI then addon.RollUI.Toggle() end
 	elseif cmd == "raids" then
-		if addon.LootUI then addon.LootUI.Show("raid") end
-		if addon.RaidUI then addon.RaidUI.SetMode("manage") end
+		if addon.Main then addon.Main.Show("lead", 1) end
 	elseif cmd == "signup" or cmd == "sr" then
-		if addon.LootUI then addon.LootUI.Show("raid") end
-		if addon.RaidUI then addon.RaidUI.SetMode("signup") end
+		if addon.Main then addon.Main.Show("mine") end
 	elseif cmd == "guest" then
-		-- /cr guest: a random's soft reserves, entered by hand (GuestUI.Command).
-		if addon.GuestUI and Loot.Allowed(L.GUEST_CANNOT.officer) then addon.GuestUI.Command(rest) end
+		-- /cr guest: a random's soft reserves, entered by hand (LeadUI.Command).
+		if addon.LeadUI and Loot.Allowed(L.GUEST_CANNOT.officer) then addon.LeadUI.Command(rest) end
 	elseif cmd == "craft" then
-		-- /cr craft opens the Craft tab, /cr craft <query> searches the catalog too.
-		if addon.LootUI then addon.LootUI.Show("craft") end
+		-- /cr craft opens the craft orders, /cr craft <query> searches the catalog too.
+		if addon.CraftUI then addon.CraftUI.Show() end
 		if rest ~= "" and addon.CraftUI then addon.CraftUI.Search(rest) end
-	elseif cmd == "guild" then
-		if addon.LootUI then addon.LootUI.Show("guild") end
 	elseif cmd == "invite" then
 		if addon.Invite then addon.Invite.InviteSignups() end
 	elseif cmd == "gather" then
@@ -813,7 +811,7 @@ local function slash(msg)
 			inv.ToggleGather()
 		end
 	elseif cmd == "config" or cmd == "options" or cmd == "settings" then
-		if addon.LootUI then addon.LootUI.Show("options") end
+		if addon.OptionsUI then addon.OptionsUI.Show() end
 	elseif cmd == "gamedata" then
 		-- /cr gamedata: whether the game data for the LibForever* libraries is recorded, its bucket and counts.
 		if addon.GameData then addon.GameData.Status() end
@@ -852,7 +850,7 @@ local handlers = {
 	LOOT_SLOT_CLEARED = slotCleared,
 	LOOT_CLOSED = function()
 		Loot.items, handed = {}, {}
-		if addon.LootPopup then addon.LootPopup.LootClosed() end
+		if addon.LootPanel then addon.LootPanel.LootClosed() end
 		refresh()
 	end,
 	GROUP_ROSTER_UPDATE = refresh,

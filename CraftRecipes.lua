@@ -1,7 +1,7 @@
 -- What a recipe of the guild's crafts catalog needs and gives, from LibForeverProfessions (Libs\LibForeverProfessions,
 -- embedded by the packager; github.com/Danpiel/LibForeverProfessions): the game's recipe for a catalog entry (by the
 -- item it makes, else by its English name), its reagents, how a crafter's skill looks against it (orange, yellow,
--- green, grey: whether making it still gives them a skill point) and where it is learnt. The Craft tab (CraftUI.lua)
+-- green, grey: whether making it still gives them a skill point) and where it is learnt. The craft window (CraftUI.lua)
 -- colours the crafters' skill with it and adds the reagents and the way to learn it to a recipe's tooltip. Without the
 -- library (an older copy of the addon's folder) nothing is added. The texts are Locale.lua's.
 local _, addon = ...
@@ -57,6 +57,24 @@ function R.SkillText(r, c)
 	local color = R.COLORS[R.Color(r, c.skill) or ""]
 	local skill = color and ("|cff" .. color .. c.skill .. "|r") or tostring(c.skill)
 	return string.format("%s %s", c.name, skill)
+end
+
+-- Reagents are what a catalog entry's recipe needs: { { id, count }, ... }; empty when it is not known.
+function R.Reagents(r)
+	local recipe, lib, out = R.Find(r), R.Lib(), {}
+	if not recipe then return out end
+	for item, count in lib:IterateReagents(recipe) do out[#out + 1] = { id = item, count = count } end
+	return out
+end
+
+-- The professions' icons in the game's files, by skill line.
+local ICONS = { [129] = "Spell_Holy_SealOfSacrifice", [164] = "Trade_BlackSmithing", [165] = "Trade_LeatherWorking",
+	[171] = "Trade_Alchemy", [182] = "Spell_Nature_NatureTouchGrow", [185] = "INV_Misc_Food_15", [186] = "Trade_Mining",
+	[197] = "Trade_Tailoring", [202] = "Trade_Engineering", [333] = "Trade_Engraving" }
+
+-- ProfessionIcon is a profession's icon file.
+function R.ProfessionIcon(id)
+	return "Interface\\Icons\\" .. (ICONS[id or 0] or "INV_Misc_Note_01")
 end
 
 local function safe(f, ...)

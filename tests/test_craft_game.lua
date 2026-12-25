@@ -147,7 +147,7 @@ local function newClient(name, opts)
 	end
 	c.G, c.K, c.Core, c.L = c.addon.Signup, c.addon.Craft, c.addon.CraftCore, c.addon.L
 	c.refreshed = 0
-	c.addon.LootUI = { Show = function() end, IsShown = function() return false end,
+	c.addon.Main = { Show = function() end, IsShown = function() return false end,
 		Refresh = function() c.refreshed = c.refreshed + 1 end }
 	function c.fire(event, ...)
 		for _, f in ipairs(c.frames) do

@@ -1,5 +1,5 @@
 -- The addon's page in the settings window Danpiel's addons share (/daddons, LibDanpielUI): the same settings as the
--- Settings tab of the /cr window (OptionsUI.lua), read and stored in the same places, in three tabs. The loot part is
+-- addon's own settings window (OptionsUI.lua), read and stored in the same places, in three tabs. The loot part is
 -- the guild master's and officers' only, as there.
 local _, addon = ...
 local Options, Invite, L = addon.Options, addon.InviteCore, addon.L
@@ -21,7 +21,7 @@ local function officer()
 	return addon.Loot.IsOfficer()
 end
 
--- relay redraws the /cr window's Settings tab, should it be open beside this one.
+-- relay redraws the addon's own settings window, should it be open beside this one.
 local function relay()
 	addon.OptionsUI.Refresh()
 end
@@ -133,7 +133,7 @@ local function buildRaid(host)
 	p:Place(UI:Section(g, L.OPT_LOOT_HEADER), 36)
 	lootSwitch(L.OPT_AUTOOPEN, "AutoOpen", g)
 	lootSwitch(L.OPT_HIDEGAMELOOT, "HideGameLoot", g, function()
-		if addon.LootPopup then addon.LootPopup.SettingChanged() end
+		if addon.LootPanel then addon.LootPanel.SettingChanged() end
 	end)
 	p:Place(UI:Edit(g, L.OPT_SECONDS, function() return addon.Loot.Seconds() end, function(text)
 		local n = tonumber(text)
@@ -162,7 +162,7 @@ function show(host)
 		for _, tab in ipairs(TABS) do host.pages[tab[1]] = tab[3](host) end
 		host.open = UI:Button(host, L.OPT_OPEN, 280, function()
 			UI.frame:Hide()
-			addon.LootUI.Show("options")
+			addon.OptionsUI.Show()
 		end)
 		host.open:SetPoint("BOTTOMLEFT")
 		host.selected = "logs"

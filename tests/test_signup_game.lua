@@ -153,16 +153,17 @@ local function newClient(name, opts)
 		chunk('ChainReactionCompanion', c.addon)
 	end
 	c.G, c.L = c.addon.Signup, c.addon.L
-	-- The window as the signup that opens by itself drives it: the tab shown (c.window, nil while closed), the Raid
-	-- tab's face, the raids opened. c.instance and c.combat are where the player is.
+	-- The window as the signup that opens by itself drives it: its face (c.window, nil while closed), the raids
+	-- opened. c.instance and c.combat are where the player is.
 	env.IsInInstance = function() return c.instance end
 	env.InCombatLockdown = function() return c.combat end
 	c.opened = {}
-	c.addon.LootUI = { Show = function(view) c.window = view end, IsShown = function() return c.window ~= nil end,
-		Refresh = function() end }
-	c.addon.RaidUI = { SetMode = function(mode) c.mode = mode end }
-	c.addon.SignupUI = { Open = function(id) c.opened[#c.opened + 1] = id end, Shown = function() return false end,
-		Refresh = function() end }
+	c.addon.Main = { IsShown = function() return c.window ~= nil end, Refresh = function() end,
+		OpenSignup = function(id)
+			c.window = 'mine'
+			c.opened[#c.opened + 1] = id
+			return true
+		end }
 	function c.fire(event, ...)
 		for _, f in ipairs(c.frames) do
 			if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
@@ -324,6 +325,7 @@ assert(m.From == 'Данпиэль' and m.At and m.Generated == officer.env.Chai
 view = member.G.View()
 assert(view.officer and view.officer.name == 'Данпиэль' and view.from == 'Данпиэль' and not view.asking)
 assert(member.G.Best().name == 'Данпиэль')
+assert(mc.team and #mc.team == 0 and #mc.picks == 0, 'nobody signed up yet: an empty line-up, not none')
 
 -- The member signs up: a few clicks go as one signup, which the officer's addon keeps and acknowledges ------------------
 
@@ -385,6 +387,9 @@ reply = assert(message('Данпиэль', 'R', mark))
 assert(reply.frames == 1 and reply.text:find(';D,42,', 1, true) and reply.text:find(';P,42,yes,', 1, true), reply.text)
 assert(m.Raids[2].loot[1].boss == 'Lucifron' and m.Raids[2].items[18011], 'kept from before')
 assert(m.Raids[2].held and m.Raids[2].heldBy == 'Данпиэль' and m.Pending[42].State == 'handed')
+-- The line-up came along: the officer's addon counts the signup it keeps, with its reserves.
+assert(#m.Raids[2].team == 1 and m.Raids[2].team[1].name == 'Тошка' and m.Raids[2].team[1].status == 'yes')
+assert(#m.Raids[2].picks == #m.Raids[2].held.Reserves and officer.G.View().raids[2].team[1].name == 'Тошка')
 assert(not member.G.Refresh(), 'at most every ten seconds')
 -- A reply naming a raid the member's addon no longer has (its raids changed meanwhile): everything is asked for again,
 -- once the officer's addon answers this member again.
@@ -394,7 +399,7 @@ assert(member.G.Refresh())
 m.Raids = {}
 advance(15)
 assert(kinds('Тошка', mark) == 'Q>Данпиэль Q>Данпиэль', kinds('Тошка', mark))
-assert(message('Тошка', 'Q', mark).text == 'Q,')
+assert(message('Тошка', 'Q', mark).text == 'Q,,-')
 assert(#m.Raids == 2 and m.Raids[2].loot[1].boss == 'Lucifron' and m.Pending[42].State == 'handed')
 
 -- The officer's own signup goes straight into its records ----------------------------------------------------------------
@@ -615,7 +620,7 @@ do
 	assert(#officer.opened == 0, 'a few quiet seconds first')
 	advance(2)
 	assert(#officer.opened == 1 and officer.opened[1] == 43, 'Onyxia, the soonest')
-	assert(officer.window == 'raid' and officer.mode == 'signup', 'the signup face, not the management')
+	assert(officer.window == 'mine', 'the signup face, not the management')
 	assert(officer.printed[#officer.printed] == L.SIGNUP_PREFIX .. string.format(L.SIGNUP_AUTO, 'Onyxia'))
 	local shown = officer.m().Prompted
 	assert(shown[43] and shown[42] and not shown[41], 'both coming raids count as shown')
@@ -664,7 +669,7 @@ do
 	assert(#kolya.m().Raids == 3 and #kolya.opened == 0, 'the raids came; the player has the window open')
 	kolya.window = nil
 	advance(5)
-	assert(#kolya.opened == 1 and kolya.opened[1] == 43 and kolya.mode == 'signup', kolya.opened[1])
+	assert(#kolya.opened == 1 and kolya.opened[1] == 43 and kolya.window == 'mine', kolya.opened[1])
 	shown = kolya.m().Prompted
 	assert(shown[43] and shown[44] and not shown[42], 'MC is answered')
 

@@ -9,32 +9,29 @@ local L, Style, Log = addon.L, addon.Style, addon.Logging
 local P = {}
 addon.LogPrompt = P
 
-local W = 360
-local TOP = Style.BAR + 14 -- where the text starts, under the title bar
+local W, PAD = 380, 18
+local TOP = Style.BAR + 16 -- where the text starts, under the title bar
 local f -- the prompt, made when first due
 
 local function create()
 	f = CreateFrame("Frame", nil, UIParent)
-	f:SetSize(W, 150)
+	f:SetSize(W, 170)
 	local windows = addon.Options.Get().windows
-	Style.Window(f, L.ADDON_NAME, { strata = "DIALOG", escape = false,
+	Style.Window(f, L.OPT_LOG_HEADER, { strata = "DIALOG", escape = false,
 		moved = function(frame) addon.Options.Get().windows.prompt = Style.Position(frame) end })
 	Style.Place(f, windows.prompt, { "TOP", 0, -140 })
-	f.subtitle:SetText(L.OPT_LOG_HEADER)
 	f:Hide()
 	f.close:SetScript("OnClick", function()
 		Log.Dismiss()
 		f:Hide()
 	end)
-	f.mark = Style.Icon(f, "record", 14, "bad")
-	f.mark:SetPoint("TOPLEFT", 16, -TOP - 1)
-	f.text = Style.Text(f, "GameFontHighlight", W - 32 - 22)
-	f.text:SetPoint("TOPLEFT", 38, -TOP)
-	f.hint = Style.Text(f, "GameFontHighlightSmall", W - 32 - 22, "muted")
+	f.text = Style.Text(f, 15, "text", "bold", W - 2 * PAD, true)
+	f.text:SetPoint("TOPLEFT", PAD, -TOP)
+	f.hint = Style.Text(f, 13, "muted", nil, W - 2 * PAD, true)
 	f.hint:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", 0, -6)
 	f.hint:SetText(L.LOG_PROMPT_HINT)
-	f.start = Style.Button(f, L.LOG_START, 190, function() Log.Set(true) end, "primary", 26, "record")
-	f.start:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -12)
+	f.start = Style.Button(f, L.LOG_START, W - 2 * PAD, 42, function() Log.Set(true) end, "gold", "record")
+	f.start:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -14)
 end
 
 -- Refresh shows the prompt while Log.Stuck() names the instance, and hides it otherwise.
@@ -47,7 +44,7 @@ function P.Refresh()
 	if not f then create() end
 	f.text:SetText(string.format(L.LOG_PROMPT, name))
 	-- Long instance names wrap: the window grows to hold the text, the hint and the button.
-	f:SetHeight(TOP + f.text:GetStringHeight() + 6 + f.hint:GetStringHeight() + 12 + 26 + 16)
+	f:SetHeight(TOP + f.text:GetStringHeight() + 6 + f.hint:GetStringHeight() + 14 + 42 + PAD)
 	f:Show()
 end
 
@@ -59,7 +56,7 @@ end
 Log.OnChange(P.Refresh)
 
 -- Every second: the prompt comes ten seconds after the first failed try, the watcher starts if logging dropped by
--- itself, and the window's button follows changes the addon did not make.
+-- itself, and the loot panel's button follows changes the addon did not make.
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function()

@@ -166,8 +166,8 @@ ChainReactionLootSync = { version = 1, site = 'https://cr.danpiel.net', guild = 
 			url = 'https://cr.danpiel.net/loot/14', calendar = true },
 	} }
 
-local addon, refreshed, shown = {}, 0, nil
-addon.LootUI = { Refresh = function() refreshed = refreshed + 1 end, Show = function(view) shown = view end }
+local addon, refreshed = {}, 0
+addon.Main = { Refresh = function() refreshed = refreshed + 1 end }
 assert(loadfile('Locale.lua'))('ChainReactionCompanion', addon)
 assert(addon.Locale == LOCALE)
 assert(loadfile('LootCore.lua'))('ChainReactionCompanion', addon)
@@ -492,10 +492,6 @@ QueryGuildEventLog, GetNumGuildEvents, GetGuildEventInfo = nil, nil, nil -- the 
 clock = clock + 61 * 86400
 fire('ADDON_LOADED', 'ChainReactionCompanion')
 assert(#db.Roster == 0 and #db.BankLog == 0 and next(db.Added) == nil and db.Bank and db.Calendar)
-
--- /crl guild opens the window's guild view.
-SlashCmdList.CRLOOT('guild')
-assert(shown == 'guild')
 
 print('guild game tests passed (' .. LOCALE .. ')')
 -- The same tests on a Russian client.

@@ -1,5 +1,5 @@
 -- Raid signups in the game (docs/raid.md, «Запись на рейды в игре»). A member signs up for the guild's coming raids in
--- the Raid tab, with the spec and the soft reserves; their addon hands the signup to an officer's addon online, which
+-- the window's "My signup", with the spec and the soft reserves; their addon hands the signup to an officer's addon online, which
 -- keeps it for CR Sidekick (ChainReactionCompanionDB.loot.Signups) and acknowledges it. Members have no Sidekick,
 -- so the raids reach them the same way: a member's addon asks in the guild channel, an officer's addon that has the
 -- site's data (LootSync.lua) answers by whisper, and the member's addon keeps what came for when nobody is online. An
@@ -9,8 +9,8 @@
 -- each other the site's raids whole when one has newer ones (O, U): the master looter then has reserves that came
 -- after their own last /reload, even without a Sidekick of their own. With no officer online, a member's addon may
 -- pass on the raids an officer sent it (h, W), named as such in the view; an officer's always come first. The
--- messages of the loot rolls (RollGame.lua) go the same way (G.On, G.Send). The messages are CommCore.lua's, the rules SignupCore.lua's, the view
--- SignupUI.lua's. None of the client's addon message calls is verified on WoW Forever: each one is checked for
+-- messages of the loot rolls (RollGame.lua) go the same way (G.On, G.Send). The messages are CommCore.lua's, the rules
+-- SignupCore.lua's, the view MemberUI.lua's. None of the client's addon message calls is verified on WoW Forever: each one is checked for
 -- existence and called under pcall.
 local ADDON_NAME, addon = ...
 local Core, Comm, LootCore, Loot, L = addon.SignupCore, addon.Comm, addon.LootCore, addon.Loot, addon.L
@@ -293,7 +293,7 @@ local function relayRequest(sender, msg)
 	local m = G.Member()
 	if not entry(sender) or not relayable(m, 0) then return end
 	if outbox:Queued(sender) > 1 or recent(replies, sender, RELAY_EVERY) then return end
-	send(Comm.Relayed(m.Raids, msg.have, m.Generated, m.From, m.At), "WHISPER", sender)
+	send(Comm.Relayed(m.Raids, msg.have, m.Generated, m.From, m.At, msg.people), "WHISPER", sender)
 end
 
 local function onRequest(sender, msg)
@@ -301,8 +301,8 @@ local function onRequest(sender, msg)
 	if not entry(sender) then return G.AskRoster() end
 	if outbox:Queued(sender) > 1 or recent(replies, sender, REPLY_EVERY) then return end
 	local sync = Loot.EditedSync()
-	local raids = Core.View(sync, Loot.DB(), Core.Name(sender))
-	send(Comm.Reply(raids, msg.have, sync.generated, Core.Uploaded(sync)), "WHISPER", sender)
+	local raids = Core.View(sync, Loot.DB(), Core.Name(sender), msg.people and Loot.Sync() or nil)
+	send(Comm.Reply(raids, msg.have, sync.generated, Core.Uploaded(sync), msg.people), "WHISPER", sender)
 end
 
 -- onSignup keeps a member's signup for Sidekick. The character is the message's sender, never a name in the message,
@@ -365,15 +365,21 @@ function G.Ask(gap)
 	return send(Comm.Ask(m and m.Generated or 0), "GUILD")
 end
 
--- Request asks the best officer online for the raids, naming those the player's addon has.
+-- request is the request for the raids, naming those the player's addon has and their line-ups; m nil: for everything.
+local function request(m)
+	local have, people = {}, {}
+	for _, raid in ipairs(m and m.Raids or {}) do
+		if type(raid.id) == "number" and type(raid.hash) == "string" then have[raid.id] = raid.hash end
+		if type(raid.id) == "number" and type(raid.teamHash) == "string" then people[raid.id] = raid.teamHash end
+	end
+	return Comm.Request(have, people)
+end
+
+-- Request asks the best officer online for the raids.
 function G.Request()
 	local o, m = G.Best(), G.Member()
 	if not o or not m then return false end
-	local have = {}
-	for _, raid in ipairs(m.Raids) do
-		if type(raid.id) == "number" and type(raid.hash) == "string" then have[raid.id] = raid.hash end
-	end
-	return send(Comm.Request(have), "WHISPER", o.sender)
+	return send(request(m), "WHISPER", o.sender)
 end
 
 -- gather waits a moment for the hellos an ask brings before asking the best of them for the raids.
@@ -529,11 +535,7 @@ function G.RelayRequest()
 		if now() - r.seen < 60 and (not best or r.generated > best.generated) then best = r end
 	end
 	if not m or not best or best.generated <= (m.Generated or 0) then return false end
-	local have = {}
-	for _, raid in ipairs(m.Raids) do
-		if type(raid.id) == "number" and type(raid.hash) == "string" then have[raid.id] = raid.hash end
-	end
-	return send(Comm.Request(have), "WHISPER", best.sender)
+	return send(request(m), "WHISPER", best.sender)
 end
 
 -- onMemberHello notes a member whose raids from an officer are newer than the player's; once the answers of a moment
@@ -560,7 +562,7 @@ local function onRelayed(sender, msg)
 	local m = G.Member()
 	if not m or msg.generated <= (m.Generated or 0) then return end
 	if msg.missing then
-		local function again() send(Comm.Request({}), "WHISPER", sender) end
+		local function again() send(request(), "WHISPER", sender) end
 		if not after(RELAY_EVERY + 1, again) then again() end
 		return
 	end
@@ -577,7 +579,7 @@ local function onReply(sender, msg)
 	if msg.missing then
 		-- The reply names a raid the player's addon no longer has: everything again, once the officer's addon
 		-- answers this member again (REPLY_EVERY).
-		local function again() send(Comm.Request({}), "WHISPER", sender) end
+		local function again() send(request(), "WHISPER", sender) end
 		if not after(REPLY_EVERY + 1, again) then again() end
 		return
 	end
@@ -624,7 +626,7 @@ function G.View()
 	local m = G.Member()
 	if G.IsRelay() then
 		local sync = Loot.EditedSync()
-		local raids = Core.View(sync, Loot.DB(), myName())
+		local raids = Core.View(sync, Loot.DB(), myName(), Loot.Sync())
 		for _, raid in ipairs(raids) do raid.here = true end
 		return { relay = true, raids = raids, generated = sync.generated, member = m, pending = Loot.PendingSignups() }
 	end
@@ -734,7 +736,7 @@ end
 
 -- Randoms ---------------------------------------------------------------------------------------------------------------
 -- A random from outside the guild tells the officer the items it reserves, and the officer enters them (SignupCore's
--- randoms; GuestUI.lua, /cr guest).
+-- randoms; LeadUI.lua, /cr guest).
 
 -- unitOf is the unit of a character by name among the target, the player and the group; nil when it is none of them.
 local function unitOf(name)
@@ -817,9 +819,10 @@ end
 local function busy()
 	if safe(InCombatLockdown) or safe(UnitAffectingCombat, "player") or safe(IsInInstance) then return true end
 	if safe(GetCurrentKeyBoardFocus) then return true end
-	if addon.LootUI and addon.LootUI.IsShown() then return true end
-	local popup = addon.LootPopup and addon.LootPopup.Frame()
-	if popup and popup:IsShown() then return true end
+	if addon.Main and addon.Main.IsShown() or addon.LootPanel and addon.LootPanel.IsShown()
+		or addon.CraftUI and addon.CraftUI.Shown() then
+		return true
+	end
 	for _, side in ipairs({ "left", "center", "right", "doublewide", "fullscreen" }) do
 		if safe(GetUIPanel, side) then return true end
 	end
@@ -832,14 +835,9 @@ local function settle()
 	after(SETTLE + 0.5, G.Prompt)
 end
 
--- open shows the Raid tab's signup face on a raid.
+-- open shows the player's own answer to a raid in the window.
 local function open(raid)
-	local LootUI, RaidUI, SignupUI = addon.LootUI, addon.RaidUI, addon.SignupUI
-	if not (LootUI and RaidUI and SignupUI) then return false end
-	LootUI.Show("raid")
-	RaidUI.SetMode("signup")
-	SignupUI.Open(raid.id)
-	return true
+	return addon.Main ~= nil and addon.Main.OpenSignup(raid.id)
 end
 
 -- Prompt opens the signup by itself on the soonest coming raid the player has not answered (SignupCore.Prompt): once a
@@ -1023,11 +1021,13 @@ local handlers = {
 	PLAYER_REGEN_ENABLED = settle,
 	-- An item's name arrived from the server: the loot list shows it (once for a burst).
 	GET_ITEM_INFO_RECEIVED = function()
-		if itemRefresh or not (addon.SignupUI and addon.SignupUI.Shown()) then return end
+		if itemRefresh or not (addon.Main and addon.Main.IsShown() or addon.LootPanel and addon.LootPanel.IsShown()) then
+			return
+		end
 		itemRefresh = true
 		local function go()
 			itemRefresh = false
-			addon.SignupUI.Refresh()
+			Loot.Refresh()
 		end
 		if not after(0.3, go) then go() end
 	end,

@@ -228,6 +228,22 @@ const ICONS = {
 		seg(13, 19, 19, 13), seg(16, 16, 20, 20), seg(19, 21, 21, 19),
 	],
 	invite: [...person(9, 7.5, 16), seg(19.5, 8, 19.5, 14), seg(16.5, 11, 22.5, 11)],
+	left: [line([[15, 5.5], [8.5, 12], [15, 18.5]])],
+	down: [line([[5.5, 9], [12, 15.5], [18.5, 9]])],
+	plus: [seg(12, 5, 12, 19), seg(5, 12, 19, 12)],
+	minus: [seg(5, 12, 19, 12)],
+	lock: [rrect(4.5, 10.5, 15, 10.5, 2.5), line([[8, 10.5], [8, 7.5]]), arc(12, 7.5, 4, 180, 360), line([[16, 7.5], [16, 10.5]])],
+	pencil: [line([[16.5, 3.5], [20.5, 7.5], [8.5, 19.5], [3.5, 20.5], [4.5, 15.5]], true), seg(14, 6, 18, 10)],
+	flag: [seg(5, 21.5, 5, 3), line([[5, 4], [19, 4], [15.5, 9], [19, 14], [5, 14]])],
+	horn: [ // a loudspeaker
+		line([[3.5, 9.5], [8, 9.5], [18.5, 4.5], [18.5, 18], [8, 14.5], [3.5, 14.5]], true),
+		line([[8, 14.5], [9.5, 20], [12.5, 20], [11.4, 15.8]]),
+	],
+	bag: [ // a pouch
+		line([[8.5, 7.5], ...quad([8.5, 7.5], [3.5, 12.5], [4, 17]), ...quad([4, 17], [4.3, 21], [12, 21]),
+			...quad([12, 21], [19.7, 21], [20, 17]), ...quad([20, 17], [20.5, 12.5], [15.5, 7.5])], true),
+		line([[8.5, 7.5], [6.5, 3.5], [17.5, 3.5], [15.5, 7.5]]),
+	],
 	craft: [ // a hammer: its head across the handle
 		line([[12.5, 3], [21, 11.5], [17.5, 15], [9, 6.5]], true),
 		seg(13.2, 10.8, 4.5, 19.5),
@@ -267,8 +283,26 @@ function drawShadow(size = 64) {
 	});
 }
 
+// A rounded corner's outline, at two texels a unit: the arc's centre lies 2r from the texture's top left, its outer edge
+// touches the texture's edges, and the line is one unit thick (ring) or two (bold). Style.Ring turns it for each corner.
+function drawRing(name, r, thick) {
+	const R = 2 * r, w = 2 * thick;
+	writeTGA(path.join(ROOT, 'Soft', name + r + '.tga'), 32, coverage((x, y) => {
+		const d = Math.hypot(x - R, y - R);
+		return x <= R && y <= R && d <= R && d >= R - w;
+	}));
+}
+
+// The mask that rounds a picture's corners.
+function drawMask(size = 64) {
+	writeTGA(path.join(ROOT, 'Soft', 'mask.tga'), size, coverage((x, y) => rrectSD(x, y, 1, 1, size - 2, size - 2, 11) <= 0));
+}
+
 for (const size of [16, 32, 64]) drawDisk(size);
+for (const r of [6, 8, 10, 12, 14]) drawRing('ring', r, 1);
+for (const r of [10, 12, 14]) drawRing('bold', r, 2);
+drawMask();
 drawShadow();
 writeTGA(path.join(ROOT, 'Icons', 'dot.tga'), 16, coverage((x, y) => Math.hypot(x - 8, y - 8) <= 7));
 for (const [name, parts] of Object.entries(ICONS)) drawIcon(name, parts);
-console.log('media written:', 3 + 2 + Object.keys(ICONS).length, 'files');
+console.log('media written:', 3 + 8 + 1 + 2 + Object.keys(ICONS).length, 'files');

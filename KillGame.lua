@@ -119,7 +119,7 @@ end
 
 -- OnEncounterEnd records a boss killed (success 1) in a raid instance, by the guild master's or an officer's addon
 -- (Loot.IsOfficer, the gate of the loot window), for the site's raid the group is in now: the one LootCore.GuildRaid
--- finds for the loot window that opens by itself, with the raid picked by hand on the Loot tab. A kill outside the
+-- finds for the loot window that opens by itself, with the raid picked by hand in the loot panel. A kill outside the
 -- guild's raids, or seen by a lower rank's addon, is not recorded.
 function Kill.OnEncounterEnd(encounter, name, _, _, success)
 	if success ~= 1 and success ~= true then return end

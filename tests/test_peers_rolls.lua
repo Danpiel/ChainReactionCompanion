@@ -198,18 +198,19 @@ local function newClient(name, opts)
 		chunk('ChainReactionCompanion', c.addon)
 	end
 	c.G, c.L = c.addon.Signup, c.addon.L
-	-- The window as the signup that opens by itself drives it: the tab shown (c.window, nil while closed), the Raid
-	-- tab's face, the raids opened. c.instance and c.combat are where the player is.
+	-- The window as the signup that opens by itself drives it: its face (c.window, nil while closed), the raids
+	-- opened. c.instance and c.combat are where the player is.
 	env.IsInInstance = function() return c.instance end
 	env.InCombatLockdown = function() return c.combat end
 	c.opened = {}
-	c.addon.LootUI = { Show = function(view) c.window = view end, IsShown = function() return c.window ~= nil end,
-		Refresh = function() end }
-	c.addon.RaidUI = { SetMode = function(mode) c.mode = mode end }
+	c.addon.Main = { IsShown = function() return c.window ~= nil end, Refresh = function() end,
+		OpenSignup = function(id)
+			c.window = 'mine'
+			c.opened[#c.opened + 1] = id
+			return true
+		end }
 	c.rollShown = 0
 	c.addon.RollUI = { Show = function() c.rollShown = c.rollShown + 1 end, Refresh = function() end }
-	c.addon.SignupUI = { Open = function(id) c.opened[#c.opened + 1] = id end, Shown = function() return false end,
-		Refresh = function() end }
 	function c.fire(event, ...)
 		for _, f in ipairs(c.frames) do
 			if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end

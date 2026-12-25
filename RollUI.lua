@@ -1,110 +1,148 @@
--- The loot window of everyone in the raid (RollGame.lua). On top, the rolls for an item on a gold-edged card: how long
--- they last, big buttons for main spec, off spec and pass (or SR, or the reroll), who rolled what, best first, and how
--- it ended; under it what the boss dropped ("Next in the loot"), row by row with how each item goes (HR, SR and who
--- reserved it, MS / OS) and how it went. It
--- opens when the master looter's addon tells what dropped or opens the rolls, unless switched off in the Settings tab,
--- and goes by itself a while after the last rolls ended, unless the mouse is on it. /cr rolls shows or hides it; it
--- stays where it is dragged (settings.windows.rolls).
+-- The rolls, for everyone in the raid (RollGame.lua): the item rolled for on a gold-edged card, whether it is the
+-- player's reserve, how long is left, one big button to roll and one to pass, who rolled what, and how it ended; under
+-- it what else the boss dropped and how each item goes. The window opens when the master looter's addon tells of
+-- something for the player, unless switched off in the settings, and goes by itself a while after the last rolls ended,
+-- unless the mouse is on it. /cr rolls shows or hides it; it stays where it is dragged (settings.windows.rolls).
 local _, addon = ...
-local Core, R, L, Style = addon.LootCore, addon.Roll, addon.L, addon.Style
+local Core, R, L, Style, Items = addon.LootCore, addon.Roll, addon.L, addon.Style, addon.Items
 local UI = {}
 addon.RollUI = UI
 
-local W, PAD, TOP = 380, 14, Style.BAR + 10
-local ITEMS, ROLLS = 8, 6
-local ROW_H, LINE_H, BUTTON_H = 34, 15, 34
+local W, H, PAD, FOOT = 380, 560, 12, 30
+local CW = W - 2 * PAD - 8 -- the list less the scroll bar's place
+local IN = CW - 24
+local BUTTON_H, ROW_H = 50, 46
 local LINGER = 25 -- seconds the window stays after the last rolls ended
+-- The buttons of the rolls in order, and how wide each is against the others.
+local CHOICES = { "ms", "sr", "reroll", "os", "pass" }
+local LOOK = { ms = "gold", sr = "gold", reroll = "gold", os = "line", pass = "plain" }
+local SHARE = { ms = 3, sr = 2, reroll = 2, os = 3, pass = 2 }
 local f
 
-local function windows()
-	return addon.Options.Get().windows
-end
+local function windows() return addon.Options.Get().windows end
 
 local function now()
 	return addon.Loot.Safe(time) or 0
 end
 
-local function text(parent, font, width, color)
-	return Style.Text(parent, font, width, color)
+local function myKey()
+	return Core.Fold(addon.Loot.Safe(UnitName, "player") or "")
 end
 
-local function icon(id)
-	return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)) or 134400
+local function classOf(name)
+	local e = addon.Signup.RosterEntry(name)
+	return e and e.class or addon.Signup.GuestClass(name)
 end
 
--- linkButton is an item's name with its tooltip; shift-click puts its link in the chat.
-local function linkButton(parent, width, font)
+-- others are the names but the player's; nil when the player is not among them.
+local function others(names)
+	local me, out, here = myKey(), {}, false
+	for _, n in ipairs(names or {}) do
+		if Core.Fold(n) == me then here = true else out[#out + 1] = n end
+	end
+	return here and out or nil
+end
+
+local function eligible(r)
+	return r.session.eligible and Core.SortedNames(r.session.eligible) or {}
+end
+
+-- What the window says --------------------------------------------------------------------------------------------------
+
+-- whose is the line under the item: whose rolls these are; its colour.
+local function whose(r)
+	if r.mode == "hr" then return L.LOOT_HARD, "warn" end
+	if r.mode == "open" then return L.ROLL_ALL, "muted" end
+	local list = eligible(r)
+	local rest = others(list)
+	if r.mode == "sr" then
+		if not rest then return #list > 0 and string.format(L.LOOT_RESERVE, Core.List(list, 4)) or L.ROLL_SR_ONLY, "sr" end
+		return L.RW_YOUR_SR .. (#rest > 0 and string.format(L.RW_ALSO, Core.List(rest, 3)) or ""), "pale"
+	end
+	return string.format(L.RW_REROLL, Core.List(list, 4)), "pale"
+end
+
+-- outcome is how the rolls ended, as the master looter's addon told it: a sentence and its colour.
+local function outcome(r)
+	local o = r.outcome
+	if r.given then
+		return string.format(L.RW_GIVEN, r.given.name, L.AWARD_KINDS[r.given.kind] or ""), "mint"
+	end
+	if not o or o.outcome == "hr" then return nil end
+	if o.outcome == "win" then
+		local winner = o.winners[1] or "?"
+		if Core.Fold(winner) == myKey() then return L.RW_YOU_WON, "mint" end
+		return string.format(L.RW_WINNER, winner), "text"
+	end
+	if o.outcome == "tie" then return string.format(L.ROLL_TIED, Core.List(o.winners, 5), o.value or 0), "warn" end
+	if o.outcome == "none" then return L.NOBODY_ROLLED, "muted" end
+	if o.outcome == "cancel" then return L.RW_CANCELLED, "muted" end
+	return L.RW_LOST, "muted"
+end
+
+-- how is the line of an item of the drop: how it goes, or how it went.
+local function how(e)
+	local s = e.state
+	if s == "roll" then return L.RW_ROLLING, "pale" end
+	if s == "given" then return string.format(L.RW_GIVEN, e.winner or "?", L.AWARD_KINDS[e.kind] or ""), "mint" end
+	if s == "win" then return string.format(L.RW_WINNER, (e.winners or {})[1] or "?"), "text" end
+	if s == "tie" then return L.RW_TIE, "warn" end
+	if s == "none" then return L.NOBODY_ROLLED, "dim" end
+	if s == "cancel" then return L.RW_CANCELLED, "dim" end
+	if e.mode == "hr" then return L.LOOT_HARD, "warn" end
+	if e.mode == "sr" then
+		local rest = others(e.names)
+		if rest then return L.RW_YOUR_SR .. (#rest > 0 and string.format(L.RW_ALSO, Core.List(rest, 3)) or ""), "pale" end
+		return string.format(L.LOOT_RESERVE, Core.List(e.names or {}, 3)), "sr"
+	end
+	return L.ROLL_ALL, "dim"
+end
+
+-- mineLine is the player's part once they answered: a sentence and its colour; nil while they have not.
+local function mineLine(r)
+	local mine = R.Mine()
+	if mine.choice == "pass" then return L.RW_PASSED, "soft" end
+	if mine.roll then
+		local top = r.session:Sorted()[1]
+		local first = top and Core.Fold(top.name) == myKey()
+		local s = string.format(L.RW_MY_ROLL, mine.roll)
+		if r.session.closed then return s, "soft" end
+		return s .. (first and L.RW_AHEAD or string.format(L.RW_BEHIND, top.name)), first and "mint" or "soft"
+	end
+	if mine.choice then return L.RW_ROLLED_WAIT, "soft" end
+	if not r.session.closed and not mine.eligible then return L.RW_NOT_YOURS, "dim" end
+end
+
+-- Building ---------------------------------------------------------------------------------------------------------------
+
+local function itemRow(parent, w, h, size)
 	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(width, 16)
-	b.text = text(b, font or "GameFontHighlight", width)
-	b.text:SetPoint("LEFT")
-	b.text:SetWordWrap(false)
-	b:SetScript("OnEnter", function(self)
-		if not self.item then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if self.item.link then
-			pcall(GameTooltip.SetHyperlink, GameTooltip, self.item.link)
-		else
-			pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.item.id)
-		end
-		GameTooltip:Show()
-	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	b:SetScript("OnClick", function(self)
-		local link = self.item and self.item.link
-		if link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-	end)
+	b:SetSize(w, h)
+	b.icon = Style.ItemIcon(b, size)
+	b.icon:SetPoint("LEFT")
+	b.name = Style.Text(b, size > 40 and 16 or 14, "epic", "bold", w - size - 11)
+	b.name:SetPoint("LEFT", size + 11, 9)
+	b.line = Style.Text(b, size > 40 and 13 or 12, "dim", nil, w - size - 11)
+	b.line:SetPoint("LEFT", size + 11, -9)
+	Style.ItemHover(b, function() return b.item end)
+	b:SetScript("OnClick", function(self) self:ModifiedClick() end)
+	function b:Set(item, line, color)
+		self.item = item
+		local name, quality = Items.Of(nil, item.id)
+		self.icon:Set(item.id)
+		self.name:SetText(item.name or name)
+		self.name:SetColor(Style.QualityColor(quality))
+		self.line:SetText(line)
+		self.line:SetColor(color)
+	end
 	return b
 end
 
-local function setItem(b, item)
-	b.item = item
-	b.text:SetText(item and (item.link or "[" .. item.name .. "]") or "")
-end
-
-local function names(list, max)
-	return Core.List(list or {}, max or 3)
-end
-
--- rowInfo is what an item's row says under its name: HR, its reservers here (the player's own reserve in gold), or
--- that anyone rolls main and off spec.
-local function rowInfo(e, me)
-	if e.mode == "hr" then return Style.Color("warn", "HR") end
-	if e.mode == "sr" then
-		for _, n in ipairs(e.names or {}) do
-			if Core.Fold(n) == me then
-				return Style.Color("gold", L.RW_YOUR_SR) .. (#e.names > 1 and Style.Color("dim", " · " .. names(e.names)) or "")
-			end
-		end
-		return Style.Color("info", "SR") .. " " .. names(e.names)
-	end
-	return Style.Color("muted", "MS / OS")
-end
-
--- rowState is how an item went, on the right of its row.
-local function rowState(e)
-	local s = e.state
-	if s == "roll" then return Style.Color("gold", L.RW_ROLLING) end
-	if s == "given" then
-		return Style.Color("good", "→ " .. (e.winner or "?")) .. Style.Color("dim", " " .. (Core.KIND_NAMES[e.kind] or ""))
-	end
-	if s == "win" then return Style.Color("text", "→ " .. ((e.winners or {})[1] or "?")) end
-	if s == "tie" then return Style.Color("warn", L.RW_TIE) end
-	if s == "none" then return Style.Color("dim", L.RW_NONE) end
-	if s == "cancel" then return Style.Color("dim", L.RW_CANCELLED_SHORT) end
-	return ""
-end
-
--- The buttons of the rolls: the choices in order, and how each looks.
-local CHOICES = { "ms", "sr", "reroll", "os", "pass" }
-local LOOK = { ms = "primary", sr = "primary", reroll = "primary" }
-local ICON = { ms = "roll", sr = "roll", reroll = "roll", os = "roll", pass = "close" }
-
 local function create()
 	f = CreateFrame("Frame", "CRRollWindow", UIParent)
-	f:SetSize(W, 160)
+	f:SetSize(W, H)
 	Style.Window(f, L.RW_TITLE, { moved = function(frame) windows().rolls = Style.Position(frame) end })
-	Style.Place(f, windows().rolls, { "TOPRIGHT", -260, -200 })
+	Style.Place(f, windows().rolls, { "TOPRIGHT", -260, -160 })
 	f:Hide()
 	f:SetScript("OnShow", function() UI.Refresh() end)
 	local acc = 0
@@ -114,227 +152,173 @@ local function create()
 		acc = 0
 		UI.Tick()
 	end)
+	f.scroll = Style.Scroll(f, W - 2 * PAD, H - Style.BAR - PAD - FOOT)
+	f.scroll:SetPoint("TOPLEFT", PAD, -(Style.BAR + PAD))
+	local box = f.scroll.child
+	f.empty = Style.Text(box, 14, "muted", nil, CW - 20, true)
+	f.empty:SetJustifyH("CENTER")
+	f.empty:SetPoint("TOP", 0, -40)
+	f.empty:SetText(L.RW_EMPTY)
+	f.by = Style.Text(f, 12, "dim", nil, W - 2 * PAD)
+	f.by:SetJustifyH("CENTER")
+	f.by:SetPoint("BOTTOM", 0, 11)
 
-	f.empty = text(f, "GameFontHighlightSmall", W - 2 * PAD, "dim")
-	f.empty:SetPoint("TOPLEFT", PAD, -TOP - 2)
-	f.lootHead = Style.Head(f, "loot", L.RW_NEXT, W - 2 * PAD)
-
-	f.rows = {}
-	for i = 1, ITEMS do
-		local row = CreateFrame("Frame", nil, f)
-		row:SetSize(W - 2 * PAD, ROW_H - 4)
-		row.icon = row:CreateTexture(nil, "ARTWORK")
-		row.icon:SetSize(28, 28)
-		row.icon:SetPoint("LEFT", 0, 0)
-		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
-		local tw = W - 2 * PAD - 28 - 10 - 96
-		row.link = linkButton(row, tw)
-		row.link:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 0)
-		row.over = Style.OverIcon(row.icon, row.link)
-		row.info = text(row, "GameFontHighlightSmall", tw)
-		row.info:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 10, 1)
-		row.info:SetWordWrap(false)
-		row.state = text(row, "GameFontHighlightSmall", 92)
-		row.state:SetPoint("RIGHT", 0, 0)
-		row.state:SetJustifyH("RIGHT")
-		row.state:SetWordWrap(false)
-		f.rows[i] = row
-	end
-
-	-- The rolls, on a card of their own.
-	local c = CreateFrame("Frame", nil, f)
-	c:SetSize(W - 2 * PAD, 10)
+	local c = Style.Card(box, CW, 100, 1)
+	c:SetPoint("TOPLEFT")
+	c.panel:SetColors("card", 1, "gold", 0.6)
 	f.card = c
-	c.ground = Style.Panel(c, c, Style.C.panel, Style.C.gold, 8, "BACKGROUND", 1, nil, 0.55)
-	local iw = W - 2 * PAD - 20
-	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(34, 34)
-	c.icon:SetPoint("TOPLEFT", 10, -10)
-	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	Style.Round(c, c.icon, Style.C.gold, 0.6, 4, "BORDER", 0, -1)
-	c.item = linkButton(c, iw - 44, "GameFontNormal")
-	c.item:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, -1)
-	c.over = Style.OverIcon(c.icon, c.item)
-	c.state = text(c, "GameFontHighlightSmall", iw - 44, "muted")
-	c.state:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 2)
-	c.state:SetWordWrap(false)
-	c.bar = CreateFrame("Frame", nil, c)
-	c.bar:SetSize(iw, 4)
-	c.bar:SetPoint("TOPLEFT", c.icon, "BOTTOMLEFT", 0, -8)
-	c.bar.ground = Style.Fill(c.bar, Style.C.chip, 1, "BACKGROUND")
-	c.bar.fill = c.bar:CreateTexture(nil, "ARTWORK")
-	c.bar.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
-	c.bar.fill:SetVertexColor(Style.C.gold[1], Style.C.gold[2], Style.C.gold[3], 0.9)
-	c.bar.fill:SetPoint("TOPLEFT")
-	c.bar.fill:SetPoint("BOTTOMLEFT")
-	c.bar.fill:SetWidth(iw)
+	c.item = itemRow(c, IN, 48, 48)
+	c.item:SetPoint("TOPLEFT", 12, -12)
+	c.track = Style.Fill(c, "white", 0.12, "ARTWORK", 0, false)
+	c.track:SetSize(IN - 48, 6)
+	c.track:SetPoint("TOPLEFT", 12, -74)
+	c.time = Style.Fill(c, "gold", 1, "ARTWORK", 1, false)
+	c.time:SetHeight(6)
+	c.time:SetPoint("LEFT", c.track, "LEFT")
+	c.left = Style.Text(c, 13, "text", "bold")
+	c.left:SetPoint("RIGHT", c, "TOPRIGHT", -12, -77)
 	c.buttons = {}
 	for _, choice in ipairs(CHOICES) do
-		local b = Style.Button(c, L.RW_BUTTONS[choice], 96, function() R.Choose(choice) end, LOOK[choice], BUTTON_H, ICON[choice])
+		local b = Style.Button(c, L.RW_BUTTONS[choice], 96, BUTTON_H, function() R.Choose(choice) end, LOOK[choice],
+			LOOK[choice] == "gold" and "roll" or nil)
 		b.choice = choice
 		c.buttons[choice] = b
 	end
-	c.mine = text(c, "GameFontHighlight", iw, "gold")
-	c.lines = {}
-	for i = 1, ROLLS do
-		local fs = text(c, "GameFontHighlightSmall", iw)
-		fs:SetWordWrap(false)
-		c.lines[i] = fs
-	end
-	c.result = text(c, "GameFontNormal", iw, "gold")
+	-- What the player answered, in the buttons' place, so nothing moves.
+	c.mine = CreateFrame("Frame", nil, c)
+	c.mine:SetSize(IN, BUTTON_H)
+	c.mine.panel = Style.Panel(c.mine, c.mine, "white", 0.07, nil, 0, 10)
+	c.mine.text = Style.Text(c.mine, 14, "text", "bold", IN - 28)
+	c.mine.text:SetPoint("LEFT", 14, 0)
+	c.mine.back = Style.Button(c.mine, L.RW_BACK, nil, 34, function() R.Back() end, "plain")
+	c.mine.back:SetPoint("RIGHT", -8, 0)
+	c.rolls = Style.Pool(function()
+		local r = Style.Person(c, IN, 26, 40)
+		r.value = Style.Text(r, 14, "text", "bold")
+		r.value:SetPoint("RIGHT", 0, 0)
+		return r
+	end)
+	c.none = Style.Text(c, 13, "dim")
+	c.none:SetText(L.POPUP_NO_ROLLS)
+	c.result = Style.Text(c, 14, "text", "bold", IN, true)
+
+	f.next = Style.Text(box, 13, "muted", "bold")
+	f.rows = Style.Pool(function()
+		local r = itemRow(box, CW, ROW_H, 32)
+		r.rule = Style.Rule(r)
+		r.rule:SetPoint("TOPLEFT")
+		r.rule:SetPoint("TOPRIGHT")
+		return r
+	end)
 end
 
--- modeLine is the rolls' line under the item: who rolls and the seconds left, or that they are over.
-local function modeLine(r, left)
-	if r.mode == "hr" then return Style.Color("warn", L.RW_HR) end
-	if r.session.closed then return L.POPUP_DONE end
-	local who
-	if r.mode == "open" then
-		who = "MS / OS"
-	elseif r.mode == "sr" then
-		who = string.format(L.RW_SR_ONLY, names(r.session.eligible and Core.SortedNames(r.session.eligible) or {}, 4))
-	else
-		who = string.format(L.RW_REROLL, names(r.session.eligible and Core.SortedNames(r.session.eligible) or {}, 4))
+-- fillCard writes the rolls r into the card and gives its height.
+local function fillCard(r)
+	local c = f.card
+	c.item:Set(r.item, whose(r))
+	local open = not r.session.closed and r.mode ~= "hr"
+	c.track:SetShown(open)
+	c.time:SetShown(open)
+	c.left:SetShown(open)
+	local y = 70
+	if open then
+		local left = math.max(0, (r.ends or 0) - now())
+		c.time:SetWidth(math.max(1, (IN - 48) * math.min(1, left / math.max(1, r.seconds or 1))))
+		c.left:SetText(string.format(L.SECONDS, left))
+		y = 92
 	end
-	return string.format("%s · %s", who, Style.Color("gold", string.format(L.RW_SECONDS, left)))
-end
+	local opts, total, n = R.Options(), 0, 0
+	for _, choice in ipairs(CHOICES) do
+		if opts[choice] then total, n = total + SHARE[choice], n + 1 end
+	end
+	local x, room = 12, IN - 7 * math.max(0, n - 1)
+	for _, choice in ipairs(CHOICES) do
+		local b = c.buttons[choice]
+		b:SetShown(opts[choice] ~= nil)
+		if opts[choice] then
+			local w = math.floor(room * SHARE[choice] / total)
+			b:SetWidth(w)
+			b:Layout()
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", x, -y)
+			x = x + w + 7
+		end
+	end
+	local text, color
+	if n == 0 then text, color = mineLine(r) end
+	c.mine:SetShown(text ~= nil)
+	if text then
+		c.mine:ClearAllPoints()
+		c.mine:SetPoint("TOPLEFT", 12, -y)
+		c.mine.text:SetText(text)
+		c.mine.text:SetColor(color)
+		c.mine.panel:SetColors(color == "mint" and "good" or "white", color == "mint" and 0.14 or 0.07, "white", 0)
+		c.mine.back:SetShown(open and r.choice == "pass")
+	end
+	if n > 0 or text then y = y + BUTTON_H + 10 end
 
--- resultLine is how the rolls ended, as the master looter's addon told it.
-local function resultLine(r)
-	local o = r.outcome
-	if r.given then
-		return string.format(L.RW_GIVEN, r.given.name, Core.KIND_NAMES[r.given.kind] or "")
+	-- Who rolled, best first.
+	local list = r.session:Sorted()
+	for i, roll in ipairs(list) do
+		local row = c.rolls:Get(i)
+		local note = r.mode == "open" and L.AWARD_KINDS[roll.kind] or ""
+		if roll.kind == "ms" and not r.session.free and (roll.plus or 0) > 0 then
+			note = note .. string.format(L.PLUS, roll.plus)
+		end
+		row:Set({ name = roll.name, class = classOf(roll.name), note = note })
+		row.value:SetText(tostring(roll.roll))
+		row.value:SetColor(i == 1 and "gold" or "text")
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 12, -y)
+		y = y + 27
 	end
-	if not o then return "" end
-	if o.outcome == "win" then
-		local winner = o.winners[1] or "?"
-		local mine = Core.Fold(winner) == Core.Fold(addon.Loot.Safe(UnitName, "player") or "")
-		local s = string.format(L.WINS, winner, Core.KIND_NAMES[o.kind] or "", (o.value or 0) > 0 and (" " .. o.value) or "")
-		return mine and Style.Color("good", L.RW_YOU_WON .. " ") .. s or s
-	elseif o.outcome == "tie" then
-		return string.format(L.TIE, Core.KIND_NAMES[o.kind] or "", o.value or 0, names(o.winners, 5))
-	elseif o.outcome == "none" then
-		return Style.Color("dim", L.RW_NOBODY)
-	elseif o.outcome == "cancel" then
-		return Style.Color("dim", L.RW_CANCELLED)
-	elseif o.outcome == "hr" then
-		return ""
+	c.rolls:Rest(#list)
+	c.none:SetShown(#list == 0 and open)
+	if #list == 0 and open then
+		c.none:ClearAllPoints()
+		c.none:SetPoint("TOPLEFT", 12, -(y + 4))
+		y = y + 27
 	end
-	return Style.Color("dim", L.RW_LOST)
+	local res, tone = outcome(r)
+	c.result:SetShown(res ~= nil)
+	if res then
+		c.result:SetText(res)
+		c.result:SetColor(tone)
+		c.result:ClearAllPoints()
+		c.result:SetPoint("TOPLEFT", 12, -(y + 4))
+		y = y + 8 + math.max(16, math.ceil(c.result:GetStringHeight() or 16))
+	end
+	c:SetHeight(y + 8)
+	return y + 8
 end
 
 function UI.Refresh()
 	if not f or not f:IsShown() then return end
 	R.Expire()
 	local list, r = R.list, R.roll
-	local me = Core.Fold(addon.Loot.Safe(UnitName, "player") or "")
-	f.subtitle:SetText((list or r) and string.format(L.RW_BY, (r or list).by or "?") or "")
 	local items = list and list.items or {}
-	f.empty:SetText(#items == 0 and not r and L.RW_EMPTY or "")
-	local y = (#items == 0 and not r) and -TOP - 22 or -TOP
-	local c = f.card
-	c:ClearAllPoints()
-	if r then
-		c:SetPoint("TOPLEFT", PAD, y)
-		y = y - UI.FillCard(c, r) - 12
-		c:Show()
-	else
-		c:Hide()
-	end
-
-	-- What the boss dropped, under the rolls.
-	f.lootHead:ClearAllPoints()
-	f.lootHead:SetShown(#items > 0)
-	if #items > 0 then
-		f.lootHead:SetPoint("TOPLEFT", PAD, y)
-		y = y - 18 - 6
-	end
-	for i, row in ipairs(f.rows) do
-		local e = items[i]
-		row:ClearAllPoints()
-		if e then
-			row:SetPoint("TOPLEFT", PAD, y)
-			row.icon:SetTexture(icon(e.id))
-			setItem(row.link, e.item)
-			row.info:SetText(rowInfo(e, me))
-			row.state:SetText(rowState(e))
-			row:Show()
-			y = y - ROW_H
-		else
-			row:Hide()
+	f.empty:SetShown(#items == 0 and not r)
+	f.by:SetText((list or r) and string.format(L.RW_BY, (r or list).by or "?") or "")
+	local y = 0
+	f.card:SetShown(r ~= nil)
+	if r then y = fillCard(r) + 10 end
+	-- What else the boss dropped: the item on the card is not told twice (another of the same still to come is).
+	local shown = 0
+	f.next:ClearAllPoints()
+	f.next:SetPoint("TOPLEFT", 2, -(y + 4))
+	for _, e in ipairs(items) do
+		if not (r and e.state and e.id == r.item.id) then
+			shown = shown + 1
+			local row = f.rows:Get(shown)
+			row:Set(e.item, how(e))
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 0, -(y + 26 + (shown - 1) * ROW_H))
 		end
 	end
-	f:SetHeight(-y + PAD - 4)
-end
-
--- FillCard writes the rolls r into the card c and gives its height.
-function UI.FillCard(c, r)
-	c.icon:SetTexture(icon(r.item.id))
-	setItem(c.item, r.item)
-	local left = math.max(0, (r.ends or 0) - now())
-	c.state:SetText(modeLine(r, left))
-	local iw = W - 2 * PAD - 20
-	local open = not r.session.closed and r.mode ~= "hr"
-	c.bar:SetShown(open)
-	if open then c.bar.fill:SetWidth(math.max(1, iw * left / math.max(1, r.seconds or 1))) end
-	local cy = -10 - 34 - (open and 16 or 8)
-
-	-- The buttons the player has; else what they chose, or that the rolls are not theirs.
-	local opts, shown = R.Options(), {}
-	for _, choice in ipairs(CHOICES) do
-		if opts[choice] then shown[#shown + 1] = c.buttons[choice] else c.buttons[choice]:Hide() end
-	end
-	if #shown > 0 then
-		local bw = math.floor((iw - 6 * (#shown - 1)) / #shown)
-		for i, b in ipairs(shown) do
-			b:SetWidth(bw)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", 10 + (i - 1) * (bw + 6), cy)
-			b:Show()
-		end
-		c.mine:SetText("")
-		cy = cy - BUTTON_H - 8
-	else
-		local mine = R.Mine()
-		local s = ""
-		if mine.choice then
-			s = string.format(L.RW_MINE, L.RW_CHOICES[mine.choice] or mine.choice) .. (mine.roll and (" · " .. mine.roll) or "")
-		elseif open and not mine.eligible then
-			s = Style.Color("dim", L.RW_NOT_YOURS)
-		end
-		c.mine:SetText(s)
-		c.mine:ClearAllPoints()
-		c.mine:SetPoint("TOPLEFT", 10, cy)
-		if s ~= "" then cy = cy - 18 end
-	end
-
-	-- Who rolled, best first.
-	local lines = {}
-	for _, roll in ipairs(r.session:Sorted()) do
-		lines[#lines + 1] = string.format("%s  %s %s%s", Style.Color("gold", roll.roll), roll.name,
-			Style.Color("dim", Core.KIND_NAMES[roll.kind]),
-			roll.kind == "ms" and not r.session.free and Style.Color("dim", " +" .. roll.plus) or "")
-	end
-	if #lines == 0 and open then lines[1] = Style.Color("dim", L.POPUP_NO_ROLLS) end
-	local n = 0
-	for i, fs in ipairs(c.lines) do
-		local line = lines[i]
-		if i == ROLLS and #lines > ROLLS then line = Style.Color("dim", string.format(L.INV_MORE, #lines - ROLLS + 1)) end
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", 10, cy - (i - 1) * LINE_H)
-		fs:SetText(line or "")
-		if line then n = i end
-	end
-	cy = cy - n * LINE_H
-	local res = resultLine(r)
-	c.result:ClearAllPoints()
-	c.result:SetPoint("TOPLEFT", 10, cy - 6)
-	c.result:SetText(res)
-	if res ~= "" then cy = cy - 6 - 16 end
-	local ch = -cy + 10
-	c:SetHeight(ch)
-	return ch
+	f.rows:Rest(shown)
+	f.next:SetShown(shown > 0)
+	f.next:SetText(r and L.RW_NEXT or L.RW_LOOT)
+	f.scroll:SetContent(y + (shown > 0 and 26 + shown * ROW_H or 0))
 end
 
 -- Tick keeps the seconds and the bar going, and lets the window go LINGER seconds after the last rolls ended (not

@@ -31,7 +31,7 @@ local saved = {
 local data = { version = 1, generated = now - 1800, guild = 'Chain Reaction' }
 st = S.Compute(data, saved, now)
 assert(st.site and st.guild == 'Chain Reaction' and st.age == 1800 and not st.known and st.pending == 0)
-assert(st.parts.awards.count == 3 and st.parts.awards.pending == nil and S.State(L, st.parts.awards) == '')
+assert(st.parts.awards.count == 3 and st.parts.awards.pending == nil)
 assert(st.parts.bank.count == 1 and st.parts.calendar.count == 0)
 assert(S.Summary(L, st) == string.format(L.MM_SYNC, string.format(L.AGO_MIN, 30)))
 
@@ -42,21 +42,16 @@ assert(st.known)
 assert(st.parts.awards.uploaded == now - 3600 and st.parts.awards.pending == 2)
 assert(st.parts.roster.pending == 2 and st.parts.bank.pending == 0 and st.parts.calendar.pending == 0)
 assert(st.pending == 4)
-assert(S.State(L, st.parts.awards) == string.format(L.UP_PENDING, 2))
-assert(S.State(L, st.parts.bank) == L.UP_DONE and select(2, S.State(L, st.parts.bank)) == 'good')
-assert(select(2, S.State(L, st.parts.awards)) == 'warn')
-assert(S.State(L, st.parts.calendar) == '', 'nothing recorded, nothing to say')
 assert(S.Summary(L, st) == string.format(L.MM_SYNC, string.format(L.AGO_MIN, 30)) ..
 	string.format(L.MM_SYNC_PENDING, 4))
 saved.guild.Bank.At = now
 st = S.Compute(data, saved, now)
-assert(S.State(L, st.parts.bank) == L.UP_SNAP_PENDING and st.pending == 5)
+assert(st.parts.bank.pending == 1 and st.pending == 5)
 
--- A part switched off in Sidekick is never uploaded: not counted, no state.
+-- A part switched off in Sidekick is never uploaded: not counted.
 data.features = { loot = false, roster = true }
 st = S.Compute(data, saved, now)
 assert(st.parts.awards.off and not st.parts.roster.off and st.pending == 3)
-assert(S.State(L, st.parts.awards) == '')
 
 -- Everything uploaded.
 data.features = nil

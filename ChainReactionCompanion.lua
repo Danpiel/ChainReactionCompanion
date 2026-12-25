@@ -383,5 +383,5 @@ login:SetScript("OnEvent", function()
 	-- A few seconds after login, so the line is not lost among the other addons' greetings.
 	if C_Timer then C_Timer.After(8, addon.OldFolder) else addon.OldFolder() end
 end)
--- ReconcileLogging applies changed settings at once (the Settings tab calls it).
+-- ReconcileLogging applies changed settings at once (the settings window calls it).
 addon.ReconcileLogging = reconcileCombatLogging

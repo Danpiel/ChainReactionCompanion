@@ -1,8 +1,8 @@
 -- Chain Reaction guild data in the game: roster changes from the guild's event log (or the system chat), the guild
--- bank when the player opens it, the guild calendar after login, and the site's events added to the in-game calendar on a click. Everything goes
--- into ChainReactionCompanionDB.guild with the contract's field names (docs/guild.md); the rules are
--- GuildCore.lua's and the view is GuildUI.lua's. None of the game calls below is verified on the WoW Forever client:
--- each one is checked for existence and called under pcall.
+-- bank when the player opens it, the guild calendar after login, and the site's events added to the in-game calendar on
+-- a click. Everything goes into ChainReactionCompanionDB.guild with the contract's field names (docs/guild.md); the
+-- rules are GuildCore.lua's. None of the game calls below is verified on the WoW Forever client: each one is checked
+-- for existence and called under pcall.
 local ADDON_NAME, addon = ...
 local Core, L = addon.GuildCore, addon.L
 local Guild = {}
@@ -46,7 +46,7 @@ end
 Guild.Print = say
 
 local function refresh()
-	if addon.LootUI then addon.LootUI.Refresh() end
+	if addon.Main then addon.Main.Refresh() end
 end
 
 local function str(v)

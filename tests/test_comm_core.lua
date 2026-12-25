@@ -279,6 +279,50 @@ assert(#relayed.raids == #raids and relayed.raids[1].mine and #relayed.raids[1].
 for _, raid in ipairs(relayed.raids) do assert(raid.mine.status == nil and raid.held == nil, 'no answers relayed') end
 assert(C.ParseReply(C.Decode('W,1,,0'), {}) == nil, 'a relayed reply names its officer')
 
+-- The line-up and the reserves go to an addon that asks for them, with a hash of their own: a new signup sends them
+-- again and leaves the raid's static part alone. An older addon neither asks for them nor gets them.
+do
+	local ask = C.Parse(C.Decode(C.Request({ [42] = 'ab' }, {})))
+	assert(ask.have[42] == 'ab' and ask.people and next(ask.people) == nil, 'asked for, none known')
+	assert(C.Parse(C.Decode(C.Request({}, { [42] = 'cd' }))).people[42] == 'cd')
+	assert(C.Parse(C.Decode(C.Request({ [42] = 'ab' }))).people == nil, 'an older addon does not ask')
+	raids[1].team = { { name = 'Тошка', spec = 'warrior_protection', role = 'tank', status = 'yes', group = 1 },
+		{ name = 'Вася', role = 'dps', status = 'maybe', group = 0 }, { name = 'Пуг', status = 'yes', group = 2, guest = true } }
+	raids[1].picks = { { item = 18203, name = 'Тошка' }, { item = 17065, name = 'Вася' }, { item = 18203, name = 'Пуг' },
+		{ item = 18203, name = 'Никто' } }
+	assert(not C.Reply(raids, {}, 1, 1):find('pp,', 1, true), 'not to an addon that did not ask')
+	local wire = C.Reply(raids, {}, 1, 1, {})
+	local got = C.ParseReply(C.Decode(wire), {})
+	local r = got.raids[1]
+	assert(#r.team == 3 and r.team[1].name == 'Тошка' and r.team[1].spec == 'warrior_protection' and r.team[1].role == 'tank'
+		and r.team[1].status == 'yes' and r.team[1].group == 1 and not r.team[1].guest)
+	assert(r.team[2].spec == nil and r.team[2].status == 'maybe' and r.team[3].guest and r.team[3].role == nil)
+	assert(#r.picks == 3, 'a reserve of nobody on the line-up is left out')
+	local by = {}
+	for _, p in ipairs(r.picks) do by[p.item] = (by[p.item] or '') .. p.name end
+	assert(by[18203] == 'ТошкаПуг' and by[17065] == 'Вася')
+	assert(got.raids[2].team == nil and got.raids[2].teamHash == nil, 'a raid without one')
+	assert(got.raids[1].loot[1].boss == 'Magmadar', 'the static part beside it')
+	-- What the addon has comes back as its hash; a new signup sends the line-up alone.
+	local have, people, kept = { [42] = r.hash, [43] = got.raids[2].hash }, { [42] = r.teamHash }, { [42] = r, [43] = got.raids[2] }
+	local same = C.Reply(raids, have, 1, 1, people)
+	assert(not same:find('pp,', 1, true) and same:find('pl,42,', 1, true))
+	local again = C.ParseReply(C.Decode(same), kept)
+	assert(not again.missing and #again.raids[1].team == 3 and #again.raids[1].picks == 3 and again.raids[1].teamHash == r.teamHash)
+	table.insert(raids[1].team, { name = 'Коля', status = 'yes', group = 0 })
+	local more = C.Reply(raids, have, 1, 1, people)
+	assert(more:find('Коля', 1, true) and not more:find('Magmadar', 1, true), 'the line-up alone')
+	assert(#C.ParseReply(C.Decode(more), kept).raids[1].team == 4)
+	-- Said to have a line-up it has not: none, and no hash, so the next request asks for it; the raid itself stays.
+	local lost = C.ParseReply(C.Decode(C.Reply(raids, have, 1, 1, { [42] = C.Hash(C.TeamPart(raids[1])) })), kept)
+	assert(not lost.missing and lost.raids[1].team == nil and lost.raids[1].teamHash == nil and lost.raids[1].title == raids[1].title)
+	-- A member passes it on too, and an empty line-up is one.
+	raids[2].team, raids[2].picks = {}, {}
+	local passed = C.ParseReply(C.Decode(C.Relayed(raids, {}, 5, 'Данпиэль', 4, {})), {})
+	assert(#passed.raids[1].team == 4 and #passed.raids[2].team == 0 and passed.raids[1].mine.status == nil)
+	for _, raid in ipairs(raids) do raid.team, raid.picks = nil, nil end
+end
+
 -- The site's raids whole between officers: everything the first time, then only the part that changed.
 local full = {
 	id = 42, title = 'MC, четверг', zone = 2717, instance = 409, zoneName = 'Огненные Недра', starts = 1764956400,

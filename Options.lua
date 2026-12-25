@@ -1,6 +1,6 @@
--- The player's settings of the addon (ChainReactionCompanionDB.settings), set in the Settings tab of the /cr
--- window: when combat logging switches itself on, the minimap icon, and group invites. The rules here run without
--- the game, so tests load this file alone.
+-- The player's settings of the addon (ChainReactionCompanionDB.settings), set in the settings window (/cr config):
+-- when combat logging switches itself on, the minimap icon, and group invites. The rules here run without the game, so
+-- tests load this file alone.
 local ADDON_NAME, addon = ...
 local Options = {}
 addon.Options = Options
@@ -42,7 +42,8 @@ Options.DEFAULTS = {
 
 -- DB is the settings table in saved (ChainReactionCompanionDB), with every missing or broken value at its
 -- default. minimap is LibDBIcon's own table; the old icon switch (minimapHidden, 1.2) moves into it. windows holds
--- where the player left each window (Style.Position: main is the /crl window, prompt the combat log prompt).
+-- where the player left each window (Style.Position: main is the /cr window, panel the loot panel, prompt the combat
+-- log prompt).
 function Options.DB(saved)
 	if type(saved.settings) ~= "table" then saved.settings = {} end
 	local s = saved.settings

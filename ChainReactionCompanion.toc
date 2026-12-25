@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Chain Reaction Companion
 ## Title-ruRU: CR Компаньон
-## Notes: Chain Reaction's guild tool (/cr). Combat logging in raids and dungeons as set; the master looter's loot window and rolls by SR > MS+1 > OS with reserves from cr.danpiel.net; the site's raids, signing up for them in game with soft reserves, closing their reserves and sign-up invites; the guild's roster, bank and calendar for the site; settings in /cr config or /daddons.
-## Version: 1.22.1
+## Notes: Chain Reaction's guild tool (/cr). Sign up for the guild's raids in game: the answer, the spec, the soft reserves, who goes. For officers: the sign-ups, the gathering, the loot panel with rolls by SR > MS+1 > OS and what was given out. Craft orders, combat logging, and the guild's roster, bank and calendar for cr.danpiel.net; settings in /cr config or /daddons.
+## Version: 2.0.0
 ## IconTexture: Interface\AddOns\ChainReactionCompanion\Media\Guild
 ## SavedVariables: ChainReactionCompanionDB, ChronicleCompanionForeverDB, ChainReactionCompanionGameData, ChainReactionCompanionMapShots, LibDanpielUIDB
 ## OptionalDeps: LibForeverProfessions
@@ -17,6 +17,7 @@ SavedData.lua
 LibDanpielUI.lua
 Locale.lua
 Style.lua
+Art.lua
 Options.lua
 ChainReactionCompanion.lua
 SyncStatus.lua
@@ -38,23 +39,22 @@ LootGame.lua
 InviteCore.lua
 InviteGame.lua
 SignupGame.lua
+UpdateCheck.lua
 RollGame.lua
 CraftGame.lua
 KillGame.lua
 GameDataGame.lua
 GameDataWindows.lua
 MapShots.lua
-LootUI.lua
-LootPopup.lua
-LootAsk.lua
-RollUI.lua
 GuildCore.lua
 GuildGame.lua
-GuildUI.lua
-SignupUI.lua
-GuestUI.lua
-RaidUI.lua
+Items.lua
+MainUI.lua
+MemberUI.lua
+LeadUI.lua
+LootPanel.lua
 CraftRecipes.lua
+RollUI.lua
 CraftUI.lua
 OptionsUI.lua
 SharedSettings.lua

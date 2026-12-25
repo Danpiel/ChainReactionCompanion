@@ -1,70 +1,50 @@
--- The Craft tab of the Chain Reaction window (/cr craft), everyone's: on the left the search of the guild's crafts
--- catalog, which searches as the player types, and the recipes found, each with the item it makes (icon, name in its
--- quality's colour, slot or kind, item level, the game's tooltip); on the right the order of the recipe picked (the
--- crafter, a note), the player's orders, and the orders made to them with the answers their status allows.
--- CraftGame.lua does the work (through an officer's addon with CR Sidekick for a member); LootUI.lua owns the window
--- and its tabs; the texts are Locale.lua's.
+-- The craft orders window (/cr craft, the hammer in the main window's title bar), everyone's, in three columns: the
+-- search of the guild's crafts catalog, which searches as the player types; the recipe picked, with what it needs, who
+-- makes it, a note and the button that orders it; and the orders made to the player, with their answers, over the
+-- player's own. CraftGame.lua does the work (through an officer's addon with CR Sidekick for a member).
 local _, addon = ...
-local Core, L, Style = addon.CraftCore, addon.L, addon.Style
+local Core, L, Style, Items = addon.CraftCore, addon.L, addon.Style, addon.Items
 local UI = {}
 addon.CraftUI = UI
 
-local CL = 270 -- the search's column
-local RX, RCW = CL + 14, Style.BW - CL - 28 -- the right side's left edge and width
-local CW = RCW - 2 * Style.PAD -- a card's content
-local RESULT_ROWS, RESULT_H, ORDER_ROWS, ROW_H = Style.Rows(6, 60), 56, Style.Rows(3, 60), 30
-local ICON = 34 -- a result's item icon
+local W, H, PAD = 960, 640, 14
+local LW, RW = 296, 280 -- the side columns; the middle has the rest
+local LIN, RIN = LW - 2 * PAD, RW - 2 * PAD
+local MPAD = 18
+local MW = W - LW - RW - 2 * MPAD
+local BODY = H - Style.BAR
+local REAGENTS = 7 -- rows of what a recipe needs at most
 -- The search as the player types: once the typing pauses (longer for a member, whose search goes to an officer as an
 -- addon message), from two letters or an item id.
 local LIVE_WAIT, LIVE_WAIT_MEMBER, LIVE_MIN = 0.25, 0.7, 2
-local CRAFTERS, CRAFTER_W, LABEL_W = 4, 92, 64
-local ACT_W = 72
-local STATUS_COLORS = { open = "warn", accepted = "info", done = "good", declined = "bad", cancelled = "dim" }
-local v -- the view, made when first shown
--- picked: the result whose order is being made, crafter its crafter chosen; notice: a line for the search card until
--- the next search or pick; offsets: how far each list is scrolled.
+local STATUS_COLORS = { open = "warn", accepted = "sr", done = "mint", declined = "rose", cancelled = "dim" }
+local f -- the window, made when first shown
+-- picked: the result whose order is being made, crafter its crafter chosen; notice: what came of the last order, {
+-- text, good }, until the next search or pick.
 local picked, crafter, notice
-local offsets = { results = 0, mine = 0, toMe = 0 }
 
-local function Craft()
-	return addon.Craft
+local function Craft() return addon.Craft end
+local function windows() return addon.Options.Get().windows end
+
+local function classOf(name)
+	local e = addon.Signup.RosterEntry(name)
+	return e and e.class
 end
 
-local function text(parent, font, width, color)
-	return Style.Text(parent, font, width, color)
-end
-
--- itemInfo is what the client knows of an item: { name, link, quality, level, slot, kind, icon }; an item it does not
--- know yet is asked for, and GET_ITEM_INFO_RECEIVED refreshes the view.
+-- itemInfo is what the client knows of an item: { name, link, quality, level }; an item it does not know yet is asked
+-- for, and GET_ITEM_INFO_RECEIVED refreshes the window.
 local function itemInfo(id)
 	if type(id) ~= "number" or id <= 0 then return {} end
 	local safe = addon.Loot.Safe
-	local name, link, quality, level, _, kind, sub, _, equip, icon = safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, id)
+	local name, link, quality, level = safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, id)
 	if not name and C_Item and C_Item.RequestLoadItemDataByID then safe(C_Item.RequestLoadItemDataByID, id) end
-	local slot = type(equip) == "string" and equip ~= "" and _G[equip] or nil
-	return { name = name, link = link, quality = quality, level = level, slot = type(slot) == "string" and slot or nil,
-		kind = sub or kind, icon = icon or (C_Item and C_Item.GetItemIconByID and safe(C_Item.GetItemIconByID, id)) }
+	return { name = name, link = link, quality = quality, level = level }
 end
 
--- itemName is a recipe's item name in its quality's colour: the client's name, else the site's.
-local function itemName(r, info)
-	local name = info.name or (r.name ~= "" and r.name) or r.nameEn or "?"
-	local c = type(ITEM_QUALITY_COLORS) == "table" and info.quality and ITEM_QUALITY_COLORS[info.quality]
-	if type(c) == "table" and type(c.hex) == "string" then return c.hex .. name .. "|r" end
-	return Style.Color("gold", name)
-end
-
--- kindLine is what a recipe's item is: the slot (and the kind, cloth or leather), the item level, the profession.
-local function kindLine(info, prof)
-	local parts = {}
-	if info.slot then
-		parts[1] = info.kind and info.kind ~= info.slot and (info.slot .. ", " .. info.kind) or info.slot
-	elseif info.kind then
-		parts[1] = info.kind
-	end
-	if (info.level or 0) > 1 then parts[#parts + 1] = string.format(L.CRAFT_ILVL, info.level) end
-	if prof ~= "" then parts[#parts + 1] = prof end
-	return table.concat(parts, " · ")
+-- recipeName is a recipe's name as the client has its item, else the site's; its colour.
+local function recipeName(r, info)
+	local name = info.name or r.name ~= "" and r.name or r.nameEn or "?"
+	return name, info.quality and Style.QualityColor(info.quality) or "text"
 end
 
 local function profession(item)
@@ -73,257 +53,317 @@ local function profession(item)
 	return name or ""
 end
 
--- stateText is where an order or answer off the site stands: waiting to go, with an officer, waiting for this
--- computer's /reload, refused.
-local function stateText(state, officer)
-	if state == "pending" then return Style.Color("warn", L.CRAFT_STATE.pending) end
-	if state == "saved" then return Style.Color("info", L.CRAFT_STATE.saved) end
-	if state == "refused" then return Style.Color("bad", L.CRAFT_STATE.refused) end
-	return Style.Color("info", officer and string.format(L.CRAFT_STATE_AT, officer) or L.CRAFT_STATE.handed)
-end
-
--- statusText is an order's status: the site's (and the player's answer on its way), or where it stands off the site.
-local function statusText(item)
-	if item.id == 0 then return stateText(item.state, item.officer) end
-	local s = Style.Color(STATUS_COLORS[item.status] or "muted", L.CRAFT_STATUS[item.status] or item.status or "?")
-	if item.move then
-		s = s .. " · " .. string.format(L.CRAFT_MOVE, L.CRAFT_STATUS[item.move.Status] or item.move.Status,
-			stateText(item.move.state, item.move.officer))
-	end
-	return s
-end
-
-local function crafterLine(r)
-	local out = {}
+-- makers are a recipe's crafters but the player: { name, slug, skill }.
+local function makers(r)
+	local out, me = {}, Craft().View().me
 	for _, c in ipairs(r.crafters or {}) do
-		out[#out + 1] = addon.CraftRecipes.SkillText(r, c)
+		if not Core.Same(c.name, me) then out[#out + 1] = c end
 	end
-	return table.concat(out, " · ")
+	return out
 end
 
--- Lists ----------------------------------------------------------------------------------------------------------------
-
-local function scroller(list)
-	return function(_, delta)
-		offsets[list] = math.max(0, (offsets[list] or 0) - delta)
-		UI.Refresh()
+local function crafterName(r, slug)
+	for _, c in ipairs(r.crafters or {}) do
+		if c.slug == slug then return c.name end
 	end
 end
 
--- orderRow is a row of the player's orders or of those made to them: two lines, and up to two buttons on the right.
-local function orderRow(parent, prev, first, list)
-	local row = CreateFrame("Frame", nil, parent)
-	row:SetSize(CW, ROW_H)
-	row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, first and -6 or 0)
-	row.name = text(row, "GameFontHighlightSmall", CW - ACT_W - 8)
-	row.name:SetPoint("TOPLEFT", 0, -2)
-	row.name:SetWordWrap(false)
-	row.detail = text(row, "GameFontHighlightSmall", CW - ACT_W - 8, "dim")
-	row.detail:SetPoint("BOTTOMLEFT", 0, 3)
-	row.detail:SetWordWrap(false)
-	local function act(self)
-		if self.action then self.action() end
-	end
-	row.a = Style.Button(row, "", ACT_W, act, nil, 20)
-	row.a:SetPoint("RIGHT", 0, 0)
-	row.b = Style.Button(row, "", ACT_W, act, nil, 20)
-	row.b:SetPoint("RIGHT", row.a, "LEFT", -4, 0)
-	row:EnableMouseWheel(true)
-	row:SetScript("OnMouseWheel", scroller(list))
-	return row
+-- Orders in words --------------------------------------------------------------------------------------------------------
+
+-- status is where an order stands: a word and its colour. What did not get to the site yet is told as the player's
+-- answer all the same: the way there is the officers' business.
+local function status(item)
+	if item.state == "refused" then return L.CRAFT_STATE.refused, "rose" end
+	if item.id == 0 then return item.state == "pending" and L.CRAFT_STATE.pending or L.CRAFT_STATUS.open, "warn" end
+	local st = item.move and item.move.state ~= "refused" and item.move.Status or item.status
+	return L.CRAFT_STATUS[st] or st or "?", STATUS_COLORS[st] or "muted"
 end
 
--- setActions shows a row's buttons ({ { label, kind, action } }, at most two, the first rightmost) and fits its text
--- to them.
-local function setActions(row, actions)
-	for i, b in ipairs({ row.a, row.b }) do
-		local a = actions[i]
-		b.action = a and a.action or nil
-		if a then
-			b:SetText(a.label)
-			b:SetLook(a.kind)
+-- detail is an order's second line: where it stands, with whom, the note, and why it was refused.
+local function detail(item, who, prefix)
+	local word, color = status(item)
+	local parts = { prefix .. Style.ClassText(who or "?", classOf(who)) }
+	if (item.note or "") ~= "" then parts[#parts + 1] = string.format(L.QUOTED, item.note) end
+	local why = item.state == "refused" and item.why or item.move and item.move.state == "refused" and item.move.why
+	if why then parts[#parts + 1] = Style.Color("rose", L.CRAFT_WHY[why] or tostring(why)) end
+	return Style.Color(color, word) .. ", " .. table.concat(parts, ", ")
+end
+
+-- mineActions are the buttons of one of the player's orders: cancel one on the site while its status allows it (and
+-- no cancel is on its way), take back one off the site that no officer keeps.
+local function mineActions(item, view)
+	if item.id > 0 then
+		if Core.Allowed(item.order, "cancelled", view.me) and not (item.move and item.move.Status == "cancelled") then
+			return { { L.CRAFT_CANCEL, "ghost", function() Craft().Move(item.id, "cancelled") end } }
 		end
-		b:SetShown(a ~= nil)
+		return {}
 	end
-	local w = CW - #actions * (ACT_W + 4) - 4
-	row.name:SetWidth(w)
-	row.detail:SetWidth(w)
+	if item.key and (item.state == "pending" or item.state == "refused" or item.state == "saved") then
+		return { { item.state == "refused" and L.CRAFT_REMOVE or L.CRAFT_CANCEL, "ghost",
+			function() Craft().Withdraw(item.key) end } }
+	end
+	return {}
+end
+
+-- toMeActions are the answers an order made to the player allows: take it, mark it done, decline it; not the one on
+-- its way already. «Сделано» comes once the order is taken, on the site or by a «Взять» on its way (the site takes
+-- done from open too, so the two merged in one record still land), so an order has two buttons at most.
+local function toMeActions(item, view)
+	local out = {}
+	if item.id == 0 then return out end
+	local taken = (item.order and item.order.status == "accepted") or (item.move and item.move.Status == "accepted")
+	for _, a in ipairs({ { "accepted", L.CRAFT_ACCEPT, "gold" }, { "done", L.CRAFT_DONE, "gold" },
+		{ "declined", L.CRAFT_DECLINE, "plain" } }) do
+		local st = a[1]
+		if (st ~= "done" or taken) and Core.Allowed(item.order, st, view.me) and not (item.move and item.move.Status == st) then
+			out[#out + 1] = { a[2], a[3], function() Craft().Move(item.id, st) end }
+		end
+	end
+	return out
 end
 
 -- Building ---------------------------------------------------------------------------------------------------------------
 
--- card is a card on the right, h high under anchor (the side's top when nil), with a header.
-local function card(icon, label, h, anchor)
-	local c = Style.Box(v, RCW, h)
-	if anchor then c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -Style.GAP) else c:SetPoint("TOPLEFT", v, "TOPLEFT", RX, -12) end
-	c.head = Style.Head(c, icon, label, CW)
-	c.head:SetPoint("TOPLEFT", Style.PAD, -Style.PADY)
-	return c
+local function heading(parent, s, size)
+	local fs = Style.Text(parent, size or 17, "text", "bold")
+	fs:SetText(s)
+	return fs
 end
 
-local function build(f)
-	v = CreateFrame("Frame", nil, f.body)
-	v:SetAllPoints(f.body)
-	v:Hide()
-	local rule = Style.Rule(v, true)
-	rule:SetPoint("TOPLEFT", v, "TOPLEFT", CL, 0)
-	rule:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", CL, 0)
-
-	-- The search, on the left: a field and its button, a status line, the recipes found.
-	v.searchHeader = Style.Head(v, "craft", L.CRAFT_SEARCH_HEADER, CL - 20)
-	v.searchHeader:SetPoint("TOPLEFT", 10, -10)
-	Style.Info(v.searchHeader, L.CRAFT_HINT)
-	v.searchHeader.right:SetPoint("RIGHT", -22, 0)
-	v.box = Style.Edit(v, CL - 20, function() end)
-	v.box:SetMaxLetters(Core.QUERY_MAX)
-	v.box:SetPoint("TOPLEFT", v.searchHeader, "BOTTOMLEFT", 0, -8)
-	v.box:SetScript("OnEnterPressed", function(self)
+local function buildSearch()
+	local p = CreateFrame("Frame", nil, f)
+	p:SetSize(LIN, BODY - 2 * PAD)
+	p:SetPoint("TOPLEFT", PAD, -(Style.BAR + PAD))
+	f.search = p
+	heading(p, L.CRAFT_SEARCH_HEADER):SetPoint("TOPLEFT")
+	f.box = Style.Edit(p, LIN, 38, nil, nil, L.CRAFT_SEARCH_GHOST)
+	f.box:SetMaxLetters(Core.QUERY_MAX)
+	f.box:SetPoint("TOPLEFT", 0, -26)
+	f.box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
 		UI.Search(self:GetText())
 	end)
-	v.box:SetScript("OnTextChanged", function(self, user)
-		if user then UI.Typed(self:GetText()) end
+	f.box:SetScript("OnTextChanged", function(_, user)
+		if user then UI.Typed() end
 	end)
-	v.status = text(v, "GameFontHighlightSmall", CL - 20, "dim")
-	v.status:SetPoint("TOPLEFT", v.box, "BOTTOMLEFT", 0, -6)
-	v.status:SetHeight(28)
-	v.status:SetJustifyV("TOP")
-	v.results = {}
-	local prev = v.status
-	for i = 1, RESULT_ROWS do
+	f.status = Style.Text(p, 12, "dim", nil, LIN, true)
+	f.status:SetPoint("TOPLEFT", 0, -72)
+	f.results = Style.Scroll(p, LIN, BODY - 2 * PAD - 110)
+	f.results:SetPoint("TOPLEFT", 0, -110)
+	local w = LIN - 8
+	f.rows = Style.Pool(function()
 		-- A click picks the recipe; a shift-click puts the item's link in the chat.
-		local row = Style.Item(v, CL - 20, RESULT_H - 4, function(self)
-			local r = self.result
-			if not r then return end
-			local link = itemInfo(r.item).link
-			if link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
-				v.box:ClearFocus()
-				ChatEdit_InsertLink(link)
-				return
-			end
-			UI.Pick(r)
+		local b = Style.Pick(f.results.child, w, 50, function(self)
+			if self:ModifiedClick() then return end
+			UI.Pick(self.result)
 		end)
-		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -4)
-		row.icon = row:CreateTexture(nil, "ARTWORK")
-		row.icon:SetSize(ICON, ICON)
-		row.icon:SetPoint("LEFT", 8, 0)
-		row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		Style.Round(row, row.icon, Style.C.edge, 1, 4, "BORDER", 0, -1)
-		local tw = CL - 20 - 8 - ICON - 8 - 8
-		row.name = text(row, "GameFontHighlightSmall", tw)
-		row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 4)
-		row.name:SetWordWrap(false)
-		row.about = text(row, "GameFontHighlightSmall", tw, "muted")
-		row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
-		row.about:SetWordWrap(false)
-		row.who = text(row, "GameFontHighlightSmall", tw, "dim")
-		row.who:SetPoint("TOPLEFT", row.about, "BOTTOMLEFT", 0, -2)
-		row.who:SetWordWrap(false)
-		-- The game's own tooltip of the item, and who crafts it.
-		Style.Tooltip(row, function(self, tt)
+		b:SetGround("raised", 0.82, 0.1)
+		b.icon = Style.ItemIcon(b, 34)
+		b.icon:SetPoint("LEFT", 8, 0)
+		b.name = Style.Text(b, 14, "text", "bold", w - 62)
+		b.name:SetPoint("TOPLEFT", 52, -8)
+		b.who = Style.Text(b, 12, "dim", nil, w - 62)
+		b.who:SetPoint("BOTTOMLEFT", 52, 8)
+		-- The game's own tooltip of the item, and what the recipe is (CraftRecipes.lua).
+		Style.Tooltip(b, function(self, tt)
 			local r = self.result
-			if not r then return end
 			if (r.item or 0) <= 0 or not pcall(tt.SetHyperlink, tt, "item:" .. r.item) then
 				tt:AddLine(r.name ~= "" and r.name or r.nameEn or "?")
 			end
-			local who = crafterLine(r)
-			if who ~= "" then
-				tt:AddLine(" ")
-				tt:AddLine(string.format(L.CRAFT_TT_CRAFTERS, who), 1, 1, 1, true)
-			end
 			addon.CraftRecipes.AddTooltip(tt, r)
 		end)
-		row:EnableMouseWheel(true)
-		row:SetScript("OnMouseWheel", scroller("results"))
-		v.results[i] = row
-		prev = row
-	end
+		function b:ModifiedClick()
+			local link = self.result and itemInfo(self.result.item).link
+			if not link or not IsModifiedClick or not IsModifiedClick() then return false end
+			f.box:ClearFocus()
+			if HandleModifiedItemClick then HandleModifiedItemClick(link) end
+			return true
+		end
+		return b
+	end)
+end
 
-	-- The order of the recipe picked: whom from, a note, the order itself; a hint until one is picked.
-	local p = card("craft", "", 26 + 3 * 30 + 16 + 2 * Style.PADY)
-	v.pick = p
-	p.hint = text(p, "GameFontHighlightSmall", CW, "dim")
-	p.hint:SetPoint("TOPLEFT", p.head, "BOTTOMLEFT", 0, -8)
-	p.form = CreateFrame("Frame", nil, p)
-	p.form:SetAllPoints(p)
-	p.crafterLabel = Style.Label(p.form, L.CRAFT_CRAFTER, LABEL_W - 6)
-	p.crafterLabel:SetPoint("TOPLEFT", p.head, "BOTTOMLEFT", 0, -6)
-	p.crafters = {}
-	for i = 1, CRAFTERS do
-		local b = Style.Button(p.form, "", CRAFTER_W, function(self)
+local function buildOrder()
+	local p = CreateFrame("Frame", nil, f)
+	p:SetSize(MW, BODY - 2 * MPAD)
+	p:SetPoint("TOPLEFT", LW + MPAD, -(Style.BAR + MPAD))
+	f.order = p
+	p.icon = Style.ItemIcon(p, 56)
+	p.icon:SetPoint("TOPLEFT")
+	p.name = Style.Text(p, 20, "text", "bold", MW - 70)
+	p.name:SetPoint("TOPLEFT", 70, -8)
+	p.about = Style.Text(p, 13, "muted", nil, MW - 70)
+	p.about:SetPoint("TOPLEFT", 70, -34)
+	local over = CreateFrame("Button", nil, p)
+	over:SetPoint("TOPLEFT")
+	over:SetSize(MW, 56)
+	Style.ItemHover(over, function()
+		return picked and (picked.item or 0) > 0 and { id = picked.item, link = itemInfo(picked.item).link } or nil
+	end)
+	over:SetScript("OnClick", function(self) self:ModifiedClick() end)
+	p.needs = Style.Text(p, 13, "muted", "bold")
+	p.needs:SetText(L.CRAFT_NEEDS)
+	p.reagents = Style.Pool(function()
+		local r = CreateFrame("Frame", nil, p)
+		r:SetSize(MW, 34)
+		r.rule = Style.Rule(r)
+		r.rule:SetPoint("TOPLEFT")
+		r.rule:SetPoint("TOPRIGHT")
+		r.icon = Style.ItemIcon(r, 24)
+		r.icon:SetPoint("LEFT")
+		r.name = Style.Text(r, 14, "text", nil, MW - 90)
+		r.name:SetPoint("LEFT", 34, 0)
+		r.count = Style.Text(r, 14, "text", "bold")
+		r.count:SetPoint("RIGHT")
+		Style.ItemHover(r, function() return r.id and { id = r.id } end)
+		return r
+	end)
+	p.whoHead = Style.Text(p, 13, "muted", "bold")
+	p.whoHead:SetText(L.CRAFT_WHO)
+	p.makers = Style.Scroll(p, MW + 8, 104)
+	local cw = (MW - 14) / 3
+	p.cards = Style.Pool(function()
+		local b = Style.Pick(p.makers.child, cw, 48, function(self)
 			crafter = self.slug
 			UI.Refresh()
-		end, nil, 24)
-		b:SetPoint("LEFT", p.crafterLabel, "LEFT", LABEL_W + (i - 1) * (CRAFTER_W + 4), 0)
-		p.crafters[i] = b
-	end
-	p.none = text(p.form, "GameFontHighlightSmall", CW - LABEL_W, "dim")
-	p.none:SetPoint("LEFT", p.crafterLabel, "LEFT", LABEL_W, 0)
-	p.noteLabel = Style.Label(p.form, L.CRAFT_NOTE, LABEL_W - 6)
-	p.noteLabel:SetPoint("TOPLEFT", p.crafterLabel, "BOTTOMLEFT", 0, -6)
-	p.note = Style.Edit(p.form, CW - LABEL_W, function() end)
+		end)
+		b.name = Style.Text(b, 14, "text", "bold", cw - 20)
+		b.name:SetPoint("TOPLEFT", 11, -8)
+		b.skill = Style.Text(b, 12, "muted", nil, cw - 20)
+		b.skill:SetPoint("BOTTOMLEFT", 11, 7)
+		return b
+	end)
+	p.alone = Style.Text(p, 14, "warn", nil, MW, true)
+	p.alone:SetText(L.CRAFT_NO_CRAFTER)
+	p.noteHead = Style.Text(p, 13, "muted", "bold")
+	p.noteHead:SetText(L.CRAFT_NOTE)
+	p.note = Style.Edit(p, MW, 38, nil, nil, L.CRAFT_NOTE_GHOST)
 	p.note:SetMaxLetters(Core.NOTE_MAX)
-	p.note:SetPoint("LEFT", p.noteLabel, "LEFT", LABEL_W, 0)
-	p.order = Style.Button(p.form, L.CRAFT_ORDER, 120, function() UI.Order() end, "primary", 24, "check")
-	p.order:SetPoint("TOPLEFT", p.noteLabel, "BOTTOMLEFT", LABEL_W, -6)
-	p.back = Style.Button(p.form, L.CRAFT_BACK, 90, function()
-		picked = nil
+	p.go = Style.Button(p, L.CRAFT_ORDER, MW, 44, function() UI.Order() end, "gold")
+	p.go:SetPoint("BOTTOMLEFT")
+	-- What came of the order, or the way in: find a recipe first.
+	local e = CreateFrame("Frame", nil, f)
+	e:SetSize(MW, BODY - 2 * MPAD)
+	e:SetPoint("TOPLEFT", LW + MPAD, -(Style.BAR + MPAD))
+	f.none = e
+	e.icon = Style.Icon(e, "craft", 36, "dim")
+	e.icon:SetPoint("CENTER", 0, 64)
+	e.title = Style.Text(e, 17, "text", "bold", MW - 20, true)
+	e.title:SetJustifyH("CENTER")
+	e.title:SetPoint("TOP", e, "CENTER", 0, 30)
+	e.text = Style.Text(e, 14, "muted", nil, MW - 40, true)
+	e.text:SetJustifyH("CENTER")
+	e.text:SetPoint("TOP", e.title, "BOTTOM", 0, -8)
+end
+
+-- orderCard is an order in the right column: the item, where it stands, and its buttons.
+local function orderCard(parent)
+	local w = RIN - 8
+	local c = Style.Card(parent, w, 60, 1, 10)
+	c.icon = Style.ItemIcon(c, 34)
+	c.icon:SetPoint("TOPLEFT", 11, -10)
+	c.name = Style.Text(c, 14, "text", "bold", w - 66)
+	c.name:SetPoint("TOPLEFT", 55, -9)
+	c.line = Style.Text(c, 12, "soft", nil, w - 66, true)
+	c.line:SetPoint("TOPLEFT", 55, -28)
+	c.a = Style.Button(c, "", 60, 32, function() c.acts[1][3]() end)
+	c.b = Style.Button(c, "", 60, 32, function() c.acts[2][3]() end)
+	function c:Set(item, line, acts)
+		-- An order names no item: its profession's icon stands for it.
+		self.icon:SetTexture(addon.CraftRecipes.ProfessionIcon(item.profession))
+		self.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		self.name:SetText(item.name ~= "" and item.name or "?")
+		self.line:SetText(line)
+		local y = 34 + math.max(16, math.ceil(self.line:GetStringHeight() or 16))
+		y = math.max(54, y)
+		self.acts = acts
+		local bw = #acts > 1 and (w - 28) / 2 or w - 22
+		for i, b in ipairs({ self.a, self.b }) do
+			local a = acts[i]
+			b:SetShown(a ~= nil)
+			if a then
+				b:SetWidth(bw)
+				b:SetLook(a[2])
+				b:SetText(a[1])
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", 11 + (i - 1) * (bw + 6), -y)
+			end
+		end
+		if #acts > 0 then y = y + 40 end
+		self:SetHeight(y + 2)
+		return y + 2
+	end
+	return c
+end
+
+local function buildLists()
+	local s = Style.Scroll(f, RIN, BODY - 2 * PAD)
+	s:SetPoint("TOPRIGHT", -PAD, -(Style.BAR + PAD))
+	f.lists = s
+	s.toMe = heading(s.child, L.CRAFT_TOME_HEADER)
+	s.mine = heading(s.child, L.CRAFT_MINE_HEADER)
+	s.toMeNone = Style.Text(s.child, 13, "dim", nil, RIN - 10, true)
+	s.mineNone = Style.Text(s.child, 13, "dim", nil, RIN - 10, true)
+	s.toMeCards = Style.Pool(function() return orderCard(s.child) end)
+	s.mineCards = Style.Pool(function() return orderCard(s.child) end)
+end
+
+local function create()
+	f = CreateFrame("Frame", "CRCraftWindow", UIParent)
+	f:SetSize(W, H)
+	Style.Window(f, L.TAB_CRAFT, { moved = function(frame) windows().craft = Style.Position(frame) end })
+	Style.Place(f, windows().craft, { "CENTER", 0, 20 })
+	f:Hide()
+	for _, x in ipairs({ LW, W - RW }) do
+		local line = Style.Fill(f, "white", 0.09, "BORDER", 0, false)
+		line:SetWidth(1)
+		line:SetPoint("TOPLEFT", x, -Style.BAR)
+		line:SetPoint("BOTTOMLEFT", x, 1)
+	end
+	buildSearch()
+	buildOrder()
+	buildLists()
+	-- Each showing asks for the player's orders.
+	f:SetScript("OnShow", function()
 		UI.Refresh()
-	end, nil, 24, "undo")
-	p.back:SetPoint("LEFT", p.order, "RIGHT", 6, 0)
-	p.how = text(p.form, "GameFontHighlightSmall", CW - LABEL_W, "dim")
-	p.how:SetPoint("TOPLEFT", p.order, "BOTTOMLEFT", 0, -5)
-	p.how:SetWordWrap(false)
-
-	-- The player's orders, newest first.
-	local listH = 18 + 6 + ORDER_ROWS * ROW_H + 2 * Style.PADY
-	local mine = card("awards", L.CRAFT_MINE_HEADER, listH, p)
-	v.mineHeader = mine.head
-	v.mineEmpty = text(mine, "GameFontHighlightSmall", CW, "dim")
-	v.mineEmpty:SetPoint("TOPLEFT", v.mineHeader, "BOTTOMLEFT", 0, -8)
-	v.mine = {}
-	prev = v.mineHeader
-	for i = 1, ORDER_ROWS do
-		v.mine[i] = orderRow(mine, prev, i == 1, "mine")
-		prev = v.mine[i]
-	end
-
-	-- The orders made to the player, newest first.
-	local toMe = card("done", L.CRAFT_TOME_HEADER, listH, mine)
-	v.toMeHeader = toMe.head
-	v.toMeEmpty = text(toMe, "GameFontHighlightSmall", CW, "dim")
-	v.toMeEmpty:SetPoint("TOPLEFT", v.toMeHeader, "BOTTOMLEFT", 0, -8)
-	v.toMe = {}
-	prev = v.toMeHeader
-	for i = 1, ORDER_ROWS do
-		v.toMe[i] = orderRow(toMe, prev, i == 1, "toMe")
-		prev = v.toMe[i]
-	end
+		Craft().Opened()
+	end)
 end
 
 -- A shift-click on an item while the search field is active searches by that item.
 if type(hooksecurefunc) == "function" and type(ChatEdit_InsertLink) == "function" then
 	hooksecurefunc("ChatEdit_InsertLink", function(link)
-		if not v or not v:IsShown() or not v.box:HasFocus() then return end
+		if not f or not f:IsShown() or not f.box:HasFocus() then return end
 		if type(link) ~= "string" or not link:find("item:%d") then return end
-		v.box:SetText(link:match("%[(.-)%]") or "")
-		v.box:ClearFocus()
+		f.box:SetText(link:match("%[(.-)%]") or "")
+		f.box:ClearFocus()
 		UI.Search(link)
 	end)
 end
 
--- The view's calls -------------------------------------------------------------------------------------------------------
-
--- Attach shows or hides the view in the window f, making it the first time; each showing asks for the player's orders.
-function UI.Attach(f, shown)
-	if shown and not v then build(f) end
-	if not v then return end
-	v:SetShown(shown)
-	if shown and Craft() then Craft().Opened() end
-end
+-- The window's calls -----------------------------------------------------------------------------------------------------
 
 function UI.Shown()
-	return v ~= nil and v:IsShown()
+	return f ~= nil and f:IsShown() and true or false
+end
+
+function UI.Show()
+	if not f then create() end
+	if f:IsShown() then UI.Refresh() else f:Show() end
+	f:Raise()
+end
+
+function UI.Toggle()
+	if UI.Shown() then f:Hide() else UI.Show() end
+end
+
+function UI.Frame()
+	return f
+end
+
+-- ToAnswer is how many orders made to the player wait for their answer (the main window's badge).
+function UI.ToAnswer()
+	return Craft() and Core.Waiting(Craft().View()) or 0
 end
 
 -- letters counts a text's characters, not its bytes (Cyrillic takes two).
@@ -339,8 +379,8 @@ function UI.Typed()
 	typed = typed + 1
 	local mine = typed
 	local function go()
-		if mine ~= typed or not v or not v:IsShown() then return end
-		local s = v.box:GetText() or ""
+		if mine ~= typed or not UI.Shown() then return end
+		local s = f.box:GetText() or ""
 		local text, item = Core.Query(s)
 		local cur = Craft().View().search
 		if text == "" and item <= 0 then
@@ -358,19 +398,21 @@ end
 -- Search searches the catalog (CraftGame.Search) for what the player typed or a link, showing it in the field.
 function UI.Search(s)
 	typed = typed + 1 -- a search now: the one waiting for the typing to pause is not needed
-	picked, notice, offsets.results = nil, nil, 0
-	if v and not v.box:HasFocus() and type(s) == "string" and not s:find("item:%d") then v.box:SetText(s) end
+	notice = nil
+	if f and not f.box:HasFocus() and type(s) == "string" and not s:find("item:%d") then f.box:SetText(s) end
+	if f then f.results:Go(0) end
 	Craft().Search(s)
 end
 
 -- Pick starts the order of a result: its first crafter other than the player is chosen.
 function UI.Pick(r)
-	picked, notice, crafter = r, nil, nil
-	local me = Craft().View().me
-	for _, c in ipairs(r.crafters or {}) do
-		if not crafter and not Core.Same(c.name, me) then crafter = c.slug end
+	picked, notice = r, nil
+	local first = makers(r)[1]
+	crafter = first and first.slug or nil
+	if f then
+		f.order.note:SetText("")
+		f.order.makers:Go(0)
 	end
-	if v then v.pick.note:SetText("") end
 	UI.Refresh()
 end
 
@@ -378,176 +420,192 @@ end
 function UI.Order()
 	if not picked then return end
 	local r = picked
-	local ok, why = Craft().Order(r, crafter, v.pick.note:GetText())
+	f.order.note:ClearFocus()
+	local ok, why = Craft().Order(r, crafter, f.order.note:GetText())
 	if ok then
-		local name = crafter
-		for _, c in ipairs(r.crafters or {}) do
-			if c.slug == crafter then name = c.name end
-		end
-		picked, notice = nil, Style.Color("good", string.format(L.CRAFT_ORDERED, r.name or "?", name or "?"))
+		picked = nil
+		notice = { good = true, text = string.format(L.CRAFT_ORDERED, recipeName(r, itemInfo(r.item)),
+			crafterName(r, crafter) or crafter or "?") }
 	else
-		notice = Style.Color("bad", L.CRAFT_WHY[why] or tostring(why))
+		notice = { text = L.CRAFT_WHY[why] or tostring(why) }
 	end
 	UI.Refresh()
 end
 
 -- Refresh ------------------------------------------------------------------------------------------------------------------
 
--- searchStatus is the search card's line.
+-- searchStatus is the line under the search field.
 local function searchStatus(view)
 	local s = view.search
-	if notice then return notice end
-	if view.relay and view.recipes == 0 then return L.CRAFT_NO_CATALOG end
-	if not s then return (view.relay or view.officer) and L.CRAFT_SEARCH_HINT or L.CRAFT_NO_OFFICER end
-	if s.state == "none" then return L.CRAFT_NO_OFFICER end
-	if s.state == "asking" then return string.format(L.CRAFT_ASKING, s.from or "?") end
-	if s.state == "timeout" then return string.format(L.CRAFT_TIMEOUT, s.from or "?") end
-	if s.total == 0 then return L.CRAFT_NOTHING end
-	if s.total > #s.results then return string.format(L.CRAFT_FOUND_MORE, s.total, #s.results) end
+	if view.relay and view.recipes == 0 then return L.CRAFT_NO_CATALOG, "warn" end
+	if not s then
+		if view.relay or view.officer then return L.CRAFT_SEARCH_HINT end
+		return L.CRAFT_NO_OFFICER, "warn"
+	end
+	if s.state == "none" then return L.CRAFT_NO_OFFICER, "warn" end
+	if s.state == "asking" then return L.CRAFT_ASKING end
+	if s.state == "timeout" then return L.CRAFT_TIMEOUT, "warn" end
+	if s.total == 0 then return L.CRAFT_NOTHING, "warn" end
+	if s.total > #s.results then return string.format(L.CRAFT_FOUND_MORE, #s.results, s.total) end
 	return string.format(L.CRAFT_FOUND, s.total)
 end
 
 local function refreshSearch(view)
-	v.status:SetText(searchStatus(view))
+	local text, color = searchStatus(view)
+	f.status:SetText(text)
+	f.status:SetColor(color or "dim")
 	local s = view.search
 	local list = s and s.state == "done" and s.results or {}
-	v.status:SetHeight(#list > 0 and 28 or 0) -- with no results the hint may take the lines it needs
-	v.pick.form:SetShown(picked ~= nil)
-	v.pick.hint:SetShown(picked == nil)
-	v.pick.head:SetText(picked and L.CRAFT_ORDER_HEADER or L.CRAFT_ORDER_HEADER_NONE)
-	v.pick.hint:SetText(L.CRAFT_PICK_HINT)
-	local most = math.max(0, #list - RESULT_ROWS)
-	offsets.results = math.min(offsets.results, most)
-	v.searchHeader.right:SetText(#list > RESULT_ROWS
-		and string.format(L.CRAFT_SCROLL, offsets.results + 1, offsets.results + RESULT_ROWS, #list) or "")
-	for i, row in ipairs(v.results) do
-		local r = list[offsets.results + i]
-		row.result = r or nil
-		row:SetSelected(r ~= nil and picked ~= nil and (r == picked or (r.id ~= nil and r.id == picked.id)))
-		if r then
-			local prof = profession({ profession = r.profession, professionName = s.professions[r.profession] })
-			local info = itemInfo(r.item)
-			row.icon:SetTexture(info.icon or 134400)
-			row.name:SetText(itemName(r, info))
-			row.about:SetText(kindLine(info, prof))
-			row.who:SetText(crafterLine(r))
-			row:Show()
-		else
-			row:Hide()
-		end
+	for i, r in ipairs(list) do
+		local b = f.rows:Get(i)
+		local info = itemInfo(r.item)
+		local name, tone = recipeName(r, info)
+		b.result = r
+		b.icon:Set(r.item)
+		b.name:SetText(name)
+		b.name:SetColor(tone)
+		local who = {}
+		for _, c in ipairs(r.crafters or {}) do who[#who + 1] = c.name end
+		b.who:SetText(table.concat(who, ", "))
+		b:SetPicked(picked ~= nil and (r == picked or r.id ~= nil and r.id == picked.id))
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", 0, -(i - 1) * 55)
 	end
-	if not picked then return end
-	local p, me = v.pick, view.me
-	local prof = profession({ profession = picked.profession, professionName = s and s.professions[picked.profession] })
-	p.head:SetText(string.format(L.CRAFT_ORDER_OF, itemName(picked, itemInfo(picked.item)))
-		.. (prof ~= "" and Style.Color("dim", " · " .. prof) or ""))
-	p.how:SetText(view.relay and L.CRAFT_PICK_RELAY or L.CRAFT_PICK_MEMBER)
-	local shown = 0
-	for _, c in ipairs(picked.crafters or {}) do
-		if shown < CRAFTERS and not Core.Same(c.name, me) then
-			shown = shown + 1
-			local b = p.crafters[shown]
-			b.slug = c.slug
-			b:SetText(addon.CraftRecipes.SkillText(picked, c))
-			b:SetLook(c.slug == crafter and "primary" or nil)
-			b:Show()
-		end
-	end
-	for i = shown + 1, CRAFTERS do p.crafters[i]:Hide() end
-	p.none:SetText(shown == 0 and L.CRAFT_NO_CRAFTER or "")
-	p.order:SetEnabled(shown > 0 and crafter ~= nil)
+	f.rows:Rest(#list)
+	f.results:SetContent(#list * 55)
 end
 
--- mineActions are the buttons of one of the player's orders: cancel one on the site while its status allows it (and
--- no cancel is on its way), take back one off the site that no officer keeps.
-local function mineActions(item, view)
-	if item.id > 0 then
-		if Core.Allowed(item.order, "cancelled", view.me) and not (item.move and item.move.Status == "cancelled") then
-			return { { label = L.CRAFT_CANCEL, kind = nil, action = function() Craft().Move(item.id, "cancelled") end } }
-		end
-		return {}
+local function refreshOrder(view)
+	local p = f.order
+	p:SetShown(picked ~= nil)
+	f.none:SetShown(picked == nil)
+	if not picked then
+		local good = notice and notice.good
+		f.none.icon:SetTexture(Style.IconPath(good and "check" or "craft"))
+		f.none.icon:SetVertexColor(Style.RGB(good and "mint" or "dim"))
+		f.none.title:SetText(good and notice.text or L.CRAFT_PICK_TITLE)
+		f.none.title:SetColor(good and "mint" or "text")
+		f.none.text:SetText(good and L.CRAFT_ORDERED_HINT or L.CRAFT_PICK_HINT)
+		return
 	end
-	if item.key and (item.state == "pending" or item.state == "refused" or item.state == "saved") then
-		return { { label = item.state == "refused" and L.CRAFT_REMOVE or L.CRAFT_CANCEL,
-			action = function() Craft().Withdraw(item.key) end } }
+	local s = view.search
+	local info = itemInfo(picked.item)
+	local name, tone = recipeName(picked, info)
+	p.icon:Set(picked.item)
+	p.name:SetText(name)
+	p.name:SetColor(tone)
+	local about = { profession({ profession = picked.profession,
+		professionName = s and s.professions[picked.profession] }) }
+	local kind = (picked.item or 0) > 0 and Items.Kind(picked.item) or ""
+	if kind ~= "" then about[#about + 1] = kind end
+	if (info.level or 0) > 1 then about[#about + 1] = string.format(L.CRAFT_ILVL, info.level) end
+	p.about:SetText(table.concat(about, " · "))
+
+	local y = 74
+	local needs = addon.CraftRecipes.Reagents(picked)
+	p.needs:SetShown(#needs > 0)
+	if #needs > 0 then
+		p.needs:ClearAllPoints()
+		p.needs:SetPoint("TOPLEFT", 0, -y)
+		y = y + 20
 	end
-	return {}
+	local n = math.min(#needs, REAGENTS)
+	for i = 1, n do
+		local r, it = p.reagents:Get(i), needs[i]
+		r.id = it.id
+		r.icon:Set(it.id)
+		r.name:SetText(itemInfo(it.id).name or string.format(L.ITEM, it.id))
+		r.count:SetText(tostring(it.count))
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 0, -y)
+		y = y + 34
+	end
+	p.reagents:Rest(n)
+	if n > 0 then y = y + 14 end
+
+	p.whoHead:ClearAllPoints()
+	p.whoHead:SetPoint("TOPLEFT", 0, -y)
+	y = y + 22
+	local list, cw = makers(picked), (MW - 14) / 3
+	for i, c in ipairs(list) do
+		local b = p.cards:Get(i)
+		b.slug = c.slug
+		b.name:SetText(c.name)
+		b.name:SetTextColor(Style.RGB(Style.ClassColor(classOf(c.name))))
+		b.skill:SetText((c.skill or 0) > 0 and string.format(L.CRAFT_SKILL, c.skill) or "")
+		b:SetPicked(c.slug == crafter)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", (i - 1) % 3 * (cw + 7), -math.floor((i - 1) / 3) * 55)
+	end
+	p.cards:Rest(#list)
+	p.makers:SetShown(#list > 0)
+	p.alone:SetShown(#list == 0)
+	p.makers:ClearAllPoints()
+	p.makers:SetPoint("TOPLEFT", 0, -y)
+	p.alone:ClearAllPoints()
+	p.alone:SetPoint("TOPLEFT", 0, -y)
+	local rows = math.ceil(#list / 3)
+	p.makers:Resize(MW + 8, math.max(1, math.min(2, rows)) * 55 - 7)
+	p.makers:SetContent(rows * 55 - 7)
+	y = y + math.max(1, math.min(2, rows)) * 55 + 8
+
+	p.noteHead:SetShown(#list > 0)
+	p.note:SetShown(#list > 0)
+	p.noteHead:ClearAllPoints()
+	p.noteHead:SetPoint("TOPLEFT", 0, -y)
+	p.note:ClearAllPoints()
+	p.note:SetPoint("TOPLEFT", 0, -(y + 21))
+	if notice then
+		p.alone:SetShown(true)
+		p.alone:SetText(notice.text)
+		p.alone:ClearAllPoints()
+		p.alone:SetPoint("BOTTOMLEFT", p.go, "TOPLEFT", 0, 10)
+	else
+		p.alone:SetText(L.CRAFT_NO_CRAFTER)
+	end
+	local who = crafterName(picked, crafter)
+	p.go:SetText(who and string.format(L.CRAFT_ORDER_FROM, who) or L.CRAFT_ORDER)
+	p.go:SetEnabled(who ~= nil)
 end
 
--- toMeActions are the answers an order made to the player allows: take it, mark it done, decline it; not the one on
--- its way already. «Сделано» comes once the order is taken, on the site or by a «Взять» on its way (the site takes
--- done from open too, so the two merged in one record still land), so a row has two buttons at most.
-local function toMeActions(item, view)
-	local out = {}
-	if item.id == 0 then return out end
-	local taken = (item.order and item.order.status == "accepted") or (item.move and item.move.Status == "accepted")
-	for _, a in ipairs({
-		{ status = "accepted", label = L.CRAFT_ACCEPT, kind = "primary" },
-		{ status = "done", label = L.CRAFT_DONE, kind = "primary" },
-		{ status = "declined", label = L.CRAFT_DECLINE },
-	}) do
-		if (a.status ~= "done" or taken) and Core.Allowed(item.order, a.status, view.me)
-			and not (item.move and item.move.Status == a.status) then
-			local status = a.status
-			out[#out + 1] = { label = a.label, kind = a.kind, action = function() Craft().Move(item.id, status) end }
-		end
+local function refreshLists(view)
+	local s, y = f.lists, 0
+	local known = view.relay or view.at ~= nil
+	local function put(w, h)
+		w:ClearAllPoints()
+		w:SetPoint("TOPLEFT", 0, -y)
+		y = y + h
 	end
-	return out
-end
-
-local function detailLine(item, who)
-	local parts = { statusText(item) }
-	if who and who ~= "" then parts[#parts + 1] = who end
-	if item.state == "refused" and item.why then parts[#parts + 1] = L.CRAFT_WHY[item.why] or item.why end
-	if (item.note or "") ~= "" then parts[#parts + 1] = item.note end
-	return table.concat(parts, Style.Color("dim", " · "))
-end
-
-local function refreshList(rows, items, list, actions, who, emptyText, empty, header, view)
-	local most = math.max(0, #items - ORDER_ROWS)
-	offsets[list] = math.min(offsets[list], most)
-	header.right:SetText(#items > ORDER_ROWS
-		and string.format(L.CRAFT_SCROLL, offsets[list] + 1, offsets[list] + ORDER_ROWS, #items)
-		or (#items > 0 and tostring(#items) or ""))
-	empty:SetText(#items == 0 and emptyText or "")
-	for i, row in ipairs(rows) do
-		local item = items[offsets[list] + i]
-		if item then
-			local prof = profession(item)
-			row.name:SetText(Style.Color("text", item.name ~= "" and item.name or "?")
-				.. (prof ~= "" and Style.Color("dim", " · " .. prof) or ""))
-			row.detail:SetText(detailLine(item, who(item)))
-			setActions(row, actions(item, view))
-			row:Show()
-		else
-			row:Hide()
+	local function part(head, items, cards, none, empty, line, actions)
+		put(head, 28)
+		none:SetShown(#items == 0)
+		if #items == 0 then
+			none:SetText(known and empty or L.CRAFT_UNKNOWN)
+			put(none, math.max(18, math.ceil(none:GetStringHeight() or 18)) + 8)
 		end
+		for i, item in ipairs(items) do
+			local c = cards:Get(i)
+			put(c, c:Set(item, line(item), actions(item, view)) + 8)
+		end
+		cards:Rest(#items)
+		y = y + 10
 	end
+	part(s.toMe, view.toMe, s.toMeCards, s.toMeNone, L.CRAFT_TOME_EMPTY,
+		function(item) return detail(item, item.forName, L.CRAFT_FOR) end, toMeActions)
+	part(s.mine, view.mine, s.mineCards, s.mineNone, L.CRAFT_MINE_EMPTY,
+		function(item) return detail(item, item.crafterName, L.CRAFT_FROM) end, mineActions)
+	s:SetContent(y)
 end
 
 function UI.Refresh()
-	if not v or not v:IsShown() then return end
+	if not UI.Shown() then return end
 	local view = Craft().View()
 	refreshSearch(view)
-	local known = view.relay or view.at ~= nil
-	refreshList(v.mine, view.mine, "mine", mineActions,
-		function(item) return string.format(L.CRAFT_FROM, item.crafterName or "?") end,
-		known and L.CRAFT_MINE_EMPTY or L.CRAFT_UNKNOWN, v.mineEmpty, v.mineHeader, view)
-	refreshList(v.toMe, view.toMe, "toMe", toMeActions,
-		function(item) return string.format(L.CRAFT_FOR, item.forName or "?") end,
-		known and L.CRAFT_TOME_EMPTY or L.CRAFT_UNKNOWN, v.toMeEmpty, v.toMeHeader, view)
-	local waiting = 0
-	for _, item in ipairs(view.toMe) do
-		if item.status == "open" and not item.move then waiting = waiting + 1 end
-	end
-	if waiting > 0 then
-		addon.LootUI.SetStatus(Style.Color("warn", string.format(L.CRAFT_WAITING_FOOT, waiting)), "clock", "warn")
-	else
-		addon.LootUI.SetStatus(known and L.CRAFT_FOOT or L.CRAFT_UNKNOWN, "craft")
-	end
+	refreshOrder(view)
+	refreshLists(view)
 end
 
--- An item's data arrived from the server: the results show it (once for a burst).
+-- An item's data arrived from the server: the window shows it (once for a burst).
 local itemRefresh = false
 local events = CreateFrame("Frame")
 events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -558,5 +616,5 @@ events:SetScript("OnEvent", function()
 		itemRefresh = false
 		UI.Refresh()
 	end
-	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0.2, go) else go() end
+	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0.3, go) else go() end
 end)

@@ -1,193 +1,233 @@
--- The Settings tab of the /cr window (/cr config, right-click on the minimap icon), in two columns. Everyone's cards:
--- combat logging with the minimap icon and group invites on the left, the raid (the signup that opens by itself, the
--- roll window) on the right; under it the guild master's and officers' loot card (the loot window they give the loot
--- out in). Each card's hint sits in the tooltip of the "i" in its header. The game's own Options → AddOns list gets a
--- page that opens it. The values live in Options.lua and the loot data (LootGame.lua); LootUI.lua owns the window.
+-- The settings window (/cr config, right-click on the minimap icon, the gear in the windows' title bars): what a raider
+-- sees first, then the group invites, the combat log, and last the loot, for the guild master and officers only. A
+-- click changes a setting at once. The same settings are a page of the window Danpiel's addons share (/daddons,
+-- SharedSettings.lua). The values live in Options.lua and the loot data (LootGame.lua).
 local _, addon = ...
 local Options, Invite, L, Style = addon.Options, addon.InviteCore, addon.L, addon.Style
 local function Loot() return addon.Loot end
 local UI = {}
 addon.OptionsUI = UI
 
-local CW, SUB = Style.CW, 24 -- the content's width; how far the checks that depend on another stand to its right
-local v
-local checks = {}
+local W, H, PAD = 720, 600, 22
+local HEAD_W = 176 -- the sections' names
+local RW = W - 2 * PAD - HEAD_W - 8 -- and their rows
+local ROW_H, ROW_TALL = 42, 50
+local SEC_MIN, SEC_MAX, SEC_STEP = 5, 60, 5
+local f
 
-local function s()
-	return Options.Get()
-end
-
--- check adds a checkbox for a setting under anchor, x right of anchor's left edge; after(on) runs once it is stored.
-local function check(label, key, anchor, x, y, after)
-	local c = Style.Check(v, label, function() return s()[key] end, function(on)
-		s()[key] = on
-		if after then after(on) end
-		UI.Refresh()
-	end, CW - SUB)
-	c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -6)
-	checks[#checks + 1] = c
-	return c
-end
-
--- own adds a checkbox whose value lives somewhere else than Options.Get() (or is worked out), on parent (v by
--- default), x right of anchor's left edge.
-local function own(label, get, set, anchor, x, y, parent)
-	local c = Style.Check(parent or v, label, get, function(on)
-		set(on)
-		UI.Refresh()
-	end, CW - (x or 0))
-	c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -8)
-	checks[#checks + 1] = c
-	return c
-end
-
-local function settings()
-	return Loot().DB().Settings
-end
+local function s() return Options.Get() end
+local function settings() return Loot().DB().Settings end
+local function invites() return Options.AutoInvite(s(), Loot().IsOfficer()) end
 
 local function relog()
 	if addon.ReconcileLogging then addon.ReconcileLogging() end
 end
 
-local function section(icon, label, hint, anchor, dx, parent)
-	local h = Style.Section(parent or v, icon, label, anchor, nil, dx)
-	if hint then Style.Info(h, hint) end
-	return h
+-- Rows ----------------------------------------------------------------------------------------------------------------
+
+-- section starts a part of the window under the last one: its name at the left, note under it in small. Its rows are
+-- added by the functions below, which give each control to all (redrawn by Refresh; needs() says whether it is of use).
+local function section(title, note)
+	local g = CreateFrame("Frame", nil, f.scroll.child)
+	g:SetWidth(W - 2 * PAD - 8)
+	g.title = Style.Text(g, 15, "text", "bold", HEAD_W - 12)
+	g.title:SetPoint("TOPLEFT", 0, -25)
+	g.title:SetText(title)
+	if note then
+		g.note = Style.Text(g, 12, "warn", nil, HEAD_W - 12, true)
+		g.note:SetPoint("TOPLEFT", 0, -45)
+		g.note:SetText(note)
+	end
+	g.y = 12
+	g.rule = Style.Rule(g)
+	g.rule:SetPoint("BOTTOMLEFT")
+	g.rule:SetPoint("BOTTOMRIGHT")
+	f.sections[#f.sections + 1] = g
+	return g
 end
 
-local function build(f)
-	v = CreateFrame("Frame", nil, f.body)
-	v:SetAllPoints(f.body)
-	v:Hide()
-	local left, right = CreateFrame("Frame", nil, v), CreateFrame("Frame", nil, v)
-	left:SetSize(CW, 1)
-	left:SetPoint("TOPLEFT", Style.M + Style.PAD, -Style.M - Style.PADY)
-	right:SetSize(CW, 1)
-	right:SetPoint("TOPLEFT", 2 * Style.M + Style.COL + Style.PAD, -Style.M - Style.PADY)
+local function row(g, label, hint)
+	local r = CreateFrame("Frame", nil, g)
+	local h = hint and ROW_TALL or ROW_H
+	r:SetSize(RW, h)
+	r:SetPoint("TOPLEFT", HEAD_W, -g.y)
+	g.y = g.y + h
+	r.label = Style.Text(r, 14, "text")
+	r.label:SetPoint("LEFT", 0, hint and 9 or 0)
+	r.label:SetText(label)
+	if hint then
+		r.hint = Style.Text(r, 12, "dim", nil, RW - 70)
+		r.hint:SetPoint("LEFT", 0, -9)
+		r.hint:SetText(hint)
+	end
+	return r
+end
 
-	-- Combat logs: the switch, where it applies, and the minimap icon that shows it.
-	v.logHeader = Style.Section(v, "activity", L.OPT_LOG_HEADER, left, 1)
-	Style.Info(v.logHeader, L.OPT_LOG_HINT)
-	v.autoLog = check(L.OPT_AUTOLOG, "AutoLog", v.logHeader, 0, -8, relog)
-	v.logRaid = check(L.OPT_LOG_RAID, "LogRaid", v.autoLog, SUB, -4, relog)
-	v.logDungeon = check(L.OPT_LOG_DUNGEON, "LogDungeon", v.logRaid, 0, -2, relog)
-	v.logOther = check(L.OPT_LOG_OTHER, "LogOther", v.logDungeon, 0, -2, relog)
-	v.icon = own(L.OPT_ICON, function() return addon.Minimap and addon.Minimap.IsShown() end, function(on)
-		if addon.Minimap then addon.Minimap.SetShown(on) end
-	end, v.logOther, -SUB, -6)
-	Style.Card(v, v.logHeader, v.icon)
+local function keep(control, needs, r)
+	f.controls[#f.controls + 1] = { control = control, needs = needs, row = r }
+	return control
+end
 
-	-- Group invites: accepting the guild's, and inviting on a keyword (by rank until set: Options.AutoInvite).
-	v.invHeader = section("invite", L.OPT_INV_HEADER, L.OPT_INV_HINT, v.icon)
-	v.accept = check(L.OPT_ACCEPT, "AcceptGuild", v.invHeader, 0, -8)
-	v.autoInvite = own(L.OPT_AUTOINV, function() return Options.AutoInvite(s(), Loot().IsOfficer()) end,
-		function(on) s().AutoInvite = on end, v.accept, 0, -6)
-	v.keywordsLabel = Style.Text(v, "GameFontHighlightSmall", CW - SUB, "muted")
-	v.keywordsLabel:SetPoint("TOPLEFT", v.autoInvite, "BOTTOMLEFT", SUB, -9)
-	v.keywordsLabel:SetText(L.OPT_KEYWORDS)
-	v.keywords = Style.Edit(v, CW - SUB - 126, function(text)
-		s().Keywords = table.concat(Invite.Keywords(text), ", ")
+-- switch is a row with a switch at its end: get() and set(on), and what it needs.
+local function switch(g, label, hint, get, set, needs)
+	local r = row(g, label, hint)
+	local c = Style.Switch(r, get, function(on)
+		set(on)
+		UI.Refresh()
+	end)
+	c:SetPoint("RIGHT", 0, 0)
+	return keep(c, needs, r)
+end
+
+-- chips is a row with several small switches at its end: { { label, get, set }, ... }.
+local function chips(g, label, list, needs)
+	local r, out, x = row(g, label), {}, 0
+	for i = #list, 1, -1 do
+		local e = list[i]
+		local c = Style.Chip(r, e[1], e[2], function(on)
+			e[3](on)
+			UI.Refresh()
+		end)
+		c:SetPoint("RIGHT", -x, 0)
+		x = x + c:GetWidth() + 7
+		out[i] = keep(c, needs, r)
+	end
+	return out
+end
+
+-- key is a pair of functions over a setting of Options.Get(); after() runs once it is stored.
+local function key(name, after)
+	return function() return s()[name] end, function(on)
+		s()[name] = on
+		if after then after() end
+	end
+end
+
+-- lootKey is one over the loot data's settings, on until switched off.
+local function lootKey(name, after)
+	return function() return settings()[name] ~= false end, function(on)
+		settings()[name] = on
+		if after then after() end
+	end
+end
+
+-- logKinds sets which instances are logged; with none left the log's own switch is off, with one on it is on.
+local function logKind(name)
+	return function() return s().AutoLog and s()[name] == true end, function(on)
+		local st = s()
+		if not st.AutoLog then
+			-- It was off altogether: only what was clicked comes on.
+			for _, k in ipairs({ "LogRaid", "LogDungeon", "LogOther" }) do st[k] = false end
+		end
+		st[name] = on
+		st.AutoLog = (st.LogRaid or st.LogDungeon or st.LogOther) and true or false
+		relog()
+	end
+end
+
+-- Seconds changes how long the rolls last by a step.
+function UI.Seconds(delta)
+	settings().Seconds = math.max(SEC_MIN, math.min(SEC_MAX, Loot().Seconds() + delta))
+	UI.Refresh()
+end
+
+local function create()
+	f = CreateFrame("Frame", "CROptionsWindow", UIParent)
+	f:SetSize(W, H)
+	Style.Window(f, L.TAB_OPTIONS, { moved = function(frame) s().windows.options = Style.Position(frame) end })
+	Style.Place(f, s().windows.options, { "CENTER", 0, 20 })
+	f:Hide()
+	f.scroll = Style.Scroll(f, W - 2 * PAD, H - Style.BAR - 8)
+	f.scroll:SetPoint("TOPLEFT", PAD, -(Style.BAR + 4))
+	f.sections, f.controls = {}, {}
+
+	local g = section(L.OPT_RAID_HEADER)
+	f.autoSignup = switch(g, L.OPT_AUTOSIGNUP, L.OPT_AUTOSIGNUP_HINT, lootKey("AutoSignup"))
+	f.rollWindow = switch(g, L.OPT_ROLLWINDOW, nil, lootKey("RollWindow"))
+
+	g = section(L.OPT_INV_HEADER)
+	f.accept = switch(g, L.OPT_ACCEPT, nil, key("AcceptGuild"))
+	f.autoInvite = switch(g, L.OPT_AUTOINV, nil, invites, function(on) s().AutoInvite = on end)
+	local r = row(g, L.OPT_KEYWORDS)
+	f.keywords = Style.Edit(r, 210, 34, function(text)
+		local words = table.concat(Invite.Keywords(text), ", ")
+		s().Keywords = words ~= "" and words or Options.DEFAULT_KEYWORDS
 		UI.Refresh()
 	end, function() return s().Keywords end)
-	v.keywords:SetPoint("TOPLEFT", v.keywordsLabel, "BOTTOMLEFT", 0, -5)
-	v.default = Style.Button(v, L.OPT_DEFAULT, 120, function()
-		s().Keywords = Options.DEFAULT_KEYWORDS
-		v.keywords:ClearFocus()
-		UI.Refresh()
-	end, nil, 24, "undo")
-	v.default:SetPoint("LEFT", v.keywords, "RIGHT", 6, 0)
-	v.whisper = check(L.OPT_WHISPER, "InviteWhisper", v.keywords, 0, -8)
-	v.guildChat = check(L.OPT_GUILDCHAT, "InviteGuild", v.whisper, 0, -2)
-	v.guildOnly = check(L.OPT_GUILDONLY, "InviteGuildOnly", v.guildChat, 0, -2)
-	Style.Card(v, v.invHeader, v.guildOnly, SUB)
+	f.keywords:SetPoint("RIGHT", 0, 0)
+	keep(f.keywords, invites, r)
+	local where = chips(g, L.OPT_LISTEN, { { L.OPT_WHISPER, key("InviteWhisper") }, { L.OPT_GUILDCHAT, key("InviteGuild") } },
+		invites)
+	f.whisper, f.guildChat = where[1], where[2]
+	local get, set = key("InviteGuildOnly")
+	f.guildOnly = switch(g, L.OPT_GUILDONLY, nil, get, set, invites)
 
-	-- The raid: the signup that opens by itself (SignupGame.lua) and the roll window (RollUI.lua). Both live in the
-	-- loot data.
-	v.raidHeader = Style.Section(v, "raid", L.OPT_RAID_HEADER, right, 1)
-	Style.Info(v.raidHeader, L.OPT_RAID_HINT)
-	v.autoSignup = own(L.OPT_AUTOSIGNUP, function() return settings().AutoSignup ~= false end,
-		function(on) settings().AutoSignup = on end, v.raidHeader)
-	v.rollWindow = own(L.OPT_ROLLWINDOW, function() return settings().RollWindow ~= false end,
-		function(on) settings().RollWindow = on end, v.autoSignup, 0, -6)
-	Style.Card(v, v.raidHeader, v.rollWindow)
+	g = section(L.OPT_LOG_HEADER)
+	local kinds = chips(g, L.OPT_AUTOLOG, { { L.OPT_LOG_RAID, logKind("LogRaid") },
+		{ L.OPT_LOG_DUNGEON, logKind("LogDungeon") }, { L.OPT_LOG_OTHER, logKind("LogOther") } })
+	f.logRaid, f.logDungeon, f.logOther = kinds[1], kinds[2], kinds[3]
+	f.icon = switch(g, L.OPT_ICON, nil, function() return addon.Minimap and addon.Minimap.IsShown() end, function(on)
+		if addon.Minimap then addon.Minimap.SetShown(on) end
+	end)
 
-	-- The loot window the guild master and officers give the loot out in (LootPopup.lua): theirs only, last.
-	local g = CreateFrame("Frame", nil, v)
-	g:SetAllPoints(v)
-	v.lootGroup = g
-	v.lootHeader = section("loot", L.OPT_LOOT_HEADER, L.OPT_LOOT_HINT, v.rollWindow, nil, g)
-	v.autoOpen = own(L.OPT_AUTOOPEN, function() return settings().AutoOpen ~= false end,
-		function(on) settings().AutoOpen = on end, v.lootHeader, 0, -8, g)
-	-- The game's own loot window goes see-through while this one gives the loot out.
-	v.hideGame = own(L.OPT_HIDEGAMELOOT, function() return settings().HideGameLoot ~= false end, function(on)
-		settings().HideGameLoot = on
-		if addon.LootPopup then addon.LootPopup.SettingChanged() end
-	end, v.autoOpen, 0, -6, g)
-	v.secondsRow = CreateFrame("Frame", nil, g)
-	v.secondsRow:SetSize(CW, 24)
-	v.secondsRow:SetPoint("TOPLEFT", v.hideGame, "BOTTOMLEFT", 0, -8)
-	v.secondsLabel = Style.Text(v.secondsRow, "GameFontHighlightSmall", nil, "text")
-	v.secondsLabel:SetPoint("LEFT", 0, 0)
-	v.secondsLabel:SetText(L.OPT_SECONDS)
-	v.seconds = Style.Edit(v.secondsRow, 50, function(text)
-		local n = tonumber(text)
-		if n and n >= 5 and n <= 60 then settings().Seconds = math.floor(n) end
-		UI.Refresh()
-	end, function() return tostring(Loot().Seconds()) end)
-	v.seconds:SetNumeric(true)
-	v.seconds:SetMaxLetters(2)
-	v.seconds:SetJustifyH("CENTER")
-	v.seconds:SetPoint("LEFT", v.secondsLabel, "RIGHT", 10, 0)
-	Style.Card(g, v.lootHeader, v.secondsRow)
-end
-
-function UI.Attach(f, shown)
-	if shown and not v then build(f) end
-	if v then v:SetShown(shown) end
+	g = section(L.OPT_LOOT_HEADER, L.OPT_LOOT_WHO)
+	f.officers = g
+	f.autoOpen = switch(g, L.OPT_AUTOOPEN, nil, lootKey("AutoOpen"))
+	f.hideGame = switch(g, L.OPT_HIDEGAMELOOT, nil, lootKey("HideGameLoot", function()
+		addon.LootPanel.SettingChanged()
+	end))
+	r = row(g, L.OPT_SECONDS)
+	f.more = Style.IconButton(r, "plus", 34, function() UI.Seconds(SEC_STEP) end, nil, true)
+	f.more:SetPoint("RIGHT", 0, 0)
+	f.seconds = Style.Text(r, 15, "text", "bold", 56)
+	f.seconds:SetJustifyH("CENTER")
+	f.seconds:SetPoint("RIGHT", f.more, "LEFT", 0, 0)
+	f.less = Style.IconButton(r, "minus", 34, function() UI.Seconds(-SEC_STEP) end, nil, true)
+	f.less:SetPoint("RIGHT", f.seconds, "LEFT", 0, 0)
+	f:SetScript("OnShow", function() UI.Refresh() end)
 end
 
 function UI.Refresh()
-	if not v or not v:IsShown() then return end
-	local st, officer = s(), Loot().IsOfficer()
-	local invite = Options.AutoInvite(st, officer)
-	for _, c in ipairs({ v.logRaid, v.logDungeon, v.logOther }) do c:SetEnabled(st.AutoLog) end
-	for _, c in ipairs({ v.whisper, v.guildChat, v.guildOnly }) do c:SetEnabled(invite) end
-	v.lootGroup:SetShown(officer)
-	for _, c in ipairs(checks) do c:Refresh() end
-	local c = Style.C[invite and "muted" or "dim"]
-	v.keywordsLabel:SetTextColor(c[1], c[2], c[3])
-	if not v.keywords:HasFocus() then v.keywords:SetText(st.Keywords) end
-	if not v.seconds:HasFocus() then v.seconds:SetText(tostring(Loot().Seconds())) end
-end
-
--- The game's Options → AddOns gets a page that points here.
-local function registerGameOptions()
-	if type(Settings) ~= "table" or type(Settings.RegisterCanvasLayoutCategory) ~= "function"
-		or type(Settings.RegisterAddOnCategory) ~= "function" then
-		return
-	end
-	local p = CreateFrame("Frame")
-	local icon = p:CreateTexture(nil, "ARTWORK")
-	icon:SetTexture(Style.ICON)
-	icon:SetSize(40, 40)
-	icon:SetPoint("TOPLEFT", 16, -16)
-	local title = Style.Text(p, "GameFontNormalLarge", nil, "gold")
-	title:SetPoint("LEFT", icon, "RIGHT", 10, 6)
-	title:SetText(L.ADDON_NAME)
-	local sub = Style.Text(p, "GameFontHighlightSmall", 420, "muted")
-	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-	sub:SetText(L.OPT_GAME)
-	local open = Style.Button(p, L.OPT_OPEN, 280, function()
-		if SettingsPanel then
-			if SettingsPanel.Close then pcall(SettingsPanel.Close, SettingsPanel, true) elseif HideUIPanel then pcall(HideUIPanel, SettingsPanel) end
+	if not f or not f:IsShown() then return end
+	local officer = Loot().IsOfficer()
+	local y, last = 0, nil
+	for _, g in ipairs(f.sections) do
+		local shown = g ~= f.officers or officer
+		g:SetShown(shown)
+		if shown then
+			g:ClearAllPoints()
+			g:SetPoint("TOPLEFT", 0, -y)
+			g:SetHeight(g.y + 12)
+			y = y + g.y + 12
+			g.rule:Show()
+			last = g
 		end
-		addon.LootUI.Show("options")
-	end, "primary", 28, "options")
-	open:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -16)
-	local category = Settings.RegisterCanvasLayoutCategory(p, L.ADDON_NAME)
-	Settings.RegisterAddOnCategory(category)
+	end
+	last.rule:Hide()
+	f.scroll:SetContent(y)
+	for _, e in ipairs(f.controls) do
+		local usable = not e.needs or e.needs() and true or false
+		if e.control.SetEnabled then e.control:SetEnabled(usable) else e.control:EnableMouse(usable) end
+		e.row:SetAlpha(usable and 1 or 0.5)
+		if e.control.Refresh then e.control:Refresh() end
+	end
+	if not f.keywords:HasFocus() then f.keywords:SetText(s().Keywords) end
+	local n = Loot().Seconds()
+	f.seconds:SetText(string.format(L.SECONDS, n))
+	f.less:SetEnabled(n > SEC_MIN)
+	f.more:SetEnabled(n < SEC_MAX)
 end
 
-local frame = CreateFrame("Frame")
-frame:RegisterEvent("PLAYER_LOGIN")
-frame:SetScript("OnEvent", function() pcall(registerGameOptions) end)
+function UI.Show()
+	if not f then create() end
+	if f:IsShown() then UI.Refresh() else f:Show() end
+	f:Raise()
+end
+
+function UI.Toggle()
+	if f and f:IsShown() then f:Hide() else UI.Show() end
+end
+
+function UI.Frame()
+	return f
+end
