@@ -1,9 +1,10 @@
 -- The loot, as the one who gives it out has it: a narrow panel at the edge of the screen, so the game stays in sight,
 -- with the same four tabs as the window it stands in for (MainUI.lua). It opens by itself when the master looter opens
 -- a boss's loot in a guild raid (LootGame.lua, Loot.AutoOpens) and with every roll. Each item worth a roll has a card:
--- who reserved it, and two buttons. "Roll" opens the guild's rolls and the card shows them as they come, then who won
+-- who reserved it, and its buttons. "Roll" opens the guild's rolls and the card shows them as they come, then who won
 -- and the button that gives the item. "Give..." asks what for (main spec, off spec, disenchant) and to whom, or takes
--- a random of the whole group. Below the cards is what the raid got so far.
+-- a random of the whole group. "Take it" gives the item to the master looter at a second click. Below the cards is
+-- what the raid got so far.
 --
 -- An item given from the game's own loot window waits on top for its reason (Loot.asks). While the panel is open with
 -- the loot, the game's loot window goes see-through for the master looter (Settings.HideGameLoot), and a line under the
@@ -210,6 +211,7 @@ local function card(parent)
 	c.note = Style.Text(c, 13, "muted", nil, IN, true)
 	c.main = Style.Button(c, "", 100, 36, function() c.act() end, "gold")
 	c.side = Style.Button(c, "", 100, 36, function() c.sideAct() end, "plain")
+	c.take = Style.Confirm(Style.Button(c, L.TAKE, 100, 36, nil, "plain"), L.UNDO_SURE, function() Loot.Take(c.item) end)
 	-- "Give...": what for, to whom.
 	c.why = Style.Text(c, 12, "dim", "bold")
 	c.why:SetText(L.GIVE_WHY)
@@ -250,25 +252,36 @@ local function place(c, w, y, h, x)
 	return y + h
 end
 
-local function buttons(c, y, main, side)
-	local half = (IN - 8) / 2
+-- buttons is a card's last line, its buttons as wide as each other: main and side ({ text, act, look, icon, off }), and
+-- "Take it" with take.
+local function buttons(c, y, main, side, take)
+	local n = (main and 1 or 0) + (side and 1 or 0) + (take and 1 or 0)
+	local w, x = (IN - 8 * (n - 1)) / n, 0
+	local function put(b)
+		b:SetWidth(w)
+		place(c, b, y, 0, x)
+		x = x + w + 8
+	end
 	c.main:SetShown(main ~= nil)
 	c.side:SetShown(side ~= nil)
+	c.take:SetShown(take == true)
 	if main then
-		c.main:SetWidth(side and half or IN)
+		put(c.main)
 		c.main:SetLook(main.look or "gold")
 		c.main:SetIcon(main.icon)
 		c.main:SetText(main.text)
 		c.main:SetEnabled(not main.off)
 		c.act = main.act
-		place(c, c.main, y, 0)
 	end
 	if side then
-		c.side:SetWidth(main and half or IN)
+		put(c.side)
 		c.side:SetText(side.text)
 		c.side:SetEnabled(not side.off)
 		c.sideAct = side.act
-		place(c, c.side, y, 0, main and half + 8 or 0)
+	end
+	if take then
+		put(c.take)
+		c.take:Layout()
 	end
 	return y + 36
 end
@@ -375,6 +388,8 @@ end
 local function fillCard(c, raid, item, present)
 	local now, busy = active(), Loot.Busy() ~= nil
 	local name, quality = Items.Of(raid, item.id)
+	-- "Take it" clicked once waits for its second click on this item alone.
+	if not same(c.item, item) then c.take:Hide() end
 	c.item = item
 	c.icon:Set(item.id)
 	c.name:SetText(item.name or name)
@@ -396,7 +411,8 @@ local function fillCard(c, raid, item, present)
 	else
 		local other = busy or now ~= nil
 		y = buttons(c, y, plan.mode ~= "hr" and { text = L.ROLL, icon = "roll", off = other,
-			act = function() Loot.Start(item) end } or nil, { text = L.GIVE, act = function() give(item) end })
+			act = function() Loot.Start(item) end } or nil, { text = L.GIVE, act = function() give(item) end },
+			Loot.CanTake(item))
 	end
 	c.panel.ring:SetColor(mine and "gold" or "white", mine and 0.7 or 0.12)
 	c:SetHeight(y + 12)

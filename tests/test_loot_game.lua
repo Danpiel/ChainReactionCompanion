@@ -65,6 +65,9 @@ ChainReactionLootSync = { version = 1, generated = clock - 60, raids = { {
 	awards = { { uid = 'site-5', item = 1, name = 'Вася', slug = 'вася-б', kind = 'ms', at = clock - 900 } },
 } } }
 
+local menus = {}
+Menu = { ModifyMenu = function(tag, fn) menus[tag] = fn end }
+
 local addon = {}
 assert(loadfile('Locale.lua'))('ChainReactionCompanion', addon)
 assert(addon.Locale == LOCALE)
@@ -364,6 +367,58 @@ do
 	assert(LootFrame.selectedSlot == 2 and LootFrame.selectedLootFrame == row)
 	LootFrame = nil
 	LootSlot(2)
+	GetMasterLootCandidate = candidate
+end
+
+-- "Take it": the master looter takes an item without a roll, from a card of the panel or in the game's menu.
+do
+	local db = ChainReactionCompanionDB.loot
+	local candidate, method = GetMasterLootCandidate, C_PartyInfo.GetLootMethod
+	local n, logged, said = #given, #db.Awards, #sent
+	local boots = Loot.items[2]
+	assert(Loot.CanTake(boots) and not Loot.CanTake(nil) and not Loot.CanTake({ id = 99999, link = '[Thing]' }))
+	Loot.Take(boots)
+	assert(#given == n + 1 and given[#given].slot == 2 and given[#given].cand == 1, 'to the player')
+	assert(#Loot.asks == 0 and #db.Awards == logged, 'full bags: the game may refuse')
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.asks == 1 and Loot.asks[1].name == 'Данпиэль' and Loot.asks[1].item.id == 16800, 'asked what for')
+	Loot.DropAsk()
+	-- The loot is no longer there, another gives it out, the item cannot go to the player, no officer.
+	Loot.Take({ id = 99999, link = '[Thing]' })
+	assert(#given == n + 1 and printed[#printed]:find('[Thing]: ' .. L.ML_NOT_IN_WINDOW, 1, true))
+	C_PartyInfo.GetLootMethod = function() return 2, nil, 2 end
+	assert(not Loot.CanTake(boots))
+	C_PartyInfo.GetLootMethod = method
+	function GetMasterLootCandidate(slot, i) if slot ~= 2 or i > 1 then return candidate(slot, i) end end
+	assert(not Loot.CanTake(boots) and Loot.CanTake(Loot.items[1]))
+	guildRank = 2
+	Loot.Take(Loot.items[1])
+	guildRank = 1
+	assert(#given == n + 1 and printed[#printed] == officersOnly)
+
+	-- The game's menu: a green goes to the bags without a question or a line to the raid.
+	local entry
+	menus.MENU_GROUP_LOOT(nil, { CreateButton = function(_, text, fn) entry = { text = text, fn = fn } end })
+	assert(entry.text == tr('Take it', 'Забрать'))
+	LootFrame = {}
+	LootSlot(3)
+	entry.fn()
+	fire('LOOT_SLOT_CLEARED', 3)
+	assert(#given == n + 2 and given[#given].slot == 3 and given[#given].cand == 1)
+	assert(#Loot.asks == 0 and #db.Awards == logged and #sent == said, 'no roll, no question')
+	-- By the game's own function where it is, which asks first about an epic.
+	local picked
+	function MasterLooterFrame_SelectLootRecipient(i, name) picked = { i, name } end
+	entry.fn()
+	assert(#given == n + 2 and picked[1] == 1 and picked[2] == 'Данпиэль')
+	MasterLooterFrame_SelectLootRecipient = nil
+	-- An item that cannot go to the player, or none.
+	LootFrame.selectedSlot = 2
+	entry.fn()
+	assert(#given == n + 2 and printed[#printed]:find(string.format(L.ML_NOT_CANDIDATE, 'Данпиэль'), 1, true))
+	LootFrame = nil
+	entry.fn()
+	assert(#given == n + 2)
 	GetMasterLootCandidate = candidate
 end
 

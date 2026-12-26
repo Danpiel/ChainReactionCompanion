@@ -696,6 +696,60 @@ if type(hooksecurefunc) == "function" and type(LootSlot) == "function" then
 	hooksecurefunc("LootSlot", onLootSlot)
 end
 
+-- Taken by the master looter: "Take it" on a card of the panel and in the game's own master loot menu. Both go by the
+-- game's own call, so what follows is as with its window (onGiveMasterLoot): an item worth a roll is asked about once
+-- the server emptied the slot, a green just goes to the bags, and nothing is logged when the game refused (full bags).
+
+-- myIndex is the player's place among those the game lets the item in a slot go to, and their name there; nil when it
+-- cannot go to them.
+local function myIndex(slot)
+	local me = safe(UnitName, "player")
+	if type(slot) ~= "number" or type(me) ~= "string" or secret(me) then return nil end
+	for i = 1, 40 do
+		local name = safe(GetMasterLootCandidate, slot, i)
+		if type(name) == "string" and not secret(name) and Core.Fold(name) == Core.Fold(me) then return i, name end
+	end
+end
+
+-- mySlot is the slot of the open loot with the item that can go to the player, and myIndex there.
+local function mySlot(item)
+	for slot = 1, safe(GetNumLootItems) or 0 do
+		local it = Loot.ItemOf(safe(GetLootSlotLink, slot))
+		local i = it and it.id == item.id and myIndex(slot)
+		if i then return slot, i end
+	end
+end
+
+-- CanTake says whether the player can take the item: they give the loot out, and it lies in the open loot.
+function Loot.CanTake(item)
+	return item ~= nil and type(GiveMasterLoot) == "function" and Loot.IsMasterLooter() and mySlot(item) ~= nil
+end
+
+-- Take gives an item of the open loot to the player, nobody rolling. Only for the guild master and officers.
+function Loot.Take(item)
+	if not item or not Loot.Allowed() then return end
+	local slot, i = mySlot(item)
+	if not slot then return say(string.format("%s: %s.", item.link, L.ML_NOT_IN_WINDOW)) end
+	if not pcall(GiveMasterLoot, slot, i) then say(string.format("%s: %s.", item.link, L.ML_REFUSED)) end
+end
+
+-- takeSelected gives the player the item the game's menu came up for. The game's own function of its list asks first
+-- about an epic.
+local function takeSelected()
+	local slot = type(LootFrame) == "table" and LootFrame.selectedSlot
+	local i, name = myIndex(slot)
+	if not i then
+		say(string.format(L.ML_NOT_CANDIDATE, safe(UnitName, "player") or "?") .. ".")
+	elseif type(MasterLooterFrame_SelectLootRecipient) == "function" then
+		MasterLooterFrame_SelectLootRecipient(i, name)
+	else
+		pcall(GiveMasterLoot, slot, i)
+	end
+end
+if type(Menu) == "table" and type(Menu.ModifyMenu) == "function" then
+	Menu.ModifyMenu("MENU_GROUP_LOOT", function(_, root) root:CreateButton(L.TAKE, takeSelected) end)
+end
+
 local function slotCleared(slot)
 	Loot.ScanLoot()
 	if addon.LootPanel then addon.LootPanel.LootChanged() end

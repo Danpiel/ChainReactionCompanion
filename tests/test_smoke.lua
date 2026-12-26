@@ -945,6 +945,40 @@ do
 	assert(not has(L.GIVE_WHY, p) and #loot.Awards == n)
 end
 
+-- "Take it": there when the item can go to the player, at a second click, and a click on one item does not count for
+-- the next one in its card.
+do
+	local p = Panel.Frame()
+	local n = #loot.Awards
+	assert(not card(1).take:IsShown(), "it cannot go to the player")
+	function GetMasterLootCandidate(_, i) return ({ "Тошка", "Данпиэль" })[i] end
+	slots = { choker, eye }
+	Loot.ScanLoot()
+	Panel.Refresh()
+	assert(card(1).main:IsShown() and card(1).side:IsShown() and card(1).take:IsShown())
+	tidy(p, "to take")
+	click(card(1).take, "take it")
+	assert(#G.given == 0 and card(1).take.label:GetText() == L.UNDO_SURE, "asked first")
+	tidy(p, "sure to take")
+	Panel.Refresh()
+	assert(card(1).take.label:GetText() == L.UNDO_SURE, "a refresh does not take the question back")
+	slots = { eye }
+	fire("LOOT_SLOT_CLEARED", 1)
+	assert(card(1).item.id == 17204 and card(1).take.label:GetText() == L.TAKE, "another item's card now")
+	click(card(1).take, "take the Eye")
+	click(card(1).take, "sure")
+	assert(#G.given == 1 and G.given[1].slot == 1 and G.given[1].cand == 2 and #loot.Awards == n)
+	slots = { choker }
+	fire("LOOT_SLOT_CLEARED", 1)
+	assert(p.ask:IsShown() and has("Данпиэль", p.ask) and Loot.asks[1].item.id == 17204, "then what for")
+	click(p.ask.kinds.os, "off spec")
+	assert(#loot.Awards == n + 1 and lastAward().Name == "Данпиэль" and lastAward().Kind == "os" and lastAward().Item == 17204)
+	table.remove(loot.Awards)
+	function GetMasterLootCandidate() end
+	Panel.Refresh()
+	assert(not card(1).take:IsShown())
+end
+
 -- Given from the game's own window, an item waits for what it went for. Two wait in turn; a disenchant is logged as one;
 -- "do not log" leaves the item out and says so. A panel closed meanwhile comes up for a new question.
 do

@@ -60,6 +60,9 @@ return function(LOCALE)
 	RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
 	RandomRoll, LootFrame, C_AddOns, GetCursorPosition = nil, nil, nil, nil
 	function MasterLooterFrame_Show() end -- the game's own list of the group for an item
+	G.given = {}
+	function GetMasterLootCandidate() end
+	function GiveMasterLoot(slot, i) G.given[#G.given + 1] = { slot = slot, cand = i } end
 
 	-- refuse: the game ignores the switch, as it did once in Upper Blackrock Spire.
 	function LoggingCombat(...)
