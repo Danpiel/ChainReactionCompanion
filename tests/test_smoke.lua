@@ -873,6 +873,10 @@ do
 	assert(LootFrame.alpha == 1 and LootFrame.mouse and slotButton.mouse and not Panel.GameLootVeiled())
 	click(p.game, "away with it")
 	assert(LootFrame.alpha == 0 and not slotButton.mouse)
+	MasterLooterFrame_Show()
+	assert(LootFrame.alpha == 1 and slotButton.mouse, "the game's own list of the group is in its window")
+	click(p.game, "away with it again")
+	assert(LootFrame.alpha == 0 and not slotButton.mouse)
 	slots = { choker, false, false } -- money and a grey item besides
 	fire("LOOT_SLOT_CLEARED")
 	assert(p.game.label:GetText() == string.format(L.GAME_LOOT_REST, 2), "money and an item more")

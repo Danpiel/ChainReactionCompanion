@@ -90,6 +90,14 @@ function P.ToggleGameLoot()
 	P.Refresh()
 end
 
+-- "Assign Loot" of the game's own menu lists the group in a child of its loot window: out of sight with it, so the
+-- window comes back for it.
+if type(hooksecurefunc) == "function" and type(MasterLooterFrame_Show) == "function" then
+	hooksecurefunc("MasterLooterFrame_Show", function()
+		if veiled then P.ToggleGameLoot() end
+	end)
+end
+
 -- What stands ----------------------------------------------------------------------------------------------------------
 
 -- same says whether two loot entries are the same item of the loot.

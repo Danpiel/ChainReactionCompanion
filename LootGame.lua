@@ -677,6 +677,25 @@ if type(hooksecurefunc) == "function" and type(GiveMasterLoot) == "function" the
 	hooksecurefunc("GiveMasterLoot", onGiveMasterLoot)
 end
 
+-- The game's own master loot menu ("Assign Loot", "Request Roll") is about the slot its loot window remembers, and the
+-- window remembers one only from a click on its row. Quick looting (EllesmereUI's, Polestar's) calls LootSlot itself, so
+-- the menu came up for no slot, and "Assign Loot" was an error (GetMasterLootCandidate without a slot), or for the slot
+-- clicked on an earlier corpse, another item. So the window is told of an item that such a call left to the master
+-- looter: one with candidates. Its owner is the window, not a row: a menu closes once its owner is out of sight.
+local function onLootSlot(slot)
+	local lf, it = LootFrame, Loot.ItemOf(safe(GetLootSlotLink, slot))
+	if type(lf) ~= "table" or not it or (lf.selectedSlot == slot and lf.selectedItemLink == it.link) then return end
+	local listed = false
+	for i = 1, 40 do listed = listed or safe(GetMasterLootCandidate, slot, i) ~= nil end
+	if not listed then return end
+	local icon, name, _, _, quality = safe(GetLootSlotInfo, slot)
+	lf.selectedLootFrame, lf.selectedSlot, lf.selectedItemLink = lf, slot, it.link
+	lf.selectedQuality, lf.selectedItemName, lf.selectedTexture = quality or 1, name or it.name, icon
+end
+if type(hooksecurefunc) == "function" and type(LootSlot) == "function" then
+	hooksecurefunc("LootSlot", onLootSlot)
+end
+
 local function slotCleared(slot)
 	Loot.ScanLoot()
 	if addon.LootPanel then addon.LootPanel.LootChanged() end

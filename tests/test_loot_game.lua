@@ -49,6 +49,7 @@ function GetLootSlotLink(i) return slots[i] and slots[i].link end
 function GetLootSlotInfo(i) return 'icon', 'name', 1, nil, slots[i].quality end
 function GetMasterLootCandidate(_, i) return ({ 'Данпиэль', 'Тошка', 'Вася', 'Коля' })[i] end
 function GiveMasterLoot(slot, i) given[#given + 1] = { slot = slot, cand = i } end
+function LootSlot() end
 function hooksecurefunc(name, hook)
 	local original = _G[name]
 	_G[name] = function(...)
@@ -323,6 +324,47 @@ do
 	Loot.Cancel() -- the rolls above, over
 	assert(next(Loot.Plus()) == nil and not Loot.session and not Loot.result)
 	for i = #db.Awards, 4, -1 do db.Awards[i] = nil end
+end
+
+-- The game's master loot menu after quick looting: another addon calls LootSlot, no row of the game's window is clicked,
+-- and "Assign Loot" still lists the group for that very item. The menu's functions are as the game has them
+-- (Blizzard_UIPanels_Game, GroupLootFrame.lua); the client refuses GetMasterLootCandidate without a slot.
+do
+	local candidate, mine = GetMasterLootCandidate, { [2] = true, [3] = true }
+	function GetMasterLootCandidate(slot, i)
+		if type(slot) ~= 'number' then error('Usage: GetMasterLootCandidate(slot, index)') end
+		return mine[slot] and candidate(slot, i) or nil
+	end
+	LootFrame = {}
+	local function assign()
+		local names = {}
+		for i = 1, 40 do names[#names + 1] = GetMasterLootCandidate(LootFrame.selectedSlot, i) end
+		assert(LootFrame.selectedLootFrame, 'the list has a place to stand')
+		return names
+	end
+	assert(not pcall(assign), 'the error as it was')
+	for slot = 1, #slots do LootSlot(slot) end
+	assert(#assign() == 4 and LootFrame.selectedSlot == 3 and LootFrame.selectedItemLink == slots[3].link
+		and LootFrame.selectedQuality == 2 and LootFrame.selectedItemName == 'name' and LootFrame.selectedTexture == 'icon')
+	local n, asks = #given, #Loot.asks
+	GiveMasterLoot(LootFrame.selectedSlot, 1)
+	fire('LOOT_SLOT_CLEARED', 3)
+	assert(#given == n + 1 and given[#given].slot == 3 and #Loot.asks == asks, 'a green to oneself: no roll, no question')
+	-- The slot clicked on the last corpse does not stay for this one's item.
+	LootFrame.selectedSlot, LootFrame.selectedItemLink, LootFrame.selectedItemName = 1, 'old', 'Old'
+	mine[3] = nil
+	for slot = 1, #slots do LootSlot(slot) end
+	assert(LootFrame.selectedSlot == 2 and LootFrame.selectedItemLink == slots[2].link and LootFrame.selectedItemName == 'name')
+	-- What the game's own click set is left alone, and so is everything without an item to give out.
+	local row = {}
+	LootFrame = { selectedSlot = 2, selectedItemLink = slots[2].link, selectedLootFrame = row }
+	LootSlot(2)
+	LootSlot(1)
+	LootSlot(9)
+	assert(LootFrame.selectedSlot == 2 and LootFrame.selectedLootFrame == row)
+	LootFrame = nil
+	LootSlot(2)
+	GetMasterLootCandidate = candidate
 end
 
 -- Without master loot the award is still logged, and the player is told to trade it.

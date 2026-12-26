@@ -59,6 +59,7 @@ return function(LOCALE)
 	ChainReactionCompanionGameData, ChainReactionCompanionMapShots, LibDanpielUIDB = nil, nil, nil
 	RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
 	RandomRoll, LootFrame, C_AddOns, GetCursorPosition = nil, nil, nil, nil
+	function MasterLooterFrame_Show() end -- the game's own list of the group for an item
 
 	-- refuse: the game ignores the switch, as it did once in Upper Blackrock Spire.
 	function LoggingCombat(...)
