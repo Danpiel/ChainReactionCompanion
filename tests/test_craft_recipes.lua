@@ -7,7 +7,7 @@ strmatch = string.match
 local function load(locale, withLib)
 	GetLocale = function() return locale end
 	LibStub = nil
-	local addon = {}
+	local addon = { Style = { Glyphs = function(s) return (s:gsub("·", "*")) end } }
 	assert(loadfile("Libs/LibStub/LibStub.lua"))()
 	if withLib then
 		local dir = "Libs/LibForeverProfessions/"
@@ -127,5 +127,6 @@ for _, locale in ipairs({ "enUS", "ruRU" }) do
 	local added = {}
 	R.AddTooltip({ AddLine = function(_, text, r, g, b, wrap) added[#added + 1] = { text, wrap } end }, cloak)
 	assert(added[1][1] == " " and #added == #named + 1 and added[2][2] == true)
+	assert(named[1][1]:find("·", 1, true) and added[2][1] == named[1][1]:gsub("·", "*"), "no sign the font lacks")
 	print("craft recipes tests passed (" .. locale .. ")")
 end

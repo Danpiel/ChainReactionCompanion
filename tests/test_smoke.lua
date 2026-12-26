@@ -624,6 +624,7 @@ do
 	local tip = table.concat(GameTooltip.lines, "\n")
 	assert(tip:find(string.format(L.CRAFT_TT_SKILL, recipe.skill), 1, true) and tip:find(L.CRAFT_TT_REAGENTS, 1, true)
 		and tip:find(string.format(L.CRAFT_TT_RECIPE, ""), 1, true), tip)
+	assert(not tip:find("·", 1, true), "a sign the game's fonts lack on a Russian client")
 	row.scripts.OnLeave(row)
 	click(row, "the recipe found")
 	assert(#addon.CraftRecipes.Reagents(row.result) > 0 and has(L.CRAFT_NEEDS, c.order))

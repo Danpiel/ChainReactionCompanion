@@ -189,12 +189,12 @@ function R.Lines(r)
 	return out
 end
 
--- AddTooltip adds Lines to a tooltip, after a blank line.
+-- AddTooltip adds Lines to a tooltip, after a blank line, without the signs the game's fonts lack (Style.Glyphs).
 function R.AddTooltip(tt, r)
 	local lines = R.Lines(r)
 	if #lines == 0 then return end
 	tt:AddLine(" ")
 	for _, line in ipairs(lines) do
-		tt:AddLine(line[1], line[2], line[3], line[4], true)
+		tt:AddLine(addon.Style.Glyphs(line[1]), line[2], line[3], line[4], true)
 	end
 end
