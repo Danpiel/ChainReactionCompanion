@@ -602,11 +602,12 @@ function Core.ResultText(link, res)
 end
 
 -- AwardText announces an award: the MS one with the winner's +1 after it, or, for an item below epic (free), that
--- it adds none.
+-- it adds none. No arrow: the chat's font for a Russian client has no "→", "·" or "…" (Style.Glyphs), they come out
+-- as boxes.
 function Core.AwardText(link, name, kind, plusAfter, free)
 	if kind == "ms" and free then return string.format(L.AWARD_MS_FREE, link, name) end
 	if kind == "ms" then return string.format(L.AWARD_MS, link, name, plusAfter) end
-	return string.format("%s → %s (%s).", link, name, KIND_NAMES[kind] or kind)
+	return string.format("%s — %s (%s).", link, name, KIND_NAMES[kind] or kind)
 end
 
 -- The random of the whole group ------------------------------------------------------------------------------------

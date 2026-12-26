@@ -1137,5 +1137,11 @@ local gamedata = addon.GameDataCore.FindBucket(ChainReactionCompanionGameData,
 	{ build = "1.60.1.71542", locale = LOCALE, realm = addon.GameDataCore.REALM })
 assert(gamedata and gamedata.encounters.encounters[663].kills == 1, "the game data's bucket: the event twice is one kill")
 
+-- Nothing in the chat with a sign its font lacks on a Russian client (Style.Glyphs).
+for _, sign in ipairs({ "→", "·", "…" }) do
+	for _, m in ipairs(sent) do assert(not m.msg:find(sign, 1, true), m.msg) end
+	for _, m in ipairs(printed) do assert(not m:find(sign, 1, true), m) end
+end
+
 print("smoke tests passed (" .. LOCALE .. "), " .. shots .. " views looked at")
 if LOCALE == "enUS" then assert(loadfile(arg[0]))("ruRU") end

@@ -148,7 +148,7 @@ local rec = ChainReactionCompanionDB.loot.Awards[1]
 assert(rec.Raid == 42 and rec.Zone == 2717 and rec.Item == 18814 and rec.ItemName == 'Choker of the Fire Lord' and
 	rec.Name == 'Тошка' and rec.Slug == 'тошка-а' and rec.Kind == 'sr' and rec.By == 'Данпиэль' and
 	rec.Uid == 'Player-1-ABC-1000000-1')
-assert(sent[#sent].channel == 'RAID' and sent[#sent].msg:find('→ Тошка (SR).', 1, true))
+assert(sent[#sent].channel == 'RAID' and sent[#sent].msg:find('— Тошка (SR).', 1, true))
 assert(Loot.result == nil)
 
 -- Open rolls: MS /roll, OS /roll 99; Вася has +1 from the site, so Коля's lower roll wins.
@@ -165,7 +165,7 @@ assert(#s.rolls == 3 and #s.ignored == 1)
 local ticker = timers[#timers]
 clock = clock + 28
 ticker.fn()
-assert(sent[#sent].msg:find('— 2…', 1, true))
+assert(sent[#sent].msg:find('— 2...', 1, true))
 clock = clock + 2
 ticker.fn()
 assert(s.closed and ticker.cancelled)
@@ -176,7 +176,7 @@ fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 100, 1, 100))
 assert(#s.rolls == 3)
 Loot.Award(Loot.result.item, 'Коля', 'ms', 30)
 assert(given[2].slot == 2 and given[2].cand == 4)
-assert(sent[#sent].msg:find(tr('→ Коля (MS, now +1).', '→ Коля (MS, теперь +1).'), 1, true))
+assert(sent[#sent].msg:find(tr('— Коля (MS, now +1).', '— Коля (MS, теперь +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1 and Loot.Plus()['вася'] == 1)
 
 -- Ties reroll among those tied.
@@ -225,7 +225,7 @@ do
 	Loot.Answer('ms')
 	local rec = db.Awards[logged + 1]
 	assert(#Loot.asks == 0 and rec.Name == 'Вася' and rec.Kind == 'ms' and rec.Item == 16800 and rec.Quality == 4 and rec.Roll == 0)
-	assert(sent[#sent].msg:find(tr('→ Вася (MS, now +1).', '→ Вася (MS, теперь +1).'), 1, true))
+	assert(sent[#sent].msg:find(tr('— Вася (MS, now +1).', '— Вася (MS, теперь +1).'), 1, true))
 	assert(Loot.Undo(rec.Uid) == nil and rec.Deleted)
 
 	-- Two in a row wait in turn; a disenchant is logged with the awards, adds no +1, can be undone.
@@ -237,7 +237,7 @@ do
 	Loot.Answer('de')
 	local de = db.Awards[logged + 2]
 	assert(#Loot.asks == 1 and #db.Awards == logged + 2 and de.Name == 'Коля' and de.Kind == 'de')
-	assert(sent[#sent].msg:find('→ Коля (DE).', 1, true) and next(Loot.Plus()) == nil)
+	assert(sent[#sent].msg:find('— Коля (DE).', 1, true) and next(Loot.Plus()) == nil)
 	local awards = Loot.Awards()
 	assert(#awards == 2 and awards[2].kind == 'de', 'among what the raid got')
 	Loot.Undo(de.Uid)
@@ -377,7 +377,7 @@ assert(#ChainReactionCompanionDB.loot.Awards == 4 and
 -- the chat says so.
 local awards = ChainReactionCompanionDB.loot.Awards
 Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
-assert(sent[#sent].msg:find(tr('→ Коля (MS, now +1).', '→ Коля (MS, теперь +1).'), 1, true) and awards[#awards].Quality == 4)
+assert(sent[#sent].msg:find(tr('— Коля (MS, now +1).', '— Коля (MS, теперь +1).'), 1, true) and awards[#awards].Quality == 4)
 local blue = Loot.ItemOf('|cff0070dd|Hitem:13000::::::::60:::::|h[Blue Thing]|h|r')
 assert(Loot.Quality(blue) == 3 and Loot.Quality(Loot.items[2]) == 4, 'from the link, from the loot window')
 Loot.Start(blue)
@@ -390,7 +390,7 @@ assert(Loot.result.winners[1] == 'Коля', 'his +1 does not count for a blue')
 assert(sent[#sent].msg:find(tr('Коля wins: MS 90.', 'выигрывает Коля: MS 90.'), 1, true))
 Loot.Award(Loot.result.item, 'Коля', 'ms', 90)
 assert(awards[#awards].Item == 13000 and awards[#awards].Quality == 3 and awards[#awards].Kind == 'ms')
-assert(sent[#sent].msg:find(tr('→ Коля (MS, not epic: no +1).', '→ Коля (MS, не эпик: без +1).'), 1, true))
+assert(sent[#sent].msg:find(tr('— Коля (MS, not epic: no +1).', '— Коля (MS, не эпик: без +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1, 'the blue adds no +1')
 -- An award without its quality (an older log, another officer's from the site): the game's item cache knows it.
 awards[#awards].Quality = nil
@@ -419,7 +419,7 @@ assert(Loot.random == rr and not Loot.result)
 fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 3, 1, 4))
 assert(not Loot.random and Loot.result.random and Loot.result.winners[1] == 'Коля' and Loot.result.kind == 'os'
 	and Loot.result.roll == 3)
-assert(sent[#sent].msg:find(tr('random: 3 → Коля.', 'рандом: 3 → Коля.'), 1, true))
+assert(sent[#sent].msg:find(tr('random 3: Коля.', 'рандом 3: Коля.'), 1, true))
 Loot.Award(Loot.result.item, 'Коля', 'os', 3)
 assert(awards[#awards].Kind == 'os' and awards[#awards].Roll == 3 and awards[#awards].Name == 'Коля' and not Loot.result)
 assert(Loot.Plus()['коля'] == 1, 'a random adds no +1')
@@ -494,6 +494,12 @@ ChainReactionLootSync.uploaded = nil
 -- No site data: the raid is unknown, awards are logged without one.
 ChainReactionLootSync = nil
 assert(Loot.Raid() == nil)
+
+-- What went to the chat has none of the signs the game's fonts for a Russian client lack (Style.Glyphs): boxes there.
+for _, sign in ipairs({ '→', '·', '…' }) do
+	for _, m in ipairs(sent) do assert(not m.msg:find(sign, 1, true), m.msg) end
+	for _, m in ipairs(printed) do assert(not m:find(sign, 1, true), m) end
+end
 
 print('loot game tests passed (' .. LOCALE .. ')')
 -- The same tests on a Russian client.

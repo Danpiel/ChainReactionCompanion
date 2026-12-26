@@ -113,7 +113,7 @@ do
 	local list = Core.RaidAwards(d, r, 200)
 	assert(#list == 2 and list[1].kind == 'de' and list[1].name == 'Вася' and list[2].kind == 'ms')
 	assert(Core.Plus(list)['вася'] == 1, 'the MS win alone')
-	assert(Core.AwardText('[X]', 'Вася', 'de', 1) == '[X] → Вася (DE).')
+	assert(Core.AwardText('[X]', 'Вася', 'de', 1) == '[X] — Вася (DE).')
 	assert(Core.Undo(d, de.Uid, nil, r, 300) and de.Deleted and #Core.RaidAwards(d, r, 300) == 1)
 end
 
@@ -186,8 +186,8 @@ assert(Core.ResultText('[X]', { kind = 'ms', winners = { 'Коля' }, roll = 20
 	tr('[X] — Коля wins: MS 20, +0.', '[X] — выигрывает Коля: MS 20, +0.'))
 assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50, tie = true }) ==
 	tr('[X] — tie (OS 50): А, Б.', '[X] — ничья (OS 50): А, Б.'))
-assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] → Коля (MS, now +1).', '[X] → Коля (MS, теперь +1).'))
-assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] → Коля (SR).')
+assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] — Коля (MS, now +1).', '[X] — Коля (MS, теперь +1).'))
+assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] — Коля (SR).')
 
 -- +1 only for epics: an MS win below epic adds none; an item whose quality nobody knows counts, as before the rule.
 assert(Core.CountsPlus(4) and Core.CountsPlus(5) and Core.CountsPlus(nil) and Core.CountsPlus(0))
@@ -227,8 +227,8 @@ assert(Core.ResultText('[X]', res) == tr('[X] — Коля wins: MS 90.', '[X] �
 assert(Core.StartText('[X]', { mode = 'open', absent = {} }, 12, 'Тошка +1', true) ==
 	tr('[X] — roll: MS /roll, OS /roll 99 (12 s). Not epic: no +1.', '[X] — ролл: MS /roll, OS /roll 99 (12 с). Не эпик: без +1.'))
 assert(Core.AwardText('[X]', 'Коля', 'ms', 2, true) ==
-	tr('[X] → Коля (MS, not epic: no +1).', '[X] → Коля (MS, не эпик: без +1).'))
-assert(Core.AwardText('[X]', 'Коля', 'os', 2, true) == '[X] → Коля (OS).')
+	tr('[X] — Коля (MS, not epic: no +1).', '[X] — Коля (MS, не эпик: без +1).'))
+assert(Core.AwardText('[X]', 'Коля', 'os', 2, true) == '[X] — Коля (OS).')
 
 -- The random of the group: the names numbered in the chat, a /roll 1-N over them picks one.
 assert(Core.RandomText('[X]', { 'Вася', 'Коля', 'Тошка' }) == tr('[X] — random of the group, /roll 1-3: 1:Вася, 2:Коля, 3:Тошка.',

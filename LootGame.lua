@@ -285,7 +285,7 @@ local function tick()
 	if left <= 0 then return finish() end
 	if left <= 3 and s.said ~= left then
 		s.said = left
-		Loot.Announce(string.format("%s — %d…", s.item.link, left))
+		Loot.Announce(string.format("%s — %d...", s.item.link, left))
 	end
 	refresh()
 end
@@ -790,7 +790,7 @@ local function slash(msg)
 		for _, a in ipairs(awards) do
 			local key, adds = Core.Fold(a.name), Core.AddsPlus(a, gameQuality)
 			if adds then plus[key] = (plus[key] or 0) + 1 end
-			say(string.format("%s %s → %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or string.format(L.ITEM, a.item), a.name,
+			say(string.format("%s %s — %s %s%s", dateOf(a.at), a.itemName ~= "" and a.itemName or string.format(L.ITEM, a.item), a.name,
 				Core.KIND_NAMES[a.kind] or a.kind, adds and " +" .. plus[key] or ""))
 		end
 	elseif cmd == "time" then
