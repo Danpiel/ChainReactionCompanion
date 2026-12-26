@@ -5,9 +5,10 @@
 -- for members, keeps their orders and answers for Sidekick (ChainReactionCompanionDB.loot.Orders) and tells each
 -- member the orders they asked for or are asked to make. A member's addon keeps what it could not hand over yet and
 -- sends it to such an officer once one says hello (SignupGame's H). An officer's own orders and answers go straight
--- into its records. In the game an order is always for the character that makes it, and only the crafter character
--- answers it, only the asking one cancels it: the game vouches for a message's sender, nothing else. The messages are
--- CommCore.lua's (f y o m k n j z), the rules CraftCore.lua's, the view CraftUI.lua's.
+-- into its records, and so do those of their other characters on the same computer (SignupGame's Keeps). In the game an
+-- order is always for the character that makes it, and only the crafter character answers it, only the asking one
+-- cancels it: the game vouches for a message's sender, nothing else. The messages are CommCore.lua's (f y o m k n j z),
+-- the rules CraftCore.lua's, the view CraftUI.lua's.
 local ADDON_NAME, addon = ...
 local Core, Comm, LootCore, Loot, G, L = addon.CraftCore, addon.Comm, addon.LootCore, addon.Loot, addon.Signup, addon.L
 local K = {}
@@ -124,7 +125,7 @@ end
 function K.View()
 	local m, me = K.Member(), myName()
 	local v
-	if G.IsRelay() then
+	if G.Keeps() then
 		local sync, db = Loot.OwnSync(), Loot.DB()
 		v = Core.View(Core.Overlay(sync, db), m, me, true)
 		for _, item in ipairs(v.mine) do
@@ -150,7 +151,7 @@ function K.Search(s)
 		refresh()
 		return false, "empty"
 	end
-	if G.IsRelay() then
+	if G.Keeps() then
 		local crafts = K.Catalog()
 		local found, total = Core.Search(crafts, text, item, Core.RESULTS)
 		local results = {}
@@ -195,7 +196,7 @@ function K.Order(r, slug, note)
 	end
 	if not cr then return false, "crafter" end
 	if Core.Same(cr.name, me) then return false, "self" end
-	if G.IsRelay() then
+	if G.Keeps() then
 		local db, sync = Loot.DB(), Loot.OwnSync()
 		local o, why = Core.Check({ recipe = r.id, crafter = slug, at = now(), note = note }, me, true, K.Catalog(), db, sync)
 		if not o then return false, why end
@@ -216,7 +217,7 @@ end
 function K.Move(id, status)
 	local me = myName()
 	if not me then return false, "bad" end
-	if G.IsRelay() then
+	if G.Keeps() then
 		local db = Loot.DB()
 		local mv, why = Core.CheckMove({ order = id, status = status, at = now() }, me, true, Loot.OwnSync())
 		if not mv then return false, why end
@@ -239,7 +240,7 @@ end
 -- on an officer's computer with Sidekick, one of its own records made in this session.
 function K.Withdraw(key)
 	if type(key) ~= "string" then return false end
-	if G.IsRelay() and key:sub(1, 2) == "o:" and key:find(":", 3, true) then
+	if G.Keeps() and key:sub(1, 2) == "o:" and key:find(":", 3, true) then
 		local db = Loot.DB()
 		local rec = Core.Find(db, key)
 		if rec and (rec.Changed or 0) >= state.since then
@@ -261,7 +262,7 @@ end
 -- Flush sends the player's orders and answers that are due to the best officer online; with none known, the guild is
 -- asked who is online.
 function K.Flush()
-	if G.IsRelay() then return end
+	if G.Keeps() then return end
 	local m = K.Member()
 	if not m then return end
 	local t, due = now(), {}
@@ -286,7 +287,7 @@ end
 
 -- AskOrders asks the best officer online for the player's orders, at most every ASK_EVERY seconds unless forced.
 function K.AskOrders(force)
-	if G.IsRelay() then return false end
+	if G.Keeps() then return false end
 	local o = G.Best()
 	if not o or not force and now() - state.asked < ASK_EVERY then return false end
 	state.asked = now()
@@ -295,7 +296,7 @@ end
 
 -- Opened is told the craft window is shown: the player's orders are asked for (or, with no officer known, who is online).
 function K.Opened()
-	if G.IsRelay() then return end
+	if G.Keeps() then return end
 	if G.Best() then
 		K.AskOrders()
 	else
@@ -329,7 +330,7 @@ end
 G.OnHello(helloed)
 
 local function onFound(sender, msg)
-	if G.IsRelay() or not G.IsOfficerName(sender) then return end
+	if G.Keeps() or not G.IsOfficerName(sender) then return end
 	local s = search
 	if not s or s.state ~= "asking" or s.text ~= msg.text or s.item ~= msg.item then return end
 	s.state, s.results, s.total, s.professions, s.from = "done", msg.results, msg.total, msg.professions, Core.Name(sender)
@@ -362,7 +363,7 @@ local function onRefuse(sender, msg)
 end
 
 local function onOrders(sender, msg)
-	if G.IsRelay() or not G.IsOfficerName(sender) then return end
+	if G.Keeps() or not G.IsOfficerName(sender) then return end
 	local m, me = K.Member(), myName()
 	if not m or not me then return end
 	Core.Settle(m, msg, Core.Name(sender), me, now())
@@ -446,8 +447,8 @@ local function onAskOrders(sender)
 end
 
 -- adopt takes the player's own orders and answers that wait for an officer into this addon's records, once it keeps
--- them itself (Sidekick came to this computer, or the player became an officer): nobody else would take them. One the
--- site's data does not allow is refused here.
+-- them itself (an officer's Sidekick came to this computer, or the player became an officer): nobody else would take
+-- them. One the site's data does not allow is refused here.
 local function adopt(m)
 	local me, db, sync = myName(), Loot.DB(), Loot.OwnSync()
 	if not me then return end
@@ -479,7 +480,7 @@ end
 local function tick()
 	local m = K.Member()
 	if not m then return end
-	if G.IsRelay() then return adopt(m) end
+	if G.Keeps() then return adopt(m) end
 	local t = now()
 	for _, e in pairs(m.Queue) do
 		if e.State == "pending" and e.Sent and t - e.Sent >= ACK_WAIT then e.Sent = nil end
@@ -519,7 +520,7 @@ local handlers = {
 		-- An officer's addon with Sidekick has the orders in its own data: it tells what changed once the guild is known.
 		after(NOTICE_AFTER, function()
 			local mm = K.Member()
-			if mm and G.IsRelay() then notices(K.View(), mm) end
+			if mm and G.Keeps() then notices(K.View(), mm) end
 		end)
 		if type(C_Timer) == "table" and type(C_Timer.NewTicker) == "function" and not K.ticker then
 			K.ticker = safe(C_Timer.NewTicker, TICK, tick)

@@ -95,6 +95,16 @@ function S.Records(db)
 	return db.Signups
 end
 
+-- FromOfficer says an officer's CR Sidekick wrote the site's data (sync), so the signups and craft orders kept beside it
+-- reach the site, whatever character took them. A member's Sidekick (0.37.0 and newer) brings the raids into the game
+-- and uploads neither; it writes the officers' features (roster, bank, calendar) as off. An officer who has switched
+-- all three off cannot be told from a member.
+function S.FromOfficer(sync)
+	local f = sync and sync.features
+	if type(f) ~= "table" or f.loot == false then return false end
+	return f.roster == true or f.bank == true or f.calendar == true
+end
+
 -- Uploaded is when Sidekick last uploaded the signups (0: never, or a Sidekick that does not).
 function S.Uploaded(sync)
 	local up = sync and type(sync.uploaded) == "table" and sync.uploaded.signups

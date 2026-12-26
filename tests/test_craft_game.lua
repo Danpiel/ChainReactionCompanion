@@ -245,7 +245,7 @@ local function siteData(opts)
 	end
 	return {
 		version = 1, generated = opts.generated or clock, guild = 'Chain Reaction', site = 'https://cr.danpiel.net',
-		features = { loot = true }, uploaded = { awards = 0, raids = 0, signups = 0, orders = opts.uploaded },
+		features = opts.features or { loot = true }, uploaded = { awards = 0, raids = 0, signups = 0, orders = opts.uploaded },
 		raids = {},
 		crafts = {
 			professions = { { id = 197, name = 'Портняжное дело' } },
@@ -482,6 +482,37 @@ lines = #member.printed
 advance(60)
 assert(#member.m().Orders == 4 and not member.said(string.format(L.CRAFT_CHANGED, 'Плащ из рунной ткани',
 	L.CRAFT_STATUS.accepted, 'Данпиэль'), lines))
+
+-- An officer's other character searches, orders and answers in the site's data on this computer, with no officer online
+-- and nothing on the wire. A member's own Sidekick uploads no orders: theirs still go through an officer.
+do
+	local OFFICERS = { loot = true, roster = true, bank = true, calendar = true }
+	local MEMBERS = { loot = true, roster = false, bank = false, calendar = false }
+	logout(officer)
+	logout(member)
+	mark = #wire
+	local alt = newClient('Коля', { rank = 3, level = 26, class = 'DRUID', sync = siteData({ features = OFFICERS }) })
+	login(alt)
+	advance(15)
+	assert(alt.K.Search('плащ'))
+	local v = alt.K.View()
+	assert(v.relay and v.recipes == 22 and v.search.state == 'done' and v.search.total == 1 and #v.mine == 1)
+	assert(alt.K.Order(v.search.results[1], 'данпиэль-д', ''))
+	assert(alt.K.Move(41, 'cancelled'))
+	assert(#alt.db().Orders == 2 and alt.db().Orders[1].Name == 'Коля' and next(alt.m().Queue) == nil)
+	alt.inject('j', 'WHISPER', 'Тошка-Forever')
+	advance(30)
+	assert(kinds('Коля', mark) == '', kinds('Коля', mark))
+	logout(alt)
+
+	local own = newClient('Коля', { rank = 3, level = 60, class = 'DRUID', sync = siteData({ features = MEMBERS }) })
+	login(own)
+	advance(15)
+	ok, why = own.K.Search('плащ')
+	assert(not ok and why == 'officer' and not own.K.View().relay)
+	assert(own.K.Order(cloak, 'данпиэль-д', '') and #own.db().Orders == 0 and next(own.m().Queue))
+	logout(own)
+end
 
 print('craft game tests passed (' .. LOCALE .. ')')
 if LOCALE == 'enUS' then assert(loadfile(arg[0]))('ruRU') end

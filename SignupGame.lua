@@ -4,8 +4,8 @@
 -- so the raids reach them the same way: a member's addon asks in the guild channel, an officer's addon that has the
 -- site's data (LootSync.lua) answers by whisper, and the member's addon keeps what came for when nobody is online. An
 -- officer coming online says so in the guild channel, and what waits goes to it. An officer's own signup goes straight
--- into its records. After a login or a reload, a coming raid the player has not answered opens its signup by itself
--- once the game is quiet (G.Prompt). Each opening of the window asks for newer raids (G.Check). Officers' addons give
+-- into its records, and so does one of their other characters on the same computer (G.Keeps). After a login or a
+-- reload, a coming raid the player has not answered opens its signup by itself once the game is quiet (G.Prompt). Each opening of the window asks for newer raids (G.Check). Officers' addons give
 -- each other the site's raids whole when one has newer ones (O, U): the master looter then has reserves that came
 -- after their own last /reload, even without a Sidekick of their own. With no officer online, a member's addon may
 -- pass on the raids an officer sent it (h, W), named as such in the view; an officer's always come first. The
@@ -208,14 +208,22 @@ function G.Member()
 	return Core.Member(ChainReactionCompanionDB, key)
 end
 
--- IsRelay says the player's addon takes members' signups: the guild master or an officer with the site's data
--- (LootSync.lua, so CR Sidekick runs on this computer and uploads them), of the site's guild. Raids another officer's
--- addon gave do not make one.
-function G.IsRelay()
+-- Keeps says the player's addon goes by its own site data (LootSync.lua) and keeps the player's own signups and craft
+-- orders itself, for the CR Sidekick of this computer to upload: the character is in the site's guild and is the guild
+-- master or an officer, or another character of one (an officer's Sidekick wrote the data, SignupCore.FromOfficer).
+-- Raids another officer's addon gave do not count.
+function G.Keeps()
 	local sync = Loot.OwnSync()
-	if not sync or not Loot.IsOfficer() then return false end
+	if not sync or not (Loot.IsOfficer() or Core.FromOfficer(sync)) then return false end
 	local guild = safe(GetGuildInfo, "player")
+	if type(guild) ~= "string" or secret(guild) then return false end
 	return type(sync.guild) ~= "string" or sync.guild == "" or sync.guild == guild
+end
+
+-- IsRelay says the player's addon also takes other members' signups and orders and tells them the raids: Keeps, and
+-- the character is the guild master or an officer, as the members' addons trust no one else.
+function G.IsRelay()
+	return Loot.IsOfficer() and G.Keeps()
 end
 
 -- CanSignUp says whether the player may sign up: in a guild and at the raids' level; else false and why ("guild",
@@ -358,7 +366,7 @@ end
 
 -- Ask asks the guild channel which officers online have the site's raids, at most every gap seconds.
 function G.Ask(gap)
-	if G.IsRelay() or not safe(IsInGuild) then return false end
+	if G.Keeps() or not safe(IsInGuild) then return false end
 	if now() - state.asked < (gap or ASK_IDLE) then return false end
 	state.asked = now()
 	local m = G.Member()
@@ -396,7 +404,7 @@ end
 -- Flush sends the player's signups that are due to the best officer online; with none known, the guild is asked who
 -- is online.
 function G.Flush()
-	if G.IsRelay() then return end
+	if G.Keeps() then return end
 	local m = G.Member()
 	if not m then return end
 	local t, due = now(), {}
@@ -511,7 +519,7 @@ local function onHello(sender, msg)
 	end
 	if not officerEntry(sender) then return end
 	if Loot.IsOfficer() then peerHeard(sender, msg.generated) end
-	if G.IsRelay() then return end
+	if G.Keeps() then return end
 	heard(sender, msg.generated)
 	for _, fn in ipairs(helloListeners) do fn(sender) end
 	local m = G.Member()
@@ -529,7 +537,7 @@ end
 -- RelayRequest asks the member with the newest raids for them, when no officer online answered: an officer's raids
 -- always come first.
 function G.RelayRequest()
-	if G.IsRelay() or G.Best() or state.replied then return false end
+	if G.Keeps() or G.Best() or state.replied then return false end
 	local m, best = G.Member(), nil
 	for _, r in pairs(relays) do
 		if now() - r.seen < 60 and (not best or r.generated > best.generated) then best = r end
@@ -541,7 +549,7 @@ end
 -- onMemberHello notes a member whose raids from an officer are newer than the player's; once the answers of a moment
 -- are in, and no officer answered, they are asked for.
 local function onMemberHello(sender, msg)
-	if G.IsRelay() or not entry(sender) then return end
+	if G.Keeps() or not entry(sender) then return end
 	local m = G.Member()
 	if not m or msg.generated <= (m.Generated or 0) then return end
 	relays[fold(sender)] = { sender = sender, name = Core.Name(sender), generated = msg.generated,
@@ -571,7 +579,7 @@ local function onRelayed(sender, msg)
 end
 
 local function onReply(sender, msg)
-	if G.IsRelay() then return end
+	if G.Keeps() then return end
 	if msg.kind == "W" then return onRelayed(sender, msg) end
 	if not officerEntry(sender) then return end
 	local m = G.Member()
@@ -624,7 +632,7 @@ end
 -- online), asking (an ask has no answer yet), pending (signups taken here that wait for a reload), member }.
 function G.View()
 	local m = G.Member()
-	if G.IsRelay() then
+	if G.Keeps() then
 		local sync = Loot.EditedSync()
 		local raids = Core.View(sync, Loot.DB(), myName(), Loot.Sync())
 		for _, raid in ipairs(raids) do raid.here = true end
@@ -650,7 +658,7 @@ function G.DefaultSpec()
 end
 
 -- Change changes the player's signup for a raid of the view (SignupCore.Edit: fields status, spec or item). An
--- officer's addon with the site's data keeps it in its records at once; any other sends it to an officer DEBOUNCE
+-- addon with the site's data (Keeps) keeps it in its records at once; any other sends it to an officer DEBOUNCE
 -- seconds after the last change, or keeps it until one is online. A spec chosen before an answer waits as a draft;
 -- an answer without a spec takes DefaultSpec's, and the spec picked is the next raid's default. false and why when
 -- the change is not allowed.
@@ -709,7 +717,7 @@ function G.Check()
 	state.opened = now()
 	local officer = Loot.IsOfficer()
 	if officer then G.AskPeers() end
-	if G.IsRelay() then return true end
+	if G.Keeps() then return true end
 	if G.Best() then
 		G.Request()
 	elseif not officer then
@@ -844,7 +852,7 @@ end
 -- raid, with the others in the list counted as shown, and at most once a session. Only with the setting on, at the
 -- raids' level, and when the game is quiet; until then the next tick looks again. A member's addon goes by the raids an
 -- officer sent in this session (the ones kept from before may be stale: an answer given on the site since would not
--- show), an officer's with the site's data by that data. true when it opened.
+-- show), one with the site's data (Keeps) by that data. true when it opened.
 function G.Prompt()
 	if state.prompted or not state.due then return false end
 	if Loot.DB().Settings.AutoSignup == false then
@@ -925,7 +933,7 @@ function G.OnMessage(prefix, text, channel, sender)
 end
 
 -- adopt takes the player's own signups that wait for an officer into this addon's records, once it keeps signups
--- itself (Sidekick came to this computer, or the player became an officer): nobody else would take them.
+-- itself (an officer's Sidekick came to this computer, or the player became an officer): nobody else would take them.
 local function adopt(m)
 	local name, sync = myName(), Loot.EditedSync()
 	if not name then return end
@@ -949,7 +957,7 @@ local function tick()
 	G.Prompt()
 	local m = G.Member()
 	if not m then return end
-	if G.IsRelay() then return adopt(m) end
+	if G.Keeps() then return adopt(m) end
 	local t = now()
 	for _, p in pairs(m.Pending) do
 		if p.State == "pending" and p.Sent and t - p.Sent >= ACK_WAIT then

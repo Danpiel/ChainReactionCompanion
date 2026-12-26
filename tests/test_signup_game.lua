@@ -244,7 +244,8 @@ local function siteData(opts)
 	table.insert(loot[10].items, 17076)
 	return {
 		version = 1, generated = opts.generated or clock, guild = 'Chain Reaction', site = 'https://cr.danpiel.net',
-		features = { loot = true }, uploaded = { awards = 0, raids = 0, signups = opts.uploaded or 0 },
+		features = opts.features or { loot = true },
+		uploaded = { awards = 0, raids = 0, signups = opts.uploaded or 0 },
 		raids = { {
 			id = 42, title = 'MC, четверг', zone = 2717, instance = 409, zoneName = 'Огненные Недра', starts = clock + 86400,
 			status = 'open', sr = 2, locks = clock + 80000, hard = { { item = 17076, note = '' } }, awards = {},
@@ -576,6 +577,53 @@ local left = kolya.m().Pending
 assert(left[42] == nil and left[41] == nil and left[43].State == 'draft')
 assert(kinds('Коля', mark) == '', 'nothing on the wire')
 logout(kolya)
+
+-- An officer's other character, no officer itself: the raids come from the site's data on this computer, with nobody
+-- asked, and its signup goes straight into the records the officer's Sidekick uploads. It answers no other member:
+-- their addons trust officers only.
+do
+	local OFFICERS = { loot = true, roster = true, bank = true, calendar = true, events = true, gamedata = true }
+	local MEMBERS = { loot = true, roster = false, bank = false, calendar = false, events = true, gamedata = true }
+	mark = #wire
+	local alt = newClient('Коля', { rank = 3, level = 60, class = 'DRUID', sync = siteData({ features = OFFICERS }) })
+	login(alt)
+	advance(30)
+	local seen = alt.G.View()
+	assert(alt.G.Keeps() and not alt.G.IsRelay() and seen.relay and not seen.asking and #seen.raids == 2, #seen.raids)
+	alt.G.Opened()
+	assert(alt.G.Change(42, { status = 'yes', spec = 'druid_feralbear' }))
+	local kept = alt.addon.SignupCore.Find(alt.db(), 42, 'Коля')
+	assert(kept and kept.Status == 'yes' and kept.Spec == 'druid_feralbear' and next(alt.m().Pending) == nil)
+	assert(shownOf(alt, 42).state == 'saved')
+	local before = #alt.db().Signups
+	alt.inject('A,0', 'GUILD', 'Тошка-Forever')
+	alt.inject('Q,', 'WHISPER', 'Тошка-Forever')
+	alt.inject('S,42,yes,-,-,' .. clock, 'WHISPER', 'Тошка-Forever')
+	advance(30)
+	assert(#alt.db().Signups == before, 'takes no one else\'s signup')
+	assert(kinds('Коля', mark) == '', kinds('Коля', mark))
+	logout(alt)
+
+	-- A member's own Sidekick uploads no signups, so nothing may stay in this computer's records: the answer goes to an
+	-- officer, as without a Sidekick.
+	mark = #wire
+	local own = newClient('Коля', { rank = 3, level = 60, class = 'DRUID', sync = siteData({ features = MEMBERS }) })
+	login(own)
+	advance(30)
+	assert(not own.G.Keeps() and not own.G.View().relay and #own.G.View().raids == 2)
+	assert(own.G.Change(42, { status = 'yes', spec = 'druid_feralbear' }))
+	advance(5)
+	assert(#own.db().Signups == 0 and own.m().Pending[42].State == 'handed')
+	assert(kinds('Коля', mark):find('S>Данпиэль', 1, true), kinds('Коля', mark))
+	logout(own)
+	-- An officer's data of another guild's character is not used either.
+	local stranger = newClient('Коля', { rank = 3, level = 60, class = 'DRUID', sync = siteData({ features = OFFICERS }) })
+	stranger.env.ChainReactionLootSync.guild = 'Another Guild'
+	assert(not stranger.G.Keeps())
+	-- An officer who switched the roster, the bank and the calendar off is one still, by rank.
+	local plain = newClient('Данпиэль', { rank = 1, level = 60, class = 'MAGE', sync = siteData({ features = MEMBERS }) })
+	assert(plain.G.Keeps() and plain.G.IsRelay())
+end
 
 -- The signup opens by itself on the soonest coming raid the player has not answered, once the game is quiet after the
 -- loading screen: never in an instance or a fight, once a raid (a reload does not open it again), not with the setting

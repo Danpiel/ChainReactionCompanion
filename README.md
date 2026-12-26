@@ -137,7 +137,8 @@ The orders to crafters and the settings are windows of their own, behind the ham
 
 The guild master and officers need CR Sidekick to change raids; members do not. A member's answer, spec and reserves
 go by addon message to an officer online, whose addon keeps them until their Sidekick takes them to the site; with no
-officer online they wait and go when one comes. The bottom strip says where the answer is in plain words. The raids,
+officer online they wait and go when one comes. An officer's other characters on the computer with their Sidekick need
+nobody online: they see the raids and the crafts catalog, and their answers and orders go with that Sidekick. The bottom strip says where the answer is in plain words. The raids,
 the line-up and the others' reserves come from an officer's addon too: officers' addons swap the site's data when one
 has newer, and a member's addon may hand on an officer's raids when no officer is online. Opening the window asks for
 fresh data (every 30 seconds at most). After a login or a reload, a coming raid the character has not answered opens

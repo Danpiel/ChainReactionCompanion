@@ -566,13 +566,20 @@ end
 G.rank = 2
 Loot.EditRaid(42, { Title = "Onyxia" })
 assert(#loot.RaidEdits == 0 and printed[#printed]:find(L.RAID_OFFICERS_ONLY, 1, true))
--- A member's addon does not keep signups, even with the site's data: the raids come from an officer online (none in
--- this test).
+-- An officer's other character goes by the site's data on this computer, without the officers' face.
+Main.Show("mine", 1, 42)
+assert(not has(L.RAIDS_NONE_TITLE) and f.tabs[1]:IsShown() and not f.segment:IsShown())
+tidy(f, "an officer's other character", over)
+-- A member's addon does not keep signups, even with a Sidekick of their own (it uploads none): the raids come from an
+-- officer online (none in this test).
+local officersFeatures = ChainReactionLootSync.features
+local membersFeatures = { loot = true, roster = false, bank = false, calendar = false }
+ChainReactionLootSync.features = membersFeatures
 Main.Show("mine")
 assert(has(L.RAIDS_NONE_TITLE) and f.foot.plain:IsShown() and f.none.ask:IsShown() and not f.tabs[1]:IsShown())
 tidy(f, "no raids", over)
 click(f.none.ask, "ask again")
-G.rank = 1
+G.rank, ChainReactionLootSync.features = 1, officersFeatures
 -- Below level 60 the character cannot sign up.
 G.level = 58
 Main.Show("mine", 1, 42)
@@ -658,12 +665,16 @@ do
 	assert(c:IsShown() and box:GetText() == "рунной" and addon.Craft.View().search.text == "рунной")
 	ChatEdit_InsertLink(cloak)
 	assert(box:GetText() == "рунной", "not without the field")
-	-- A member searches through an officer with Sidekick; none is online here.
+	-- An officer's other character searches the site's data on this computer.
 	G.rank = 2
+	SlashCmdList.CRLOOT("craft плащ")
+	assert(has(string.format(L.CRAFT_FOUND, 1), c) and not has(L.CRAFT_NO_OFFICER, c) and not has(L.CRAFT_UNKNOWN, c))
+	-- A member searches through an officer with Sidekick; none is online here.
+	ChainReactionLootSync.features = membersFeatures
 	SlashCmdList.CRLOOT("craft плащ")
 	assert(has(L.CRAFT_NO_OFFICER, c) and has(L.CRAFT_UNKNOWN, c))
 	tidy(c, "a member's craft window")
-	G.rank = 1
+	G.rank, ChainReactionLootSync.features = 1, officersFeatures
 	c:Hide()
 end
 
