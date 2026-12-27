@@ -1,10 +1,14 @@
 -- The whole addon on a mock of the client (client.lua, on the widgets of widgets.lua): it loads, logs in, and every
 -- window is opened, clicked through and looked at: nothing may stick out of a window, stand on another text or be cut
--- short. A call to a game function the mock does not have fails. Runs in English, then again as a Russian client.
-local LOCALE = ... or "enUS"
+-- short. A call to a game function the mock does not have fails. Runs in English, then again as a Russian client, then
+-- as an English one that has not read the addon's fonts (UNREAD): the game's own stand in.
+local LOCALE, UNREAD = ...
+LOCALE = LOCALE or "enUS"
 local G = dofile("tests/client.lua")(LOCALE)
 local W = G.W
 local printed, sent = G.printed, G.sent
+local INTER = "Interface\\AddOns\\ChainReactionCompanion\\Media\\Fonts\\Inter-"
+if UNREAD then W.unread[INTER .. "Regular.ttf"], W.unread[INTER .. "SemiBold.ttf"] = true, true end
 local addon = G.Load()
 local L, Style, Main, Loot = addon.L, addon.Style, addon.Main, addon.Loot
 local fire = W.Fire
@@ -47,6 +51,12 @@ local function tidy(root, what, except)
 	end
 	local faults = W.Faults(root, may, except)
 	assert(#faults == 0, what .. ":\n  " .. table.concat(faults, "\n  "))
+	-- A Russian name on an English client is in a file with its letters: the game's western one has none (boxes).
+	for _, fs in ipairs(LOCALE == "enUS" and W.Visible("FontString", root) or {}) do
+		local file = W.File(fs)
+		assert(not fs.text:find("[\208-\211]") or file == "Fonts\\FRIZQT___CYR.TTF" or file:find("Inter-", 1, true),
+			what .. ": boxes for " .. W.Shown(fs.text) .. " in " .. tostring(file))
+	end
 	shots = shots + 1
 end
 local function minutes(n) G.clock = G.clock + n * 60 end
@@ -1189,5 +1199,24 @@ for _, sign in ipairs({ "→", "·", "…" }) do
 	for _, m in ipairs(printed) do assert(not m:find(sign, 1, true), m) end
 end
 
-print("smoke tests passed (" .. LOCALE .. "), " .. shots .. " views looked at")
-if LOCALE == "enUS" then assert(loadfile(arg[0]))("ruRU") end
+-- The fonts read after all: the texts there are take them, without a reload.
+if UNREAD then
+	Main.Show("mine", 1, 42)
+	local function inter()
+		local n = 0
+		for _, fs in ipairs(W.Visible("FontString", Main.Frame())) do
+			if W.File(fs):find("Inter-", 1, true) then n = n + 1 end
+		end
+		return n
+	end
+	assert(inter() == 0)
+	W.unread, G.clock = {}, G.clock + 2
+	Main.Show("mine", 1, 42)
+	assert(inter() > 10, "Inter once the game has read it")
+end
+
+print("smoke tests passed (" .. LOCALE .. (UNREAD and ", the fonts not read" or "") .. "), " .. shots .. " views looked at")
+if LOCALE == "enUS" and not UNREAD then
+	assert(loadfile(arg[0]))("ruRU")
+	assert(loadfile(arg[0]))("enUS", true)
+end

@@ -64,36 +64,31 @@ end
 -- Fonts -------------------------------------------------------------------------------------------------------------
 
 -- The texts are in Inter (Media/Fonts, OFL), the big titles in the game's own font. Inter has no East Asian letters,
--- so those clients keep the game's font everywhere; so does a client that has not found the files yet (they were copied
--- while it ran).
+-- so those clients keep the game's font everywhere; so does a client that has not read the files yet (it has just
+-- started, or they were copied while it ran), until it has. A font file of the game has its client's letters only, so
+-- every text has a file per alphabet (UI:Font of LibDanpielUI.lua): Russian names are no boxes on an English client.
 local FILES = { text = MEDIA .. "Fonts\\Inter-Regular.ttf", bold = MEDIA .. "Fonts\\Inter-SemiBold.ttf" }
 local GAME = { text = "GameFontHighlight", bold = "GameFontHighlight", title = "GameFontNormalLarge" }
-local own = {} -- weight → the file to use, or false
-local function fontFile(weight)
-	if own[weight] ~= nil then return own[weight] end
-	local file = FILES[weight]
+local function ownFile(weight)
 	local ok, locale = pcall(GetLocale)
-	if not file or ok and (locale == "koKR" or locale == "zhCN" or locale == "zhTW") then
-		own[weight] = false
-	else
-		local probe = UIParent:CreateFontString(nil, "ARTWORK")
-		local called, set = pcall(probe.SetFont, probe, file, 12, "")
-		local got = called and set ~= false and probe:GetFont()
-		probe:Hide()
-		own[weight] = got and file or false
-	end
-	return own[weight]
+	if ok and (locale == "koKR" or locale == "zhCN" or locale == "zhTW") then return end
+	return FILES[weight]
+end
+-- fontFile is the file of a weight the game can draw with now, or nil: the game's own font stands in.
+local function fontFile(weight)
+	local file = ownFile(weight)
+	return file and addon.DanpielUI:FontLoads(file) and file or nil
 end
 
 -- SetFont gives a FontString or an EditBox the size and weight ("text", "bold" or "title").
 function Style.SetFont(fs, size, weight)
 	weight = weight or "text"
-	local file = fontFile(weight)
+	local file, game = ownFile(weight), nil
 	if not file then
 		local object = _G[GAME[weight]] or GameFontHighlight
-		if object and object.GetFont then file = object:GetFont() end
+		if object and object.GetFont then game = object:GetFont() end
 	end
-	fs:SetFont(file or "Fonts\\FRIZQT__.TTF", size, "")
+	addon.DanpielUI:Font(fs, size, "", file or game, file ~= nil)
 	if fs.SetShadowColor then
 		fs:SetShadowColor(0, 0, 0, 0.55)
 		fs:SetShadowOffset(0, -1)

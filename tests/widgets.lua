@@ -175,8 +175,45 @@ end
 function methods:GetText() return self.text end
 function methods:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
 function methods:GetNumber() return tonumber(self.text) or 0 end
-function methods:SetFont(file, size) self.font, self.size = file, size gen = gen + 1 return true end
-function methods:GetFont() return self.font or "Fonts\\FRIZQT__.TTF", self.size or 12, "" end
+-- A file the game has not read (W.unread) is refused, as in the game. A text in a family (CreateFontFamily) takes the
+-- file of its letters' alphabet; one given a file by SetFont stays with it.
+W.unread = {}
+function methods:SetFont(file, size)
+	if W.unread[file] then return false end
+	self.font, self.size, self.pinned = file, size, true
+	gen = gen + 1
+	return true
+end
+function methods:SetFontObject(object)
+	self.object = object
+	gen = gen + 1
+end
+function methods:GetFontObject() return self.object end
+-- W.File is the file a text is drawn with.
+function W.File(w)
+	local family = rawget(w, "object")
+	if not family or not family.members or rawget(w, "pinned") then return w.font, w.size end
+	local member = family.members[(w.text or ""):find("[\208-\211]") and "russian" or "roman"]
+	return member.file, member.size
+end
+function W.Family(name, members)
+	local family = { members = {} }
+	for _, m in ipairs(members) do
+		assert(m.file and not W.unread[m.file], "a family with a file the game has not read")
+		family.members[m.alphabet] = { file = m.file, size = m.height,
+			SetFont = function(self, file, size) self.file, self.size = file, size gen = gen + 1 return true end,
+			SetTextColor = function() end }
+	end
+	function family:GetFontObjectForAlphabet(alphabet) return self.members[alphabet] end
+	function family:SetFont() return true end
+	function family:SetTextColor() end
+	_G[name] = family
+	return family
+end
+function methods:GetFont()
+	local file, size = W.File(self)
+	return file or "Fonts\\FRIZQT__.TTF", size or 12, ""
+end
 function methods:SetTextColor(r, g, b, a) self.color = { r, g, b, a or 1 } end
 function methods:GetTextColor() return unpack(self.color or { 1, 1, 1, 1 }) end
 function methods:SetJustifyH(j) self.justify = j end
@@ -222,14 +259,16 @@ local function textWidth(s, font, size)
 end
 local function natural(fs, s)
 	local w = 0
+	local font, size = W.File(fs)
 	for _, p in ipairs(pieces(s or fs.text)) do
-		w = w + (p.icon and p.w or textWidth(p.text, fs.font, fs.size or 12))
+		w = w + (p.icon and p.w or textWidth(p.text, font, size or 12))
 	end
 	return w
 end
 -- lines is how a text breaks in its width: a list of texts without escapes (colours do not matter to the height).
 local function lines(fs)
 	local limit = rawget(fs, "w") or 0
+	local font, size = W.File(fs)
 	local out = {}
 	for para in (fs.text .. "\n"):gmatch("(.-)\n") do
 		if limit <= 0 or fs.wrap == false then
@@ -239,7 +278,7 @@ local function lines(fs)
 			for word in para:gmatch("%S+") do
 				local try = cur == "" and word or cur .. " " .. word
 				local plain = try:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-				if cur ~= "" and textWidth(plain, fs.font, fs.size or 12) > limit then
+				if cur ~= "" and textWidth(plain, font, size or 12) > limit then
 					out[#out + 1] = cur
 					cur = word
 				else
@@ -257,7 +296,7 @@ function methods:GetStringWidth()
 	local w = rawget(self, "w")
 	return w and w > 0 and math.min(w, natural(self)) or natural(self)
 end
-function methods:GetStringHeight() return self.text == "" and 0 or #lines(self) * (self.size or 12) * 1.21 end
+function methods:GetStringHeight() return self.text == "" and 0 or #lines(self) * (select(2, W.File(self)) or 12) * 1.21 end
 function methods:IsTruncated()
 	local w = rawget(self, "w")
 	return self.wrap == false and w ~= nil and w > 0 and natural(self) > w + 0.5
@@ -335,7 +374,7 @@ local function rect(w)
 	local ow = rawget(w, "w")
 	if text and (not ow or ow <= 0) then ow = natural(w) end
 	local oh = rawget(w, "h")
-	if text and (not oh or oh <= 0) then oh = w.text == "" and 0 or #lines(w) * (w.size or 12) * 1.21 end
+	if text and (not oh or oh <= 0) then oh = w.text == "" and 0 or #lines(w) * (select(2, W.File(w)) or 12) * 1.21 end
 	ow, oh = ow or 0, oh or 0
 	if not (L and R) then
 		if L then R = L + ow elseif R then L = R - ow elseif X then L, R = X - ow / 2, X + ow / 2 end
@@ -387,6 +426,7 @@ function W.Install(width, height)
 	local font = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
 	GameFontNormal, GameFontHighlight, GameFontHighlightSmall, GameFontNormalLarge, GameFontNormalSmall =
 		font, font, font, font, font
+	STANDARD_TEXT_FONT, CreateFontFamily = "Fonts\\FRIZQT__.TTF", W.Family
 	CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a or 1 } end
 end
 
