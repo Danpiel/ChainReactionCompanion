@@ -16,7 +16,8 @@ Core.SLACK = 3600 -- seconds the reset may lie past LOCKOUT: the two clocks it i
 -- Raid is the site's raid id, Instance the instance's map id (GetInstanceInfo's 8th value) and Zone its name,
 -- Encounter and Name the boss as ENCOUNTER_END gives them, At when it died and By the officer whose addon saw it. Once
 -- the game has told the lockout, the record also has Index and Count (the boss's place among the lockout's bosses and
--- how many there are) and Resets (when the lockout resets, by this computer's clock). Group is who was there when the
+-- how many there are), Resets (when the lockout resets, by this computer's clock) and Lockout (its number as the game's
+-- raid info has it, a text: the raids of one week that share it are one lockout). Group is who was there when the
 -- boss died (Core.Group), absent when the game told nobody: the site shows it beside the raid's sign-ups. CR Sidekick uploads the records
 -- after a /reload or logout; a record that changes goes again, so the details are set once and never moved.
 
@@ -80,22 +81,26 @@ function Core.Record(db, k, now)
 	return rec, true
 end
 
--- Missing says the record still waits for its lockout: where the boss stands in it (Index) or when it resets (Resets).
-function Core.Missing(rec)
-	return type(rec) == "table" and (rec.Index == nil or rec.Resets == nil)
+-- Missing says the record still waits for its lockout: where the boss stands in it (Index), when it resets (Resets) or
+-- its number (Lockout). me is the player's character: only the one that saw the kill (By) can tell the number, and
+-- only until the lockout resets; without me it is not waited for.
+function Core.Missing(rec, me, now)
+	if type(rec) ~= "table" then return false end
+	return rec.Index == nil or rec.Resets == nil
+		or rec.Lockout == nil and me ~= nil and rec.By == me and now < rec.Resets
 end
 
 -- Waiting says some record still waits for its lockout.
-function Core.Waiting(db)
+function Core.Waiting(db, me, now)
 	for _, rec in ipairs(Core.Records(db)) do
-		if Core.Missing(rec) then return true end
+		if Core.Missing(rec, me, now) then return true end
 	end
 	return false
 end
 
 -- The lockouts ---------------------------------------------------------------------------------------------------------
 -- The server tells the player's saved instances after RequestRaidInfo (UPDATE_INSTANCE_INFO). KillGame.lua reads them
--- into plain tables, any field of which may be nil on this client: { Name, Reset (seconds until it resets), Locked,
+-- into plain tables, any field of which may be nil on this client: { Name, ID (its number), Reset (seconds until it resets), Locked,
 -- Raid (isRaid), Count (how many bosses), Instance (the map id), Bosses = { [j] = the j-th boss's name },
 -- Killed = { [j] = true for a dead one } }.
 
@@ -119,16 +124,17 @@ end
 -- first: Index and Count when the boss is among the lockout's bosses by name, and Resets (now plus the seconds left)
 -- only while it is unset, so a later answer cannot move it by a second and send the record to the site again. A lockout
 -- that resets more than LOCKOUT after the kill is a later week's (the details waited past a reset): it tells nothing.
--- Returns how many records changed.
-function Core.Fill(db, saved, now)
+-- Lockout is the number of me's own lockout, so only for a kill me saw, and only of the lockout that resets with the
+-- kill's. Returns how many records changed.
+function Core.Fill(db, saved, now, me)
 	Core.Prune(db, now)
 	local changed = 0
 	if type(saved) ~= "table" then return changed end
 	for _, rec in ipairs(Core.Records(db)) do
-		local s = Core.Missing(rec) and lockoutOf(rec, saved)
+		local s = Core.Missing(rec, me, now) and lockoutOf(rec, saved)
 		local resets = s and type(s.Reset) == "number" and s.Reset > 0 and now + s.Reset or nil
 		if s and not (resets and resets > rec.At + Core.LOCKOUT + Core.SLACK) then
-			local index, set = rec.Index, rec.Resets
+			local index, set, number = rec.Index, rec.Resets, rec.Lockout
 			if rec.Index == nil and type(s.Count) == "number" and type(s.Bosses) == "table" then
 				for j = 1, s.Count do
 					if s.Bosses[j] ~= nil and s.Bosses[j] == rec.Name then
@@ -138,7 +144,10 @@ function Core.Fill(db, saved, now)
 				end
 			end
 			if rec.Resets == nil and resets then rec.Resets = resets end
-			if rec.Index ~= index or rec.Resets ~= set then changed = changed + 1 end
+			if number == nil and me ~= nil and rec.By == me and resets and math.abs(resets - rec.Resets) <= Core.SLACK then
+				rec.Lockout = s.ID
+			end
+			if rec.Index ~= index or rec.Resets ~= set or rec.Lockout ~= number then changed = changed + 1 end
 		end
 	end
 	return changed

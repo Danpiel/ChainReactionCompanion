@@ -68,7 +68,7 @@ function GetSavedInstanceInfo(i)
 	local s = saved[i]
 	if not s then return end
 	local id = withMapID and s.id or nil
-	return s.name, 1234 + i, s.reset, 9, true, false, 0, s.raid, 40, 'Normal', #s.bosses, 0, false, id
+	return s.name, 1234 + i, s.reset, 9, true, false, s.high or 0, s.raid, 40, 'Normal', #s.bosses, 0, false, id
 end
 function GetSavedInstanceEncounterInfo(i, j)
 	local name = saved[i] and saved[i].bosses[j]
@@ -122,7 +122,7 @@ assert(asked == 2, 'asked again: the record still waits')
 -- The answer gives the lockout: by the map id, the boss's place among its bosses and when it resets.
 clock = clock + 2
 fire('UPDATE_INSTANCE_INFO')
-assert(rec.Index == 2 and rec.Count == 10 and rec.Resets == clock + 5 * DAY)
+assert(rec.Index == 2 and rec.Count == 10 and rec.Resets == clock + 5 * DAY and rec.Lockout == '1236')
 local resets = rec.Resets
 
 -- The same kill again (the event twice) is the same record, untouched; the timer then asks nothing.
@@ -138,14 +138,17 @@ clock = clock + 60
 fire('UPDATE_INSTANCE_INFO')
 assert(rec.Resets == resets and rec.Index == 2)
 
--- A client without the lockout's map id (GetSavedInstanceInfo's 14th value): the instance by its name.
+-- A client without the lockout's map id (GetSavedInstanceInfo's 14th value): the instance by its name. A number of two
+-- halves is both of them.
 withMapID = false
+saved[2].high = 4294967295
 fire('ENCOUNTER_END', 672, 'Ragnaros', 9, 40, 1)
 local rag = kills()[2]
 assert(#kills() == 2 and rag.Uid == 'k:42:672' and rag.Index == nil)
 assert(rag.Group == 'Данпиэль Вечнорастущий:DRUID', 'without a raid group: the player')
 fire('UPDATE_INSTANCE_INFO')
-assert(rag.Index == 10 and rag.Count == 10 and rag.Resets == clock + saved[2].reset)
+assert(rag.Index == 10 and rag.Count == 10 and rag.Resets == clock + saved[2].reset and rag.Lockout == '4294967295:1236')
+saved[2].high = nil
 withMapID = true
 
 -- Not recorded: a member's addon, one outside a guild, a dungeon, the open world, an instance without a site raid.

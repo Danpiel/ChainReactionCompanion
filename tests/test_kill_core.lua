@@ -95,6 +95,24 @@ assert(Core.Fill(db, { { Instance = 409, Count = 10, Bosses = {} } }, now) == 0)
 assert(Core.Fill(db, { { Instance = 409, Reset = 0, Count = 10, Bosses = bosses } }, now) == 1)
 assert(rec.Index == 1 and rec.Count == 10 and rec.Resets == nil and Core.Waiting(db))
 
+-- The lockout's number: from the character that saw the kill only, once, and for a kill whose place and reset are known
+-- already too (one of an older version); another character's lockout is another one.
+db = {}
+rec = Core.Record(db, { Raid = 42, Instance = 409, Zone = 'Molten Core', Encounter = 664, Name = 'Magmadar', At = now,
+	By = 'Данпиэль' }, now)
+mc.ID, mc.Reset = '1236', 5 * DAY
+assert(Core.Fill(db, { mc }, now, 'Тошка') == 1 and rec.Index == 2 and rec.Resets and rec.Lockout == nil)
+assert(not Core.Waiting(db, 'Тошка', now) and not Core.Waiting(db) and Core.Waiting(db, 'Данпиэль', now))
+assert(Core.Fill(db, { mc }, now + 60, 'Данпиэль') == 1 and rec.Lockout == '1236' and rec.Resets == now + 5 * DAY)
+assert(not Core.Waiting(db, 'Данпиэль', now + 60))
+mc.ID = '99'
+assert(Core.Fill(db, { mc }, now + 120, 'Данпиэль') == 0 and rec.Lockout == '1236', 'set once')
+-- Not from a lockout that resets at another time, nor waited for once the kill's own has reset.
+rec.Lockout, mc.Reset = nil, 6 * DAY
+assert(Core.Fill(db, { mc }, now + 120, 'Данпиэль') == 0 and rec.Lockout == nil)
+assert(Core.Waiting(db, 'Данпиэль', rec.Resets - 1) and not Core.Waiting(db, 'Данпиэль', rec.Resets))
+mc.ID, mc.Reset = nil, 5 * DAY - 3600 + 1
+
 -- A lockout that resets more than a week after the kill is a later week's: the kill's own has reset since.
 db = {}
 rec = Core.Record(db, { Raid = 42, Instance = 409, Zone = 'Molten Core', Encounter = 663, Name = 'Lucifron',

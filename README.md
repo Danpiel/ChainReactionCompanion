@@ -252,10 +252,11 @@ can still be dropped in **Title and time** (**Back to the site's**).
 in a raid instance the site has a raid for now, found as the loot panel finds it) in
 `ChainReactionCompanionDB.loot.Kills`, one record per site raid and boss (`Uid` = `k:<raid>:<encounter>`, `Raid`,
 `Instance`, `Zone`, `Encounter`, `Name`, `At`, `By`). It then asks the server for the saved instances
-(`RequestRaidInfo`), whose answer adds the lockout: the boss's place among its bosses (`Index` of `Count`) and when it
-resets (`Resets`, set once so the record does not change by a second and go to the site again). CR Sidekick uploads
-the records, so the site knows which bosses of this week's lockout are dead and a later raid of the same week does
-not offer their loot for soft reserves. Records go after 14 days; nothing shows in the game (`KillCore.lua`,
+(`RequestRaidInfo`), whose answer adds the lockout: the boss's place among its bosses (`Index` of `Count`), when it
+resets (`Resets`, set once so the record does not change by a second and go to the site again) and its number
+(`Lockout`, told by the character that saw the kill). CR Sidekick uploads the records, so the site knows which raids of
+a week go on in one lockout and which of its bosses are dead: the next raid in it does not offer their loot for soft
+reserves. Records go after 14 days; nothing shows in the game (`KillCore.lua`,
 `KillGame.lua`; see [docs/loot.md](docs/loot.md)).
 
 WoW Forever's `LoggingCombat()` does not say whether logging runs, so the addon keeps that state from its own

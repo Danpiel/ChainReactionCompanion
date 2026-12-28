@@ -40,6 +40,17 @@ local function num(v)
 	return type(v) == "number" and not secret(v) and v or nil
 end
 
+local function me()
+	return str(safe(UnitName, "player"))
+end
+
+-- lockoutID is a lockout's number as text, from the two halves the game tells; nil for none.
+local function lockoutID(low, high)
+	low, high = num(low), num(high)
+	if not low or low == 0 then return nil end
+	return high and high ~= 0 and string.format("%.0f:%.0f", high, low) or string.format("%.0f", low)
+end
+
 -- Data ---------------------------------------------------------------------------------------------------------------
 
 -- DB is the loot data the kills live in, beside the awards (LootGame.lua's Loot.DB).
@@ -60,9 +71,9 @@ end
 function Kill.Saved()
 	local out = {}
 	for i = 1, num(safe(GetNumSavedInstances)) or 0 do
-		local name, _, reset, _, locked, _, _, isRaid, _, _, count, _, _, instance = safe(GetSavedInstanceInfo, i)
+		local name, id, reset, _, locked, _, high, isRaid, _, _, count, _, _, instance = safe(GetSavedInstanceInfo, i)
 		instance = num(instance)
-		local s = { Name = str(name), Reset = num(reset), Locked = locked, Raid = isRaid, Count = num(count),
+		local s = { Name = str(name), ID = lockoutID(id, high), Reset = num(reset), Locked = locked, Raid = isRaid, Count = num(count),
 			Instance = instance and instance > 0 and instance or nil, Bosses = {}, Killed = {} }
 		for j = 1, s.Count or 0 do
 			local boss, _, killed = safe(GetSavedInstanceEncounterInfo, i, j)
@@ -78,7 +89,7 @@ end
 -- { [place in raid.loot] = true }, how many, and when it resets; nil without any (KillCore.Dead).
 function Kill.Dead(raid)
 	local Art = addon.Art
-	return Core.Dead(raid, { Saved = Kill.Saved(), Records = Core.Records(Kill.DB()), Me = str(safe(UnitName, "player")),
+	return Core.Dead(raid, { Saved = Kill.Saved(), Records = Core.Records(Kill.DB()), Me = me(),
 		Map = Art.Map(raid), MapOf = function(name) return Art.Map({ zoneName = name }) end, Same = Art.Same }, now())
 end
 
@@ -144,14 +155,14 @@ function Kill.OnEncounterEnd(encounter, name, _, _, success)
 	local raid = LootCore.GuildRaid(Loot.Sync(), Loot.DB().ActiveRaid, num(instance), t)
 	if not raid then return end
 	local _, new = Core.Record(Kill.DB(), { Raid = raid.id, Instance = num(instance), Zone = str(zone) or "", Encounter = encounter,
-		Name = name, At = t, By = str(safe(UnitName, "player")) or "", Group = Core.Group(Kill.Here()) }, t)
+		Name = name, At = t, By = me() or "", Group = Core.Group(Kill.Here()) }, t)
 	if new and DEFAULT_CHAT_FRAME then
 		DEFAULT_CHAT_FRAME:AddMessage(L.LOOT_PREFIX .. string.format(L.KILL_RECORDED, name, raid.title or ""))
 	end
 	Kill.Ask()
 	if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
 		safe(C_Timer.After, ASK_AGAIN, function()
-			if Core.Waiting(Kill.DB()) then Kill.Ask() end
+			if Core.Waiting(Kill.DB(), me(), now()) then Kill.Ask() end
 		end)
 	end
 end
@@ -162,8 +173,8 @@ end
 local shown
 function Kill.OnInstanceInfo()
 	local db, t = Kill.DB(), now()
-	if Core.Waiting(db) then
-		Core.Fill(db, Kill.Saved(), t)
+	if Core.Waiting(db, me(), t) then
+		Core.Fill(db, Kill.Saved(), t, me())
 	else
 		Core.Prune(db, t)
 	end
@@ -188,7 +199,7 @@ local handlers = {
 	-- After a login or a /reload, kills whose lockout the server had not told yet (a logout or a crash right after the
 	-- kill) are asked about once.
 	PLAYER_LOGIN = function()
-		if Core.Waiting(Kill.DB()) then Kill.Ask() end
+		if Core.Waiting(Kill.DB(), me(), now()) then Kill.Ask() end
 	end,
 }
 for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
