@@ -6,6 +6,9 @@
 -- spec, disenchant) and to whom, or takes a random of the whole group. "Take it" gives the item to the master looter at
 -- a second click. Below the cards is what the raid got so far.
 --
+-- An item won that is not in the open loot waits under the cards until it is handed over (Loot.Waiting): a trade with
+-- its winner logs it, or the row's button; until then it adds no +1.
+--
 -- An item given from the game's own loot window waits on top for its reason (Loot.asks). While the panel is open with
 -- the loot, the game's loot window goes see-through for the master looter (Settings.HideGameLoot), and a line under the
 -- cards brings it back. The panel closes with the loot unless something waits, or it was opened by hand (/cr loot). It
@@ -125,11 +128,11 @@ local function cards()
 end
 
 -- Value is the loot tab's second line: how many items wait to be given out, as the boss's line counts them; with none,
--- the questions about those given.
+-- the questions about those given and what is to be handed over.
 function P.Value()
 	if Loot.Busy() then return L.LOOT_ROLLING end
 	local n = #cards()
-	if n == 0 then n = #Loot.asks end
+	if n == 0 then n = #Loot.asks + #Loot.Waiting() end
 	return n > 0 and string.format(L.LOOT_LEFT, n) or L.LOOT_WAITS
 end
 
@@ -453,6 +456,52 @@ local function askCard(parent)
 	return c
 end
 
+-- waitCard lists the items to hand over: the item, its winner and what it goes for, and whether it is given.
+local function waitCard(parent)
+	local c = Style.Card(parent, CW, 60, 1)
+	c.panel:SetColors("panel", 1, "gold", 0.4)
+	c.title = Style.Text(c, 14, "text", "bold")
+	c.title:SetPoint("TOPLEFT", 12, -11)
+	local rowH, textW = 46, IN - 42 - 122
+	c.rows = Style.Pool(function()
+		local r = CreateFrame("Frame", nil, c)
+		r:SetSize(IN, rowH)
+		r.icon = Style.ItemIcon(r, 32)
+		r.icon:SetPoint("LEFT")
+		r.name = Style.Text(r, 14, "epic", "bold", textW)
+		r.name:SetPoint("TOPLEFT", 42, -6)
+		r.who = Style.Text(r, 13, "soft", nil, textW)
+		r.who:SetPoint("BOTTOMLEFT", 42, 6)
+		r.done = Style.Button(r, L.WAIT_DONE, 82, 28, function() Loot.HandedOver(r.entry) end, "line")
+		r.done:SetPoint("RIGHT", -34, 0)
+		r.drop = Style.IconButton(r, "close", 28, function() Loot.NotHandedOver(r.entry) end)
+		r.drop:SetPoint("RIGHT", 0, 0)
+		Style.Hint(r.drop, function() return L.WAIT_DROP, L.WAIT_DROP_HINT end)
+		return r
+	end)
+	-- Fill shows the list and gives the card's height.
+	function c.Fill(raid, list)
+		c.title:SetText(string.format(L.WAIT_TITLE, #list))
+		for i, w in ipairs(list) do
+			local r = c.rows:Get(i)
+			local name, quality = Items.Of(raid, w.Item)
+			local e = addon.Signup.RosterEntry(w.Name)
+			r.entry = w
+			r.icon:Set(w.Item)
+			r.name:SetText(w.ItemName or name)
+			r.name:SetColor(Style.QualityColor(w.Quality or quality))
+			r.who:SetText(Style.ClassText(w.Name, e and e.class) .. Style.Color("dim", ", " .. (KIND_WORD[w.Kind] or w.Kind)))
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", 12, -(32 + (i - 1) * rowH))
+		end
+		c.rows:Rest(#list)
+		local h = 32 + #list * rowH + 6
+		c:SetHeight(h)
+		return h
+	end
+	return c
+end
+
 -- The frame ------------------------------------------------------------------------------------------------------------
 
 -- RaidChoices are the raids the loot can be for: by itself (by the instance and the time, value 0), then the site's
@@ -576,6 +625,7 @@ local function create()
 	f.noRaid:SetText(L.LOOT_NO_RAID)
 	f.ask = askCard(box)
 	f.cards = Style.Pool(function() return card(box) end)
+	f.wait = waitCard(box)
 	f.game = Style.Button(box, "", CW, 30, P.ToggleGameLoot, "ghost")
 	f.given = Style.Card(box, CW, 60, 1)
 	f.given.panel:SetColors("panel", 1, "white", 0.12)
@@ -602,9 +652,9 @@ function P.Refresh()
 	end
 	if not f or not f:IsShown() then return end
 	local raid, present = Loot.Raid(), Loot.Present()
-	local list, ask = cards(), Loot.asks[1]
-	if #list == 0 and not ask and not f.manual then
-		f:Hide() -- the loot is given out or gone, and no roll waits
+	local list, ask, waiting = cards(), Loot.asks[1], Loot.Waiting()
+	if #list == 0 and not ask and #waiting == 0 and not f.manual then
+		f:Hide() -- the loot is given out or gone, and nothing waits
 		return
 	end
 	if giving then
@@ -650,12 +700,13 @@ function P.Refresh()
 		f.ask.who:SetText(string.format(L.ASK_WHO, Style.ClassText(ask.name, e and e.class)))
 	end
 	put(f.ask, 158, ask ~= nil)
-	put(f.empty, 94, #list == 0 and not ask)
+	put(f.empty, 94, #list == 0 and not ask and #waiting == 0)
 	for i, it in ipairs(list) do
 		local c = f.cards:Get(i)
 		put(c, fillCard(c, raid, it, present) + 9, true)
 	end
 	f.cards:Rest(#list)
+	put(f.wait, f.wait.Fill(raid, waiting) + 9, #waiting > 0)
 	local rest = lootOpen and veiled and math.max(0, (Loot.Safe(GetNumLootItems) or 0) - #(Loot.items or {})) or 0
 	f.game:SetText(veiled and (rest > 0 and string.format(L.GAME_LOOT_REST, rest) or L.GAME_LOOT_SHOW) or L.GAME_LOOT_HIDE)
 	put(f.game, 38, lootOpen and gameLoot() ~= nil and Loot.IsMasterLooter())
@@ -714,11 +765,11 @@ function P.LootChanged()
 end
 
 -- LootClosed follows the game's loot window closing: the game's window is itself again, and the panel goes too, unless
--- a roll, its result or a question waits, or the player opened it.
+-- a roll, its result, a question or an item to hand over waits, or the player opened it.
 function P.LootClosed()
 	lootOpen = false
 	unveil()
-	if P.IsShown() and not f.manual and not active() and #Loot.asks == 0 then f:Hide() end
+	if P.IsShown() and not f.manual and not active() and #Loot.asks == 0 and #Loot.Waiting() == 0 then f:Hide() end
 end
 
 -- SettingChanged follows the setting: off, the game's window comes back at once.

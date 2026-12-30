@@ -141,12 +141,15 @@ fire('LOOT_OPENED')
 assert(shown == 2 and #printed == lines + 6)
 guildRank = 1
 
--- A lone reserver in the raid wins without a roll; the award goes by master loot and into the log.
+-- A lone reserver in the raid wins without a roll; the award goes by master loot, and into the log once the server has
+-- emptied the slot.
 Loot.Start(Loot.items[1])
 assert(sent[1].channel == 'RAID_WARNING' and sent[1].msg:find(tr('SR: Тошка, no roll', 'SR: Тошка, без ролла'), 1, true))
 assert(Loot.result.winners[1] == 'Тошка' and Loot.result.kind == 'sr' and not Loot.session)
 Loot.Award(Loot.result.item, 'Тошка', 'sr', 0)
 assert(given[1].slot == 1 and given[1].cand == 2)
+assert(#ChainReactionCompanionDB.loot.Awards == 0 and Loot.result, 'the game may still refuse')
+fire('LOOT_SLOT_CLEARED', 1)
 local rec = ChainReactionCompanionDB.loot.Awards[1]
 assert(rec.Raid == 42 and rec.Zone == 2717 and rec.Item == 18814 and rec.ItemName == 'Choker of the Fire Lord' and
 	rec.Name == 'Тошка' and rec.Slug == 'тошка-а' and rec.Kind == 'sr' and rec.By == 'Данпиэль' and
@@ -178,7 +181,8 @@ assert(Loot.result.winners[1] == 'Коля' and Loot.result.kind == 'ms' and Loo
 fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 100, 1, 100))
 assert(#s.rolls == 3)
 Loot.Award(Loot.result.item, 'Коля', 'ms', 30)
-assert(given[2].slot == 2 and given[2].cand == 4)
+assert(given[2].slot == 2 and given[2].cand == 4 and not Loot.Plus()['коля'], 'no +1 before he has it')
+fire('LOOT_SLOT_CLEARED', 2)
 assert(sent[#sent].msg:find(tr('— Коля (MS, now +1).', '— Коля (MS, теперь +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1 and Loot.Plus()['вася'] == 1)
 
@@ -243,7 +247,7 @@ do
 	assert(#Loot.asks == 0, 'another slot')
 	fire('LOOT_SLOT_CLEARED', 2)
 	local q = Loot.asks[1]
-	assert(#Loot.asks == 1 and q.item.id == 16800 and q.name == 'Вася' and q.given and refreshed > 0)
+	assert(#Loot.asks == 1 and q.item.id == 16800 and q.name == 'Вася' and refreshed > 0)
 	assert(#db.Awards == logged and #sent == said, 'nothing logged before the answer')
 	fire('LOOT_SLOT_CLEARED', 2)
 	assert(#Loot.asks == 1, 'asked once')
@@ -330,23 +334,108 @@ do
 	Loot.DropAsk()
 	st.AutoOpen = nil
 
-	-- Give (No roll, Give to…): the item goes at once, then the same question; a reserver's goes as SR without it.
-	local n = #given
-	Loot.Give(Loot.items[2], 'Вася')
-	assert(#given == n + 1 and given[#given].slot == 2 and given[#given].cand == 3 and #Loot.asks == 1)
+	-- The server refuses an award of the addon's (full bags): nothing is logged, no +1, the chat says so, and the result
+	-- waits. Given to another then, only they are logged.
+	local later
+	C_Timer.After = function(_, fn) later = fn end
+	logged = #db.Awards
+	Loot.Start(Loot.items[2])
+	fire('CHAT_MSG_SYSTEM', roll('Коля', 77, 1, 100))
+	Loot.Stop()
+	Loot.Award(Loot.result.item, 'Коля', 'ms', 77)
+	later()
+	assert(#db.Awards == logged and next(Loot.Plus()) == nil and Loot.result and #Loot.Waiting() == 0)
+	assert(printed[#printed] == L.LOOT_PREFIX .. string.format(L.GIVE_REFUSED, slots[2].link, 'Коля'))
+	Loot.Award(Loot.result.item, 'Вася', 'ms', 0)
 	fire('LOOT_SLOT_CLEARED', 2)
-	assert(#Loot.asks == 1, "the addon's own hand-out is not asked twice")
-	Loot.Answer('os')
-	assert(db.Awards[#db.Awards].Kind == 'os' and db.Awards[#db.Awards].Name == 'Вася')
+	assert(#db.Awards == logged + 1 and db.Awards[#db.Awards].Name == 'Вася' and not Loot.result and not Loot.Plus()['коля'])
+	local lines = #printed
+	later()
+	assert(#printed == lines, 'given: nothing to say')
 	Loot.Undo(db.Awards[#db.Awards].Uid)
-	Loot.Give(Loot.items[1], 'Тошка')
-	assert(#Loot.asks == 0 and db.Awards[#db.Awards].Kind == 'sr' and db.Awards[#db.Awards].Name == 'Тошка')
+	-- A refused award called off: the slot given to nobody of the addon's later on is not logged as his.
+	Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
+	Loot.Start(Loot.items[2])
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#db.Awards == logged + 1 and Loot.session)
+	Loot.Cancel()
+	-- The game itself fails: said, not logged.
+	local give = GiveMasterLoot
+	GiveMasterLoot = function() error('no') end
+	Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
+	GiveMasterLoot = give
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#db.Awards == logged + 1 and #Loot.Waiting() == 0 and printed[#printed]:find(L.ML_REFUSED, 1, true))
+
+	-- The loot closed before the server answered: it waits to be handed over. Given from the loot after all, it no longer does.
+	Loot.Award(Loot.items[2], 'Коля', 'ms', 5)
+	fire('LOOT_CLOSED')
+	local w = Loot.Waiting()[1]
+	assert(#db.Awards == logged + 1 and #Loot.Waiting() == 1 and w == db.Waiting[1] and w.Name == 'Коля' and w.Kind == 'ms'
+		and w.Item == 16800 and w.Roll == 5 and w.Raid == 42 and w.Zone == 2717 and w.Quality == 4)
+	fire('LOOT_OPENED')
+	GiveMasterLoot(2, 4)
+	fire('LOOT_SLOT_CLEARED', 2)
+	assert(#Loot.Waiting() == 0 and #Loot.asks == 0 and db.Awards[#db.Awards].Name == 'Коля' and db.Awards[#db.Awards].Kind == 'ms')
 	Loot.Undo(db.Awards[#db.Awards].Uid)
-	-- Not in the loot window: the answer is logged, and the player is told to trade it.
-	Loot.Give({ id = 99999, link = '[Thing]', name = 'Thing' }, 'Вася')
-	Loot.Answer('de')
-	assert(printed[#printed]:find(tr('over yourself', 'вручную'), 1, true) and db.Awards[#db.Awards].Item == 99999)
+
+	-- Won out of the bags: logged, with the +1, once a trade with the winner went through with the item in it. A trade
+	-- called off, with someone else, or of another item logs nothing.
+	local thing = { id = 99999, link = '|cffa335ee|Hitem:99999::::::::60:::::|h[Thing]|h|r', name = 'Thing' }
+	local traded = {}
+	function GetTradePlayerItemLink(i) return traded[i] end
+	ERR_TRADE_COMPLETE = 'Trade complete.'
+	local function trade(with, item, done)
+		group.NPC = with
+		traded = {}
+		fire('TRADE_SHOW')
+		traded = { [3] = item, [7] = thing.link }
+		fire('TRADE_ACCEPT_UPDATE', 1, 0)
+		traded = {}
+		fire('TRADE_ACCEPT_UPDATE', 0, 0)
+		if not done then fire('UI_INFO_MESSAGE', 1, 'Trade cancelled.') end
+		if done then fire('UI_INFO_MESSAGE', 1, ERR_TRADE_COMPLETE) end
+		group.NPC = nil
+	end
+	logged, said = #db.Awards, #sent
+	Loot.Award(thing, 'Вася', 'ms', 50)
+	assert(#Loot.Waiting() == 1 and #db.Awards == logged and #sent == said and not Loot.Plus()['вася'])
+	assert(printed[#printed]:find(tr('over to Вася yourself', 'вручную, получает Вася'), 1, true))
+	trade('Вася', thing.link)
+	trade('Коля', thing.link, true)
+	trade('Вася', slots[2].link, true)
+	fire('UI_INFO_MESSAGE', 1, ERR_TRADE_COMPLETE) -- no trade under way
+	assert(#Loot.Waiting() == 1 and #db.Awards == logged)
+	trade('Вася-Realm', thing.link, true)
+	rec = db.Awards[#db.Awards]
+	assert(#Loot.Waiting() == 0 and #db.Awards == logged + 1 and rec.Item == 99999 and rec.Name == 'Вася' and rec.Kind == 'ms'
+		and rec.Roll == 50 and rec.Raid == 42 and rec.ItemName == 'Thing' and rec.Quality == 4 and Loot.Plus()['вася'] == 1)
+	assert(sent[#sent].msg:find(tr('Вася (MS, now +1)', 'Вася (MS, теперь +1)'), 1, true))
+	Loot.Undo(rec.Uid)
+	-- By hand: given or not. Two of an item for one player wait apart. What nobody took is forgotten in two days.
+	Loot.Award(thing, 'Вася', 'ms', 1)
+	Loot.Award(thing, 'Вася', 'os', 2)
+	logged = #db.Awards
+	Loot.HandedOver(Loot.Waiting()[2])
+	assert(#Loot.Waiting() == 1 and Loot.Waiting()[1].Kind == 'ms' and db.Awards[#db.Awards].Kind == 'os')
 	Loot.Undo(db.Awards[#db.Awards].Uid)
+	Loot.NotHandedOver(Loot.Waiting()[1])
+	Loot.HandedOver({})
+	assert(#Loot.Waiting() == 0 and #db.Awards == logged + 1 and printed[#printed]:find(string.format(L.WAIT_DROPPED, thing.link, 'Вася'), 1, true))
+	Loot.Award(thing, 'Вася', 'os', 2)
+	addon.LootCore.Prune(db, clock + 86400)
+	assert(#Loot.Waiting() == 1)
+	addon.LootCore.Prune(db, clock + 3 * 86400)
+	assert(#Loot.Waiting() == 0)
+	-- Logged at once: the master looter's own out of the bags, and what /cr award says is given.
+	Loot.Award(thing, 'Данпиэль', 'os', 0)
+	assert(#Loot.Waiting() == 0 and db.Awards[#db.Awards].Name == 'Данпиэль')
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	Loot.Award(thing, 'Коля', 'ms', 9)
+	SlashCmdList.CRLOOT('award Коля os ' .. thing.link)
+	assert(#Loot.Waiting() == 0 and db.Awards[#db.Awards].Name == 'Коля' and db.Awards[#db.Awards].Kind == 'os', 'no longer waits')
+	Loot.Undo(db.Awards[#db.Awards].Uid)
+	C_Timer.After = nil
 	addon.Main = nil
 	Loot.Cancel() -- the rolls above, over
 	assert(next(Loot.Plus()) == nil and not Loot.session and not Loot.result)
@@ -446,16 +535,19 @@ do
 	GetMasterLootCandidate = candidate
 end
 
--- Without master loot the award is still logged, and the player is told to trade it.
+-- Without master loot the player is told to trade it, and the award is logged after that.
 GiveMasterLoot = nil
+local function hand() Loot.HandedOver(Loot.Waiting()[#Loot.Waiting()]) end
 Loot.Award(Loot.items[2], 'Вася', 'os', 0)
-assert(#ChainReactionCompanionDB.loot.Awards == 4 and
-	printed[#printed]:find(tr('over yourself', 'вручную'), 1, true))
+assert(#ChainReactionCompanionDB.loot.Awards == 3 and printed[#printed]:find(L.ML_NONE, 1, true))
+hand()
+assert(#ChainReactionCompanionDB.loot.Awards == 4)
 
 -- +1 only for epics. An epic MS win adds +1; a blue item rolls without the +1 (the higher roll wins), adds none, and
 -- the chat says so.
 local awards = ChainReactionCompanionDB.loot.Awards
 Loot.Award(Loot.items[2], 'Коля', 'ms', 0)
+hand()
 assert(sent[#sent].msg:find(tr('— Коля (MS, now +1).', '— Коля (MS, теперь +1).'), 1, true) and awards[#awards].Quality == 4)
 local blue = Loot.ItemOf('|cff0070dd|Hitem:13000::::::::60:::::|h[Blue Thing]|h|r')
 assert(Loot.Quality(blue) == 3 and Loot.Quality(Loot.items[2]) == 4, 'from the link, from the loot window')
@@ -468,6 +560,7 @@ Loot.Stop()
 assert(Loot.result.winners[1] == 'Коля', 'his +1 does not count for a blue')
 assert(sent[#sent].msg:find(tr('Коля wins: MS 90.', 'выигрывает Коля: MS 90.'), 1, true))
 Loot.Award(Loot.result.item, 'Коля', 'ms', 90)
+hand()
 assert(awards[#awards].Item == 13000 and awards[#awards].Quality == 3 and awards[#awards].Kind == 'ms')
 assert(sent[#sent].msg:find(tr('— Коля (MS, not epic: no +1).', '— Коля (MS, не эпик: без +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1, 'the blue adds no +1')
@@ -500,6 +593,7 @@ assert(not Loot.random and Loot.result.random and Loot.result.winners[1] == 'К�
 	and Loot.result.roll == 3)
 assert(sent[#sent].msg:find(tr('random 3: Коля.', 'рандом 3: Коля.'), 1, true))
 Loot.Award(Loot.result.item, 'Коля', 'os', 3)
+hand()
 assert(awards[#awards].Kind == 'os' and awards[#awards].Roll == 3 and awards[#awards].Name == 'Коля' and not Loot.result)
 assert(Loot.Plus()['коля'] == 1, 'a random adds no +1')
 -- Outside the loot window: the group online. Without RandomRoll the master looter types the roll; Cancel ends it.

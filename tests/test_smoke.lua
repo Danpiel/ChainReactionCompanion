@@ -878,6 +878,10 @@ local Panel = addon.LootPanel
 local function card(i) return Panel.Frame().cards.all[i] end
 local function lastAward() return loot.Awards[#loot.Awards] end
 loot.Awards = {}
+-- candidates says whom the game lets the open loot go to: the group, or nobody (off).
+local function candidates(off)
+	function GetMasterLootCandidate(_, i) return not off and ({ "Тошка", "Данпиэль", "Коля", "Гость" })[i] or nil end
+end
 
 -- The panel opens with a boss's loot in the guild's raid; the master looter's own loot window is see-through and lets
 -- the mouse pass meanwhile, and the line under the cards brings it back.
@@ -932,11 +936,13 @@ do
 	fire("LOOT_CLOSED")
 	assert(p:IsShown() and LootFrame.alpha == 1 and slotButton.mouse, "a result waits; the game's window is itself again")
 	fire("LOOT_OPENED")
+	candidates()
 	click(card(2).main, "give it")
-	assert(lastAward().Name == "Тошка" and lastAward().Kind == "ms" and lastAward().Item == 17204 and lastAward().Roll == 87)
-	assert(not Loot.session and not Loot.result and card(1).main:IsEnabled(), "the next one is free")
+	assert(#loot.Awards == 0 and Loot.result and card(2).main:IsShown(), "the game may refuse: it can be given again")
 	slots = { choker }
 	fire("LOOT_SLOT_CLEARED", 2)
+	assert(lastAward().Name == "Тошка" and lastAward().Kind == "ms" and lastAward().Item == 17204 and lastAward().Roll == 87)
+	assert(not Loot.session and not Loot.result and card(1).main:IsEnabled(), "the next one is free")
 	assert(not card(2):IsShown() and has(string.format(L.LOOT_GIVEN, 1), p), "given: its card goes, the list below has it")
 	tidy(p, "one given")
 end
@@ -954,11 +960,14 @@ do
 	assert(card(1).people.all[1].name == "Тошка", "the reserver first")
 	click(card(1).kinds[2], "off spec")
 	click(person("Данпиэль"), "to me")
+	assert(#loot.Awards == n)
+	fire("LOOT_SLOT_CLEARED", 1)
 	assert(#loot.Awards == n + 1 and lastAward().Name == "Данпиэль" and lastAward().Kind == "os" and lastAward().Item == 18814
 		and lastAward().Quality == 4, "given without a roll")
 	table.remove(loot.Awards)
 	click(card(1).side, "give")
 	click(person("Тошка"), "to the reserver")
+	fire("LOOT_SLOT_CLEARED", 1)
 	assert(lastAward().Kind == "sr")
 	table.remove(loot.Awards)
 	click(card(1).side, "give")
@@ -989,6 +998,7 @@ do
 		click(c.kinds[2], "off spec")
 		assert(has(L.GIVE_WHY, c) and me:IsEnabled())
 		click(me, "to me")
+		fire("LOOT_SLOT_CLEARED", 2)
 		assert(#loot.Awards == n + 1 and lastAward().Kind == "os" and lastAward().Item == 17204 and not Loot.Plus()["данпиэль"])
 		table.remove(loot.Awards)
 		click(c.side, "give")
@@ -1005,6 +1015,9 @@ end
 do
 	local p = Panel.Frame()
 	local n = #loot.Awards
+	G.given = {}
+	candidates(true)
+	Panel.Refresh()
 	assert(not card(1).take:IsShown(), "it cannot go to the player")
 	function GetMasterLootCandidate(_, i) return ({ "Тошка", "Данпиэль" })[i] end
 	slots = { choker, eye }
@@ -1040,9 +1053,14 @@ do
 	local p = Panel.Frame()
 	local n = #loot.Awards
 	p:Hide()
-	Loot.Give(Loot.items[1], "Данпиэль")
+	candidates()
+	GiveMasterLoot(1, 2)
+	fire("LOOT_SLOT_CLEARED", 1)
 	assert(p:IsShown() and p.ask:IsShown() and has(L.ASK_TITLE, p.ask) and has("Данпиэль", p.ask) and #loot.Awards == n)
-	Loot.Give(Loot.items[1], "Коля")
+	GiveMasterLoot(1, 3)
+	fire("LOOT_SLOT_CLEARED", 1)
+	candidates(true)
+	Panel.Refresh()
 	assert(p.ask.title:GetText():find(W.Shown(string.format(L.ASK_MORE, 1)), 1, true))
 	tidy(p, "a question")
 	click(p.ask.kinds.de, "disenchant")
@@ -1078,8 +1096,28 @@ do
 	local r = Loot.result
 	assert(not Loot.random and r and r.random and r.kind == "os" and r.winners[1] == rr.names[n] and r.roll == n)
 	assert(has(string.format(L.RANDOM_PICKED, n, rr.names[n]), card(1)))
+	-- It cannot go from the loot to the winner: it waits under the cards until it is handed over, "Given" logs it.
+	local logged = #loot.Awards
 	click(card(1).main, "give it")
+	local row = p.wait.rows.all[1]
+	assert(p.wait:IsShown() and row:IsShown() and has(string.format(L.WAIT_TITLE, 1), p.wait) and has(rr.names[n], p.wait)
+		and #loot.Awards == logged and not Loot.result)
+	tidy(p, "to hand over")
+	fire("LOOT_CLOSED")
+	assert(p:IsShown(), "it still waits")
+	fire("LOOT_OPENED")
+	click(row.done, "given")
 	assert(lastAward().Name == rr.names[n] and lastAward().Kind == "os" and lastAward().Roll == n, "the random's award")
+	assert(not p.wait:IsShown() and #loot.Awards == logged + 1)
+	-- Two wait, one is not given after all.
+	Loot.Award({ id = 17204, link = eye, name = "Eye of Sulfuras" }, "Коля", "ms", 5)
+	Loot.Award({ id = 17204, link = eye, name = "Eye of Sulfuras" }, "Гость", "de", 0)
+	assert(#Loot.Waiting() == 2 and p.wait.rows.all[2]:IsShown() and has(L.AWARD_KINDS.de, p.wait))
+	tidy(p, "two to hand over")
+	click(p.wait.rows.all[1].drop, "not given")
+	assert(#Loot.Waiting() == 1 and Loot.Waiting()[1].Name == "Гость" and not p.wait.rows.all[2]:IsShown())
+	click(p.wait.rows.all[1].drop, "nor that one")
+	assert(not p.wait:IsShown() and #loot.Awards == logged + 1)
 	click(card(1).side, "give")
 	click(card(1).main, "again")
 	click(card(1).side, "cancel")

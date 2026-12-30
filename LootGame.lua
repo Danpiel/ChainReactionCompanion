@@ -10,6 +10,7 @@ addon.Loot = Loot
 local DEFAULT_SECONDS = 30 -- how long a roll lasts until the master looter sets it (/cr time, the settings window)
 local MAX_CHAT = 250 -- bytes; the game takes 255
 local RANDOM_WAIT, RANDOM_WAIT_BY_HAND = 15, 60 -- seconds a random waits for the master looter's /roll line
+local GIVE_WAIT = 3 -- seconds the game has to hand an item out before the chat says it did not
 
 -- Game calls -------------------------------------------------------------------------------------------------------
 
@@ -304,6 +305,18 @@ local function run(s)
 	refresh()
 end
 
+-- What the master looter hands out from the open loot, by slot: { item, name, kind, roll } (kind and roll nil for what
+-- was given from the game's own window). It is given once the server empties the slot (slotCleared): a refusal (full
+-- bags, too far) leaves the slot as it was.
+local handed = {}
+
+-- unhand forgets the addon's own hand-outs of an item that the game has not done: it is rolled for anew or called off.
+local function unhand(item)
+	for slot, h in pairs(handed) do
+		if h.kind and h.item.id == item.id then handed[slot] = nil end
+	end
+end
+
 -- Busy is the item whose rolls or random run now; nil when none does.
 function Loot.Busy()
 	if Loot.session and not Loot.session.closed then return Loot.session.item end
@@ -320,6 +333,7 @@ function Loot.Start(item)
 		say(string.format(L.FINISH_FIRST, busy.link))
 		return
 	end
+	unhand(item)
 	local raid, seconds = Loot.Raid(), Loot.Seconds()
 	local free = not Core.CountsPlus(Loot.Quality(item))
 	local present, plus = Loot.Present(), free and {} or Loot.Plus()
@@ -363,7 +377,10 @@ function Loot.Cancel()
 	local s, r = Loot.session, Loot.result
 	local item = s and not s.closed and s.item or Loot.random and Loot.random.item
 	local off = item or r and r.item
-	if off then Loot.calledOff[off.id] = true end
+	if off then
+		Loot.calledOff[off.id] = true
+		unhand(off)
+	end
 	Loot.session, Loot.result, Loot.random = nil, nil, nil
 	if item then
 		Loot.Announce(string.format(L.ROLL_CANCELLED, item.link))
@@ -451,6 +468,7 @@ function Loot.Random(item)
 		return
 	end
 	stopTicker()
+	unhand(item)
 	local me = safe(UnitName, "player")
 	local rr = { item = item, names = names, me = type(me) == "string" and not secret(me) and Core.Fold(me) or "" }
 	Loot.session, Loot.result, Loot.random = nil, nil, rr
@@ -477,10 +495,11 @@ end
 
 local handing = false -- giveMasterLoot's own call runs: the hook of GiveMasterLoot lets it be
 
--- giveMasterLoot hands the item from the open loot window to the character: true, or false and why.
-local function giveMasterLoot(item, name)
+-- giveMasterLoot asks the game to hand the item from the open loot window to the character, for kind (and roll): true
+-- once asked (slotCleared then logs it), or false, why, and whether the item lies in the open loot at all.
+local function giveMasterLoot(item, name, kind, roll)
 	if type(GiveMasterLoot) ~= "function" or type(GetMasterLootCandidate) ~= "function" then
-		return false, L.ML_NONE
+		return false, L.ML_NONE, false
 	end
 	local key = Core.Fold(name)
 	for slot = 1, safe(GetNumLootItems) or 0 do
@@ -489,23 +508,42 @@ local function giveMasterLoot(item, name)
 			for i = 1, 40 do
 				local cand = safe(GetMasterLootCandidate, slot, i)
 				if type(cand) == "string" and Core.Fold(cand) == key then
-					handing = true
+					local h = { item = item, name = name, kind = kind, roll = roll }
+					handed[slot], handing = h, true
 					local ok = pcall(GiveMasterLoot, slot, i)
 					handing = false
-					if ok then return true end
-					return false, L.ML_REFUSED
+					if not ok then
+						handed[slot] = nil
+						return false, L.ML_REFUSED, true
+					end
+					if C_Timer and type(C_Timer.After) == "function" then
+						C_Timer.After(GIVE_WAIT, function()
+							if handed[slot] == h then say(string.format(L.GIVE_REFUSED, item.link, name)) end
+						end)
+					end
+					return true
 				end
 			end
-			return false, string.format(L.ML_NOT_CANDIDATE, name)
+			return false, string.format(L.ML_NOT_CANDIDATE, name), true
 		end
 	end
-	return false, L.ML_NOT_IN_WINDOW
+	return false, L.ML_NOT_IN_WINDOW, false
+end
+
+-- unwait takes an item that waits to be handed over to the character off the list: the first such; nil without one.
+local function unwait(id, name)
+	local list = Loot.DB().Waiting
+	for i, w in ipairs(list) do
+		if w.Item == id and Core.Fold(w.Name) == Core.Fold(name) then return table.remove(list, i) end
+	end
 end
 
 -- record logs an item given to a character by a rule (sr, ms, os, de), with the item's quality (an MS win below epic
--- adds no +1), and tells the raid; given and why are giveMasterLoot's. Sidekick uploads the log to the site.
-local function record(item, name, kind, roll, given, why)
-	local raid, db, t = Loot.Raid(), Loot.DB(), now()
+-- adds no +1), and tells the raid. Only what the character really has is logged: the +1 go by the log. raid is the one
+-- it was won in, the loot's (Loot.Raid) by default. Sidekick uploads the log to the site.
+local function record(item, name, kind, roll, raid)
+	local db, t = Loot.DB(), now()
+	raid = raid or Loot.Raid()
 	local me = safe(UnitName, "player")
 	local quality = Loot.Quality(item)
 	Core.Record(db, {
@@ -516,7 +554,6 @@ local function record(item, name, kind, roll, given, why)
 	}, safe(UnitGUID, "player") or me or "?", t)
 	local plus = Core.Plus(Core.RaidAwards(db, raid, t), gameQuality)[Core.Fold(name)] or 0
 	Loot.Announce(Core.AwardText(item.link, name, kind, plus, not Core.CountsPlus(quality)))
-	if not given then say(string.format(L.TRADE_MANUALLY, item.link, why)) end
 	if not raid then say(L.AWARD_NO_RAID) end
 	if addon.Roll then addon.Roll.Given(item, name, kind) end
 	refresh()
@@ -530,18 +567,106 @@ local function settle(item)
 	if s and s.closed and s.item.id == item.id then Loot.session = nil end
 end
 
--- Award gives an item to a character by a rule and logs it. Only for the guild master and officers.
-function Loot.Award(item, name, kind, roll)
+-- wait puts an item the game cannot hand out by itself on the list of those to hand over (loot.Waiting, kept over a
+-- /reload), with the raid it was won in; why is what the chat gives as the reason.
+local function wait(item, name, kind, roll, why)
+	local raid, list = Loot.Raid(), Loot.DB().Waiting
+	list[#list + 1] = { Item = item.id, Link = item.link, ItemName = item.name, Quality = Loot.Quality(item), Name = name,
+		Kind = kind, Roll = roll or 0, Raid = raid and raid.id or 0, Zone = raid and raid.zone or 0, At = now() }
+	say(string.format(L.HAND_OVER, item.link, name, why))
+	refresh()
+end
+
+-- Award gives an item to a character by a rule. It is logged, and an MS win adds its +1, once the character has it: when
+-- the server has emptied the item's slot of the open loot (slotCleared), and for an item that is not there, or cannot go
+-- to them from there, when it is handed over (Loot.Waiting). At once only when the master looter keeps an item they
+-- already hold, or says it is given (said: /cr award). Only for the guild master and officers.
+function Loot.Award(item, name, kind, roll, said)
 	if not item or not name or not Core.KINDS[kind] or not Loot.Allowed() then return end
+	local asked, why, there = giveMasterLoot(item, name, kind, roll)
+	if asked then return end
+	if why == L.ML_REFUSED then return say(string.format("%s: %s.", item.link, why)) end
 	settle(item)
-	record(item, name, kind, roll, giveMasterLoot(item, name))
+	local me = safe(UnitName, "player")
+	local own = type(me) == "string" and not secret(me) and Core.Fold(me) == Core.Fold(name)
+	if not there and (said or own) then
+		unwait(item.id, name)
+		return record(item, name, kind, roll)
+	end
+	wait(item, name, kind, roll, why)
+end
+
+-- To hand over ---------------------------------------------------------------------------------------------------------
+
+-- Waiting are the items won that their winners do not have yet, oldest first: the master looter holds them and trades
+-- them over. Until then they are not in the log and add no +1. Each: { Item, Link, ItemName, Quality, Name, Kind, Roll,
+-- Raid, Zone, At }. A finished trade with the winner that has the item logs it (tradeDone), or the panel's button does.
+function Loot.Waiting()
+	return Loot.DB().Waiting
+end
+
+local function indexOf(list, w)
+	for i, x in ipairs(list) do
+		if x == w then return i end
+	end
+end
+
+-- HandedOver logs an item of Loot.Waiting: its winner has it.
+function Loot.HandedOver(w)
+	local i = indexOf(Loot.Waiting(), w)
+	if not i or not Loot.Allowed() then return end
+	table.remove(Loot.Waiting(), i)
+	local raid = (w.Raid or 0) ~= 0 and (Core.RaidByID(Loot.Sync(), w.Raid) or { id = w.Raid, zone = w.Zone }) or nil
+	record({ id = w.Item, link = w.Link, name = w.ItemName, quality = w.Quality }, w.Name, w.Kind, w.Roll, raid)
+end
+
+-- NotHandedOver drops an item of Loot.Waiting without logging it: its winner does not get it.
+function Loot.NotHandedOver(w)
+	local i = indexOf(Loot.Waiting(), w)
+	if not i then return end
+	table.remove(Loot.Waiting(), i)
+	say(string.format(L.WAIT_DROPPED, w.Link, w.Name))
+	refresh()
+end
+
+-- The trade under way: whom with, and the player's items in it (ids) as of the last accept, by either side: a change
+-- after that takes the accepts back. The game says it went through in an info line, before or after TRADE_CLOSED.
+local TRADE_SLOTS = 6 -- the seventh is not traded
+local trade -- { name, items }
+
+local function tradeShown()
+	local name = safe(UnitName, "NPC")
+	trade = { name = type(name) == "string" and not secret(name) and name or "", items = {} }
+end
+
+local function tradeAccepted(mine, theirs)
+	if not trade or mine ~= 1 and theirs ~= 1 then return end
+	trade.items = {}
+	for i = 1, TRADE_SLOTS do
+		local it = Loot.ItemOf(safe(GetTradePlayerItemLink, i))
+		if it then trade.items[#trade.items + 1] = it.id end
+	end
+end
+
+local function tradeDone(_, msg)
+	if not trade or secret(msg) or type(msg) ~= "string" or msg ~= ERR_TRADE_COMPLETE then return end
+	local t = trade
+	trade = nil
+	for _, id in ipairs(t.items) do
+		for _, w in ipairs(Loot.Waiting()) do
+			if w.Item == id and Core.Fold(w.Name) == Core.Fold(t.name) then
+				Loot.HandedOver(w)
+				break
+			end
+		end
+	end
 end
 
 -- Given without a roll ---------------------------------------------------------------------------------------------------
 
 -- An item given outside the rolls says nothing of what it went for, so the master looter is asked: MS, OS or
--- disenchant (LootPanel.lua). Loot.asks are the items that wait for the answer, oldest first: { item, name, given, why }
--- (the last two giveMasterLoot's). Answer logs the first, DropAsk leaves it out of the log.
+-- disenchant (LootPanel.lua). Loot.asks are the items that wait for the answer, oldest first: { item, name }. Answer logs
+-- the first, DropAsk leaves it out of the log.
 
 -- IsReserver says name reserved the item in the raid the loot is for: given without a roll, it goes as SR.
 function Loot.IsReserver(item, name)
@@ -561,26 +686,23 @@ local function known(item, name)
 	if Loot.IsReserver(item, name) then return "sr", 0 end
 end
 
-local function handedOut(item, name, given, why)
-	local kind, roll = known(item, name)
-	settle(item)
-	if kind then return record(item, name, kind, roll, given, why) end
-	Loot.asks[#Loot.asks + 1] = { item = item, name = name, given = given, why = why }
+-- handedOut follows the server emptying the slot of a hand-out (handed): the character has the item, and no longer
+-- waits for it.
+local function handedOut(h)
+	local kind, roll, w = h.kind, h.roll, unwait(h.item.id, h.name)
+	if not kind then kind, roll = known(h.item, h.name) end
+	if not kind and w then kind, roll = w.Kind, w.Roll end
+	settle(h.item)
+	if kind then return record(h.item, h.name, kind, roll) end
+	Loot.asks[#Loot.asks + 1] = { item = h.item, name = h.name }
 	refresh()
-end
-
--- Give gives an item to a character without a roll: to a reserver as SR, to anyone else as the master looter then
--- answers. Only for the guild master and officers.
-function Loot.Give(item, name)
-	if not item or not name or not Loot.Allowed() then return end
-	handedOut(item, name, giveMasterLoot(item, name))
 end
 
 function Loot.Answer(kind)
 	local q = Loot.asks[1]
 	if not q or not Core.KINDS[kind] then return end
 	table.remove(Loot.asks, 1)
-	record(q.item, q.name, kind, 0, q.given, q.why)
+	record(q.item, q.name, kind, 0)
 end
 
 function Loot.DropAsk()
@@ -671,14 +793,12 @@ local function lootOpened()
 end
 
 -- The master looter may also give an item from the game's own loot window. The addon sees that call (a hook of
--- GiveMasterLoot), keeps what went to whom by slot, and takes it as given once the server empties the slot: a refusal
--- (full bags, too far) leaves the slot as it was. Only the guild's loot, and the items worth a roll.
-local handed = {} -- slot → { item, name }
-
+-- GiveMasterLoot), keeps what went to whom by slot (handed), and takes it as given once the server empties the slot.
+-- Only the guild's loot, and the items worth a roll.
 local function onGiveMasterLoot(slot, candidate)
-	if type(slot) ~= "number" then return end
+	if type(slot) ~= "number" or handing then return end
 	handed[slot] = nil
-	if handing or not Loot.IsOfficer() or not guildLoot() then return end
+	if not Loot.IsOfficer() or not guildLoot() then return end
 	local item, name = lootItem(Loot.Raid(), slot), safe(GetMasterLootCandidate, slot, candidate)
 	if item and type(name) == "string" and not secret(name) and name ~= "" then
 		handed[slot] = { item = item, name = name }
@@ -767,7 +887,7 @@ local function slotCleared(slot)
 	local h = slot and handed[slot]
 	if h then
 		handed[slot] = nil
-		handedOut(h.item, h.name, true)
+		handedOut(h)
 	end
 	refresh()
 end
@@ -828,7 +948,7 @@ local function slash(msg)
 		if not name or not Core.KINDS[kind] or not it then
 			say(L.AWARD_USAGE)
 		else
-			Loot.Award(it, name, kind, 0)
+			Loot.Award(it, name, kind, 0, true)
 		end
 	elseif cmd == "raid" then
 		local sync, db = Loot.Sync(), Loot.DB()
@@ -933,10 +1053,21 @@ local handlers = {
 	LOOT_READY = lootOpened,
 	LOOT_SLOT_CLEARED = slotCleared,
 	LOOT_CLOSED = function()
+		-- An award the game has not answered yet: whether they got the item is the master looter's to say.
+		local open = handed
 		Loot.items, handed = {}, {}
+		for _, h in pairs(open) do
+			if h.kind then
+				settle(h.item)
+				wait(h.item, h.name, h.kind, h.roll, L.ML_CLOSED)
+			end
+		end
 		if addon.LootPanel then addon.LootPanel.LootClosed() end
 		refresh()
 	end,
+	TRADE_SHOW = tradeShown,
+	TRADE_ACCEPT_UPDATE = tradeAccepted,
+	UI_INFO_MESSAGE = tradeDone,
 	GROUP_ROSTER_UPDATE = refresh,
 	PLAYER_ENTERING_WORLD = refresh,
 	ZONE_CHANGED_NEW_AREA = refresh,

@@ -2,7 +2,7 @@
 ## Title: Chain Reaction Companion
 ## Title-ruRU: CR Компаньон
 ## Notes: Chain Reaction's guild tool (/cr). Sign up for the guild's raids in game: the answer, the spec, the soft reserves, who goes. For officers: the sign-ups, the gathering, the loot panel with rolls by SR > MS+1 > OS and what was given out. Craft orders, combat logging, and the guild's roster, bank and calendar for cr.danpiel.net; settings in /cr config or /daddons.
-## Version: 2.1.3
+## Version: 2.1.4
 ## IconTexture: Interface\AddOns\ChainReactionCompanion\Media\Guild
 ## SavedVariables: ChainReactionCompanionDB, ChronicleCompanionForeverDB, ChainReactionCompanionGameData, ChainReactionCompanionMapShots, LibDanpielUIDB
 ## OptionalDeps: LibForeverProfessions

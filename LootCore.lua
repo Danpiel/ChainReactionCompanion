@@ -12,6 +12,7 @@ local L = addon.L
 
 Core.VERSION = 1
 Core.KEEP = 60 * 86400 -- awards older than this are dropped from the log
+Core.WAIT_KEEP = 2 * 86400 -- and an item never handed over is forgotten after this
 Core.MS_RANGE, Core.OS_RANGE = 100, 99 -- /roll is main spec, /roll 99 off spec
 Core.EPIC = 4 -- item quality: an MS win of an epic or better adds +1, of anything less none
 
@@ -159,6 +160,7 @@ function Core.DB(saved)
 	if type(db.Settings) ~= "table" then db.Settings = {} end
 	if type(db.Counter) ~= "number" then db.Counter = 0 end
 	if type(db.RaidEdits) ~= "table" then db.RaidEdits = {} end
+	if type(db.Waiting) ~= "table" then db.Waiting = {} end
 	return db
 end
 
@@ -207,13 +209,19 @@ function Core.Undo(db, uid, site, raid, now)
 	return true
 end
 
--- Prune drops awards (and tombstones) last changed more than KEEP ago.
+-- Prune drops awards (and tombstones) last changed more than KEEP ago, and what waits to be handed over (Waiting,
+-- LootGame.lua) since more than WAIT_KEEP.
 function Core.Prune(db, now)
 	local kept = {}
 	for _, a in ipairs(db.Awards) do
 		if type(a) == "table" and (a.Changed or a.At or 0) >= now - Core.KEEP then kept[#kept + 1] = a end
 	end
 	db.Awards = kept
+	local waiting = {}
+	for _, w in ipairs(db.Waiting or {}) do
+		if type(w) == "table" and (w.At or 0) >= now - Core.WAIT_KEEP then waiting[#waiting + 1] = w end
+	end
+	db.Waiting = waiting
 end
 
 -- Raid edits made in the game (ChainReactionCompanionDB.loot.RaidEdits) ---------------------------------------
