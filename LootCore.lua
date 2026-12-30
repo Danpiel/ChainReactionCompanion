@@ -580,7 +580,8 @@ function Core.StartText(link, plan, seconds, plusLine, free)
 	elseif plan.mode == "sr" then
 		return string.format(L.START_SR_ROLL, link, list(plan.eligible), seconds)
 	elseif plan.mode == "reroll" then
-		return string.format(L.START_REROLL, link, list(plan.eligible), plan.kind == "os" and "/roll 99" or "/roll", seconds)
+		return string.format(L.START_REROLL, link, KIND_NAMES[plan.kind], plan.roll, list(plan.eligible),
+			plan.kind == "os" and "/roll 99" or "/roll", seconds)
 	end
 	local s = string.format(L.START_OPEN, link, seconds)
 	if free then
@@ -591,12 +592,9 @@ function Core.StartText(link, plan, seconds, plusLine, free)
 	return s .. absent
 end
 
--- ResultText announces how the rolls ended.
+-- ResultText announces how the rolls ended; a tie is announced by the reroll it opens (StartText).
 function Core.ResultText(link, res)
 	if #res.winners == 0 then return string.format(L.RESULT_NONE, link) end
-	if res.tie then
-		return string.format(L.RESULT_TIE, link, KIND_NAMES[res.kind], res.roll, list(res.winners))
-	end
 	local plus = res.kind == "ms" and not res.free and string.format(", +%d", res.plus) or ""
 	return string.format(L.RESULT_WIN, link, res.winners[1], KIND_NAMES[res.kind], res.roll, plus)
 end

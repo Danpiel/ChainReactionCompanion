@@ -174,8 +174,8 @@ assert(Core.StartText('[X]', { mode = 'sr', winner = 'Тошка', absent = {} }
 	tr('[X] — SR: Тошка, no roll.', '[X] — SR: Тошка, без ролла.'))
 assert(Core.StartText('[X]', { mode = 'sr', eligible = { 'А', 'Б' }, absent = {} }, 12) ==
 	tr('[X] — SR: А, Б. Only they roll: /roll (12 s).', '[X] — SR: А, Б. Роллят только они: /roll (12 с).'))
-assert(Core.StartText('[X]', { mode = 'reroll', kind = 'os', eligible = { 'А', 'Б' } }, 12) ==
-	tr('[X] — tie, А, Б reroll: /roll 99 (12 s).', '[X] — ничья, перебрасывают А, Б: /roll 99 (12 с).'))
+assert(Core.StartText('[X]', { mode = 'reroll', kind = 'os', roll = 50, eligible = { 'А', 'Б' } }, 12) ==
+	tr('[X] — tie (OS 50), А, Б reroll: /roll 99 (12 s).', '[X] — ничья (OS 50), перебрасывают А, Б: /roll 99 (12 с).'))
 assert(Core.StartText('[X]', { mode = 'open', absent = { 'Петя' } }, 12, 'Тошка +1') ==
 	tr('[X] — roll: MS /roll, OS /roll 99 (12 s). +1: Тошка +1. (SR, not in the raid: Петя)',
 		'[X] — ролл: MS /roll, OS /roll 99 (12 с). +1: Тошка +1. (SR, нет в рейде: Петя)'))
@@ -184,8 +184,6 @@ assert(Core.PlusLine({ ['тошка'] = 2, ['вася'] = 1, ['коля'] = 0 },
 assert(Core.ResultText('[X]', { winners = {} }) == tr('[X] — nobody rolled.', '[X] — никто не роллил.'))
 assert(Core.ResultText('[X]', { kind = 'ms', winners = { 'Коля' }, roll = 20, plus = 0 }) ==
 	tr('[X] — Коля wins: MS 20, +0.', '[X] — выигрывает Коля: MS 20, +0.'))
-assert(Core.ResultText('[X]', { kind = 'os', winners = { 'А', 'Б' }, roll = 50, tie = true }) ==
-	tr('[X] — tie (OS 50): А, Б.', '[X] — ничья (OS 50): А, Б.'))
 assert(Core.AwardText('[X]', 'Коля', 'ms', 1) == tr('[X] — Коля (MS, now +1).', '[X] — Коля (MS, теперь +1).'))
 assert(Core.AwardText('[X]', 'Коля', 'sr') == '[X] — Коля (SR).')
 

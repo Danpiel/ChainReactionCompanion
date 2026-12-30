@@ -453,6 +453,19 @@ assert(s.choices['рома'] == nil)
 advance(15)
 r = toshka.addon.Roll.roll
 assert(r.outcome.outcome == 'win' and r.outcome.winners[1] == 'Тошка' and r.outcome.kind == 'ms' and r.outcome.value == 40)
+-- A tie: those tied get the button again by themselves, the others only see it.
+liana.addon.Loot.Start(essence)
+advance(1)
+rollQueue['Тошка'], rollQueue['Коля'], rollQueue['Мия'] = { 70, 12 }, { 70, 90 }, { 30 }
+assert(toshka.addon.Roll.Choose('ms') and kolya.addon.Roll.Choose('ms') and mia.addon.Roll.Choose('ms'))
+advance(16)
+s, r = liana.addon.Loot.session, toshka.addon.Roll.roll
+assert(s.mode == 'reroll' and not s.closed and r.id == s.id and r.mode == 'reroll' and not r.session.closed)
+assert(toshka.addon.Roll.Options().reroll and kolya.addon.Roll.Options().reroll and next(mia.addon.Roll.Options()) == nil)
+assert(toshka.addon.Roll.Choose('reroll') and kolya.addon.Roll.Choose('reroll'))
+advance(16)
+r = mia.addon.Roll.roll
+assert(r.outcome.outcome == 'win' and r.outcome.winners[1] == 'Коля' and r.outcome.kind == 'ms' and r.outcome.value == 90)
 -- A cancelled roll ends in the members' windows too.
 liana.addon.Loot.Start(drape)
 advance(1)

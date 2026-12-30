@@ -2,9 +2,9 @@
 -- with the same four tabs as the window it stands in for (MainUI.lua). It opens by itself when the master looter opens
 -- a boss's loot in a guild raid (LootGame.lua, Loot.AutoOpens) and with every roll. Each item worth a roll has a card:
 -- who reserved it, and its buttons. "Roll" opens the guild's rolls and the card shows them as they come, then who won
--- and the button that gives the item. "Give..." asks what for (main spec, off spec, disenchant) and to whom, or takes
--- a random of the whole group. "Take it" gives the item to the master looter at a second click. Below the cards is
--- what the raid got so far.
+-- and the button that gives the item; those tied roll again by themselves. "Give..." asks what for (main spec, off
+-- spec, disenchant) and to whom, or takes a random of the whole group. "Take it" gives the item to the master looter at
+-- a second click. Below the cards is what the raid got so far.
 --
 -- An item given from the game's own loot window waits on top for its reason (Loot.asks). While the panel is open with
 -- the loot, the game's loot window goes see-through for the master looter (Settings.HideGameLoot), and a line under the
@@ -21,7 +21,7 @@ local CW = W - 2 * PAD - 8 -- a card's width: the list less the scroll bar's pla
 local IN = CW - 24 -- and what is inside it
 local KINDS = { "ms", "os", "de" }
 local f
-local giving -- { item, kind }: the item "Give..." was clicked for, and the reason picked
+local giving -- { item, kind }: the item "Give..." was clicked for, and the reason picked (nil until one is)
 
 local function windows() return addon.Options.Get().windows end
 
@@ -160,8 +160,15 @@ function P.ReserveLine(raid, item, present)
 end
 
 local function give(item)
-	giving = { item = item, kind = giving and same(giving.item, item) and giving.kind or "ms" }
+	if not (giving and same(giving.item, item)) then giving = { item = item } end
 	P.Refresh()
+end
+
+-- reason is what the item being given goes for: the one picked, main spec until then. After rolls called off it is
+-- nil until picked: main spec by itself would add the +1 of a roll made by mistake.
+local function reason()
+	if not giving then return nil end
+	return giving.kind or not Loot.calledOff[giving.item.id] and "ms" or nil
 end
 
 -- receivers are whom an item can go to: the group, its reservers first, then by name.
@@ -214,7 +221,6 @@ local function card(parent)
 	c.take = Style.Confirm(Style.Button(c, L.TAKE, 100, 36, nil, "plain"), L.UNDO_SURE, function() Loot.Take(c.item) end)
 	-- "Give...": what for, to whom.
 	c.why = Style.Text(c, 12, "dim", "bold")
-	c.why:SetText(L.GIVE_WHY)
 	c.kinds = {}
 	for i, kind in ipairs(KINDS) do
 		local w = (IN - 12) / 3
@@ -230,7 +236,8 @@ local function card(parent)
 	c.people = Style.Pool(function()
 		local w = (IN - 6) / 2
 		local b = Style.Pick(c, w, 30, function(self)
-			local item, kind = c.item, self.sr and "sr" or giving and giving.kind or "ms"
+			local item, kind = c.item, self.sr and "sr" or reason()
+			if not kind then return end
 			giving = nil
 			Loot.Award(item, self.name, kind, 0)
 			P.Refresh()
@@ -325,8 +332,6 @@ local function fillRolls(c, y)
 		note = string.format(L.RANDOM_WAIT, #rr.names)
 	elseif rolling and n == 0 then
 		note = L.POPUP_NO_ROLLS
-	elseif r and r.tie then
-		note = string.format(L.ROLL_TIED, Core.List(r.winners), r.roll)
 	elseif r and #(r.winners or {}) == 0 then
 		note = L.NOBODY_ROLLED
 	elseif r and r.random then
@@ -348,7 +353,6 @@ local function fillRolls(c, y)
 	local cancel = { text = L.CANCEL, act = Loot.Cancel }
 	if rolling then return buttons(c, y, { text = L.ROLL_STOP, act = Loot.Stop, look = "line" }, cancel) end
 	if rr then return buttons(c, y, nil, cancel) end
-	if r and r.tie then return buttons(c, y, { text = L.REROLL, icon = "roll", act = Loot.Reroll }, cancel) end
 	if r and #(r.winners or {}) == 1 then
 		return buttons(c, y, { text = string.format(L.GIVE_WINNER, r.winners[1]), icon = "check",
 			act = function() Loot.Award(r.item, r.winners[1], r.kind, r.roll) end }, cancel)
@@ -357,10 +361,13 @@ local function fillRolls(c, y)
 end
 
 local function fillGiving(c, y)
+	local why = reason()
+	c.why:SetText(why and L.GIVE_WHY or L.GIVE_WHY_OFF)
+	c.why:SetColor(why and "dim" or "warn")
 	y = place(c, c.why, y, 18)
 	for i, b in ipairs(c.kinds) do
 		place(c, b, y, 0, b.x)
-		b:SetLook(giving.kind == KINDS[i] and "gold" or "plain")
+		b:SetLook(why == KINDS[i] and "gold" or "plain")
 	end
 	y = place(c, c.whom, y + 42, 18)
 	local list = receivers(c.item)
@@ -371,6 +378,8 @@ local function fillGiving(c, y)
 		b.label:SetText(p.name)
 		b.label:SetTextColor(Style.RGB(Style.ClassColor(e and e.class or addon.Signup.GuestClass(p.name))))
 		b.tag:SetText(p.sr and L.RESERVE_TAG or "")
+		b:SetEnabled(p.sr or why ~= nil)
+		b:SetAlpha((p.sr or why) and 1 or 0.4)
 		place(c, b, y + math.floor((i - 1) / 2) * 34, 0, (i - 1) % 2 * ((IN - 6) / 2 + 6))
 	end
 	c.people:Rest(#list)

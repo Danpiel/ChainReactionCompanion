@@ -78,7 +78,7 @@ local function broadcast(payload)
 	return channel ~= nil and G.Send(payload, channel)
 end
 
--- Opened tells the group the rolls for an item are open (LootGame's Start and Reroll): s the session (it gets its id
+-- Opened tells the group the rolls for an item are open (LootGame's Start and reroll): s the session (it gets its id
 -- here), eligible the names that may roll (nil: anyone), plus the +1 by folded name, present the group by folded name.
 function R.Opened(s, seconds, eligible, plus, present)
 	s.id = nextID()

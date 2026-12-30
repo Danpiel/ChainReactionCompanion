@@ -964,6 +964,40 @@ do
 	click(card(1).side, "give")
 	click(card(1).side, "cancel")
 	assert(not has(L.GIVE_WHY, p) and #loot.Awards == n)
+	-- Rolls called off (a main spec roll made by mistake): the item's reason is asked, not taken for main spec, so it
+	-- adds no +1 by itself; the reserver still gets it as the reserve. Once it is given, main spec is the first guess again.
+	for _, ended in ipairs({ false, true }) do
+		Loot.Start({ id = 17204, link = eye, name = "Eye of Sulfuras" })
+		local c
+		for _, x in ipairs(p.cards.all) do if x:IsShown() and x.item.id == 17204 then c = x end end
+		fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, "Данпиэль", 87, 1, 100))
+		if ended then click(c.main, "enough") end
+		slots = { choker, eye }
+		Loot.ScanLoot()
+		Panel.Refresh()
+		c = card(2)
+		assert(c.item.id == 17204 and (Loot.result ~= nil) == ended)
+		click(c.side, "cancel")
+		click(c.side, "give")
+		assert(has(L.GIVE_WHY_OFF, c) and not has(L.GIVE_WHY, c))
+		tidy(p, "called off")
+		local me
+		for _, b in ipairs(c.people.all) do if b:IsShown() and b.name == "Данпиэль" then me = b end end
+		assert(not me:IsEnabled())
+		me.scripts.OnClick(me)
+		assert(#loot.Awards == n, "not before it is said what for")
+		click(c.kinds[2], "off spec")
+		assert(has(L.GIVE_WHY, c) and me:IsEnabled())
+		click(me, "to me")
+		assert(#loot.Awards == n + 1 and lastAward().Kind == "os" and lastAward().Item == 17204 and not Loot.Plus()["данпиэль"])
+		table.remove(loot.Awards)
+		click(c.side, "give")
+		assert(has(L.GIVE_WHY, c), "given: as before")
+		click(c.side, "cancel")
+		slots = { choker }
+		Loot.ScanLoot()
+		Panel.Refresh()
+	end
 end
 
 -- "Take it": there when the item can go to the player, at a second click, and a click on one item does not count for

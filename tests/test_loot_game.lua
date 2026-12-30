@@ -182,22 +182,46 @@ assert(given[2].slot == 2 and given[2].cand == 4)
 assert(sent[#sent].msg:find(tr('— Коля (MS, now +1).', '— Коля (MS, теперь +1).'), 1, true))
 assert(Loot.Plus()['коля'] == 1 and Loot.Plus()['вася'] == 1)
 
--- Ties reroll among those tied.
+-- A tie: those with the same highest roll roll again by themselves once the time is up, with the full time, as often as
+-- they tie; anyone else's roll, a lower one's too, does not count then. One line in the chat tells of both.
 Loot.Start(Loot.items[2])
 fire('CHAT_MSG_SYSTEM', roll('Тошка', 50, 1, 100))
 fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 50, 1, 100))
-Loot.Stop()
-assert(Loot.result.tie and sent[#sent].msg:find(tr('tie (MS 50)', 'ничья (MS 50)'), 1, true))
-Loot.Reroll()
-assert(Loot.session.mode == 'reroll' and
-	sent[#sent].msg:find(tr('tie, Данпиэль, Тошка reroll: /roll', 'перебрасывают Данпиэль, Тошка: /roll'), 1, true))
-fire('CHAT_MSG_SYSTEM', roll('Коля', 100, 1, 100))
-fire('CHAT_MSG_SYSTEM', roll('Тошка', 7, 1, 100))
-fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 8, 1, 100))
-Loot.Stop()
-assert(Loot.result.winners[1] == 'Данпиэль' and not Loot.result.tie)
-Loot.Cancel()
-assert(Loot.result == nil and Loot.session == nil)
+fire('CHAT_MSG_SYSTEM', roll('Вася', 100, 1, 99))
+do
+	local first, said = Loot.session, #sent
+	ticker = timers[#timers]
+	clock = clock + 30
+	ticker.fn()
+	assert(first.closed and ticker.cancelled and not Loot.result and Loot.Busy() == first.item)
+	s = Loot.session
+	assert(s ~= first and s.mode == 'reroll' and s.kind == 'ms' and s.ends == clock + 30 and #sent == said + 1 and
+		sent[#sent].msg:find(tr('tie (MS 50), Данпиэль, Тошка reroll: /roll (30 s)',
+			'ничья (MS 50), перебрасывают Данпиэль, Тошка: /roll (30 с)'), 1, true))
+	fire('CHAT_MSG_SYSTEM', roll('Вася', 100, 1, 100))
+	fire('CHAT_MSG_SYSTEM', roll('Тошка', 7, 1, 100))
+	fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 7, 1, 100))
+	assert(#s.rolls == 2)
+	Loot.Stop()
+	assert(Loot.session ~= s and Loot.session.mode == 'reroll' and not Loot.result, 'tied again')
+	fire('CHAT_MSG_SYSTEM', roll('Тошка', 7, 1, 100))
+	fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 8, 1, 100))
+	ticker = timers[#timers]
+	clock = clock + 30
+	ticker.fn()
+	assert(#Loot.result.winners == 1 and Loot.result.winners[1] == 'Данпиэль' and Loot.result.kind == 'ms' and ticker.cancelled)
+	-- Off spec ties roll again with /roll 99.
+	Loot.Cancel()
+	assert(Loot.result == nil and Loot.session == nil)
+	Loot.Start(Loot.items[2])
+	fire('CHAT_MSG_SYSTEM', roll('Тошка', 60, 1, 99))
+	fire('CHAT_MSG_SYSTEM', roll('Данпиэль', 60, 1, 99))
+	fire('CHAT_MSG_SYSTEM', roll('Вася', 20, 1, 99))
+	Loot.Stop()
+	assert(Loot.session.kind == 'os' and not Loot.session.eligible['вася'] and sent[#sent].msg:find('/roll 99', 1, true))
+	Loot.Cancel()
+	assert(Loot.result == nil and Loot.session == nil and sent[#sent].msg:find(tr('roll cancelled', 'ролл отменён'), 1, true))
+end
 
 -- Undo: the log's award is marked, the site's gets a tombstone; both leave the +1.
 Loot.Undo(ChainReactionCompanionDB.loot.Awards[2].Uid)

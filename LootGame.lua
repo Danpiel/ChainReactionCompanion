@@ -3,7 +3,8 @@
 -- (the raid) and LootPanel.lua's (giving the loot out); the texts are Locale.lua's.
 local ADDON_NAME, addon = ...
 local Core, L = addon.LootCore, addon.L
-local Loot = { items = {}, asks = {} }
+-- calledOff: the items (by id) whose rolls were called off and that are not given yet (Loot.Cancel, settle).
+local Loot = { items = {}, asks = {}, calledOff = {} }
 addon.Loot = Loot
 
 local DEFAULT_SECONDS = 30 -- how long a roll lasts until the master looter sets it (/cr time, the settings window)
@@ -265,15 +266,21 @@ local function stopTicker()
 	ticker = nil
 end
 
+local reroll -- (s, res): those tied roll again, below
+
+-- finish ends the rolls under way: the result waits for Award, or, with a tie, those tied roll again at once.
 local function finish()
 	stopTicker()
 	local s = Loot.session
 	if not s or s.closed then return end
 	s.closed = true
 	local res = s:Result()
-	Loot.result = { item = s.item, kind = res.kind, winners = res.winners, roll = res.roll, tie = res.tie, session = s }
-	Loot.Announce(Core.ResultText(s.item.link, res))
+	if not res.tie then
+		Loot.result = { item = s.item, kind = res.kind, winners = res.winners, roll = res.roll, session = s }
+		Loot.Announce(Core.ResultText(s.item.link, res))
+	end
 	if addon.Roll then addon.Roll.Ended(s, res) end
+	if res.tie then return reroll(s, res) end
 	refresh()
 end
 Loot.Finish = finish
@@ -335,25 +342,28 @@ function Loot.Start(item)
 	refresh()
 end
 
--- Reroll has those tied roll again.
-function Loot.Reroll()
-	local r = Loot.result
-	if not r or not r.tie or not r.session or not Loot.Allowed() then return end
+-- reroll has those with the same highest roll (res, how the rolls s ended) roll again, with the full time.
+function reroll(s, res)
 	local seconds = Loot.Seconds()
-	local s = r.session:Reroll(now() + seconds)
-	Loot.Announce(Core.StartText(r.item.link, { mode = "reroll", kind = s.kind, eligible = r.winners }, seconds), true)
-	run(s)
-	if addon.Roll then addon.Roll.Opened(s, seconds, r.winners, s.plus, Loot.Present()) end
+	local again = s:Reroll(now() + seconds)
+	Loot.Announce(Core.StartText(s.item.link, { mode = "reroll", kind = res.kind, roll = res.roll, eligible = res.winners },
+		seconds), true)
+	run(again)
+	if addon.Roll then addon.Roll.Opened(again, seconds, res.winners, again.plus, Loot.Present()) end
 end
 
 function Loot.Stop()
 	if Loot.session and not Loot.session.closed then finish() end
 end
 
+-- Cancel calls off the rolls or the random under way, or drops their result. Such rolls no longer say what the item
+-- goes for (someone rolled main spec by mistake, say), so the panel then asks (Loot.calledOff, LootPanel.lua).
 function Loot.Cancel()
 	stopTicker()
-	local s = Loot.session
+	local s, r = Loot.session, Loot.result
 	local item = s and not s.closed and s.item or Loot.random and Loot.random.item
+	local off = item or r and r.item
+	if off then Loot.calledOff[off.id] = true end
 	Loot.session, Loot.result, Loot.random = nil, nil, nil
 	if item then
 		Loot.Announce(string.format(L.ROLL_CANCELLED, item.link))
@@ -514,6 +524,7 @@ end
 
 -- settle ends the wait of an item's result: the item is given, and its finished rolls no longer hold the next ones up.
 local function settle(item)
+	Loot.calledOff[item.id] = nil
 	if Loot.result and Loot.result.item.id == item.id then Loot.result = nil end
 	local s = Loot.session
 	if s and s.closed and s.item.id == item.id then Loot.session = nil end
